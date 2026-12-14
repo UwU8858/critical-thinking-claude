@@ -52,6 +52,25 @@ class ManifestTests(unittest.TestCase):
                 self.assertTrue((ROOT / "scripts" / name).exists(), msg=f"{path.name}: {name}")
 
 
+class CommandTests(unittest.TestCase):
+    def test_ct_command_has_frontmatter_arguments_and_real_scripts(self):
+        text = (ROOT / "commands" / "ct.md").read_text(encoding="utf-8")
+        match = re.match(r"---\ndescription: (.+)\nargument-hint: (.+)\n---\n", text)
+        self.assertIsNotNone(match)
+        self.assertIn("$ARGUMENTS", text)
+        self.assertIn("without `--yes`", text)  # the command must ask before spending anything
+        for name in re.findall(r"scripts/([a-z_]+\.py)", text):
+            self.assertTrue((ROOT / "scripts" / name).exists(), msg=name)
+
+    def test_skill_describes_the_comparison_step_and_its_guard(self):
+        text = (ROOT / "skills" / "critical-thinking" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("## 5. Compare against doing nothing (optional)", text)
+        self.assertIn("compare.py", text)
+        self.assertIn("never pass `--yes` on your own", text)
+        steps = re.findall(r"^## (\d+)\.", text, re.M)
+        self.assertEqual(steps, [str(n) for n in range(0, 8)])
+
+
 class HooksTests(unittest.TestCase):
     def hooks(self):
         return load("hooks/hooks.json")["hooks"]

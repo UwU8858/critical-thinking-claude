@@ -1,0 +1,19 @@
+---
+description: Check whether a skill, plugin or repository already solves a task, vet and test the candidates against using nothing, and recommend
+argument-hint: <task you want to build or solve>
+---
+
+Run the full critical-thinking flow for this task: $ARGUMENTS
+
+Use the `critical-thinking` skill and follow it from start to finish in one go:
+
+1. Summarize the task and its key capabilities (step 1), and check what is already installed (step 2).
+2. If nothing installed covers it, search outside (step 3) and vet every candidate with the scanner (step 4).
+3. If at least one safe candidate is a skill or plugin, build a small trial and run
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/compare.py"` **without `--yes`** to show the estimate (number of
+   runs and approximate cost). Ask me for permission. Only if I say yes, run it with `--yes`, then give me the
+   path of `report.html` and summarize it honestly, including the sample size (step 5).
+4. Finish with one direct recommendation, save it with `journal.py log-recommendation` (including the
+   `evidence` field when a trial ran), and say what you could not verify (step 6).
+
+If no task was given, ask me for it in one line. Do not install anything on your own.
