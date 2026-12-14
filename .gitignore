@@ -1,0 +1,17 @@
+# The journal lives on each user's machine (~/.critical-thinking/), never here.
+.critical-thinking/
+journal.jsonl
+*.jsonl
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets and local files
+.env
+.env.*
+!.env.example
+.DS_Store

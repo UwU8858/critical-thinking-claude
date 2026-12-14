@@ -1,0 +1,16 @@
+{
+  "name": "critical-thinking-claude",
+  "description": "Think before you build: find existing skills and plugins, vet them, and learn from your own usage.",
+  "owner": {
+    "name": "Santiago Guardado Cabral"
+  },
+  "plugins": [
+    {
+      "name": "critical-thinking",
+      "source": "./",
+      "description": "Searches installed skills, plugin marketplaces and GitHub before you build something, scans candidates for risky patterns, and keeps a local journal that learns which skills you use.",
+      "category": "productivity",
+      "keywords": ["skills", "plugins", "discovery", "security", "journal"]
+    }
+  ]
+}

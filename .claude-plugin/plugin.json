@@ -1,0 +1,14 @@
+{
+  "name": "critical-thinking",
+  "displayName": "Critical Thinking",
+  "version": "0.1.0",
+  "description": "Before building something, check whether a skill, plugin or repository already solves it, whether it is safe, and whether it fits your profile. Keeps a local task journal that learns which skills you use.",
+  "author": {
+    "name": "Santiago Guardado Cabral",
+    "url": "https://github.com/UwU8858"
+  },
+  "homepage": "https://github.com/UwU8858/critical-thinking-claude",
+  "repository": "https://github.com/UwU8858/critical-thinking-claude",
+  "license": "MIT",
+  "keywords": ["skills", "plugins", "discovery", "security", "journal", "workflow"]
+}
