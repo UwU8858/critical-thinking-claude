@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "kind": "comparison-result",
+  "generated_at": "2026-12-14T23:35:02Z",
+  "name": "utils-fix: make four failing helper functions pass",
+  "task": "The unit tests in this folder fail. Fix utils.py so that every test in test_utils.py passes. Do not modify the tests.",
+  "verify": "python3 -m unittest",
+  "model": "haiku",
+  "repetitions": 2,
+  "simulated": false,
+  "lang": "en",
+  "warnings": [],
+  "arms": [
+    {
+      "name": "baseline",
+      "kind": "baseline",
+      "folder": null,
+      "risk": "none",
+      "score": 0,
+      "blocked": false,
+      "block_reason": "",
+      "runs": [
+        {
+          "rep": 1,
+          "success": true,
+          "verify_exit": 0,
+          "verify_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 0.001s\n\nOK",
+          "duration_s": 11.716,
+          "api_duration_s": 10.41,
+          "cost_usd": 0.0044249,
+          "input_tokens": 52057,
+          "output_tokens": 2309,
+          "num_turns": 5,
+          "files_changed": 1,
+          "lines_added": 23,
+          "lines_removed": 9,
+          "diff": "--- a/utils.py\n+++ b/utils.py\n@@ -5,5 +5,7 @@\n def chunked(items, size):\n     \"\"\"Split ``items`` into lists of at most ``size`` elements. ``size`` must be positive.\"\"\"\n-    return [items[i:i + size] for i in range(0, len(items) - size + 1, size)]\n+    if size <= 0:\n+        raise ValueError(f\"size must be positive, got {size!r}\")\n+    return [items[i:i + size] for i in range(0, len(items), size)]\n \n \n@@ -13,19 +15,31 @@\n     value = float(count)\n     for unit in units:\n-        if value < 1000 or unit == units[-1]:\n-            return f\"{value:.1f} {unit}\"\n-        value /= 1000\n+        if value < 1024 or unit == units[-1]:\n+            text = f\"{value:.1f}\"\n+            if text.endswith(\".0\"):\n+                text = text[:-2]\n+            return f\"{text} {unit}\"\n+        value /= 1024\n \n \n def parse_duration(text):\n     \"\"\"Turn '1h30m', '90s' or '2m' into seconds. Raise ValueError for anything else.\"\"\"\n-    match = re.fullmatch(r\"(\\d+)([hms])\", text.strip())\n-    if not match:\n+    match = re.fullmatch(r\"(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?\", text.strip())\n+    if not match or not any(match.groups()):\n         raise ValueError(f\"bad duration: {text!r}\")\n-    amount, unit = int(match.group(1)), match.group(2)\n-    return amount * {\"h\": 3600, \"m\": 60, \"s\": 1}[unit]\n+    hours, minutes, seconds = (int(g) if g is not None else 0 for g in match.groups())\n+    return hours * 3600 + minutes * 60 + seconds\n \n \n def dedupe(items, key=None):\n     \"\"\"Remove duplicates but keep the first occurrence and the original order. ``key`` maps an item to its identity.\"\"\"\n-    return list(set(items))\n+    if key is None:\n+        key = lambda item: item\n+    seen = set()\n+    result = []\n+    for item in items:\n+        identity = key(item)\n+        if identity not in seen:\n+            seen.add(identity)\n+            result.append(item)\n+    return result\n",
+          "claude_exit": 0,
+          "error": null
+        },
+        {
+          "rep": 2,
+          "success": true,
+          "verify_exit": 0,
+          "verify_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 0.001s\n\nOK",
+          "duration_s": 11.123,
+          "api_duration_s": 9.98,
+          "cost_usd": 0.00351372,
+          "input_tokens": 51742,
+          "output_tokens": 2198,
+          "num_turns": 5,
+          "files_changed": 1,
+          "lines_added": 25,
+          "lines_removed": 9,
+          "diff": "--- a/utils.py\n+++ b/utils.py\n@@ -5,5 +5,7 @@\n def chunked(items, size):\n     \"\"\"Split ``items`` into lists of at most ``size`` elements. ``size`` must be positive.\"\"\"\n-    return [items[i:i + size] for i in range(0, len(items) - size + 1, size)]\n+    if size <= 0:\n+        raise ValueError(f\"size must be positive, got {size!r}\")\n+    return [items[i:i + size] for i in range(0, len(items), size)]\n \n \n@@ -13,19 +15,33 @@\n     value = float(count)\n     for unit in units:\n-        if value < 1000 or unit == units[-1]:\n-            return f\"{value:.1f} {unit}\"\n-        value /= 1000\n+        if value < 1024 or unit == units[-1]:\n+            text = f\"{value:.1f}\"\n+            if text.endswith(\".0\"):\n+                text = text[:-2]\n+            return f\"{text} {unit}\"\n+        value /= 1024\n+\n+\n+_DURATION_RE = re.compile(r\"(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?\")\n \n \n def parse_duration(text):\n     \"\"\"Turn '1h30m', '90s' or '2m' into seconds. Raise ValueError for anything else.\"\"\"\n-    match = re.fullmatch(r\"(\\d+)([hms])\", text.strip())\n-    if not match:\n+    stripped = text.strip()\n+    match = _DURATION_RE.fullmatch(stripped)\n+    if not stripped or not match or not any(match.groups()):\n         raise ValueError(f\"bad duration: {text!r}\")\n-    amount, unit = int(match.group(1)), match.group(2)\n-    return amount * {\"h\": 3600, \"m\": 60, \"s\": 1}[unit]\n+    hours, minutes, seconds = (int(g) if g is not None else 0 for g in match.groups())\n+    return hours * 3600 + minutes * 60 + seconds\n \n \n def dedupe(items, key=None):\n     \"\"\"Remove duplicates but keep the first occurrence and the original order. ``key`` maps an item to its identity.\"\"\"\n-    return list(set(items))\n+    seen = set()\n+    result = []\n+    for item in items:\n+        identity = key(item) if key is not None else item\n+        if identity not in seen:\n+            seen.add(identity)\n+            result.append(item)\n+    return result\n",
+          "claude_exit": 0,
+          "error": null
+        }
+      ]
+    },
+    {
+      "name": "test-first-fixer",
+      "kind": "skill",
+      "folder": "test-first-fixer",
+      "risk": "none",
+      "score": 0,
+      "blocked": false,
+      "block_reason": "",
+      "runs": [
+        {
+          "rep": 1,
+          "success": true,
+          "verify_exit": 0,
+          "verify_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 0.001s\n\nOK",
+          "duration_s": 11.227,
+          "api_duration_s": 9.65,
+          "cost_usd": 0.00400394,
+          "input_tokens": 65754,
+          "output_tokens": 2169,
+          "num_turns": 7,
+          "files_changed": 1,
+          "lines_added": 20,
+          "lines_removed": 8,
+          "diff": "--- a/utils.py\n+++ b/utils.py\n@@ -5,5 +5,7 @@\n def chunked(items, size):\n     \"\"\"Split ``items`` into lists of at most ``size`` elements. ``size`` must be positive.\"\"\"\n-    return [items[i:i + size] for i in range(0, len(items) - size + 1, size)]\n+    if size <= 0:\n+        raise ValueError(\"size must be positive\")\n+    return [items[i:i + size] for i in range(0, len(items), size)]\n \n \n@@ -13,19 +15,29 @@\n     value = float(count)\n     for unit in units:\n-        if value < 1000 or unit == units[-1]:\n+        if value < 1024 or unit == units[-1]:\n+            if value == int(value):\n+                return f\"{int(value)} {unit}\"\n             return f\"{value:.1f} {unit}\"\n-        value /= 1000\n+        value /= 1024\n \n \n def parse_duration(text):\n     \"\"\"Turn '1h30m', '90s' or '2m' into seconds. Raise ValueError for anything else.\"\"\"\n-    match = re.fullmatch(r\"(\\d+)([hms])\", text.strip())\n-    if not match:\n+    text = text.strip()\n+    match = re.fullmatch(r\"(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?\", text)\n+    if not text or not match:\n         raise ValueError(f\"bad duration: {text!r}\")\n-    amount, unit = int(match.group(1)), match.group(2)\n-    return amount * {\"h\": 3600, \"m\": 60, \"s\": 1}[unit]\n+    hours, minutes, seconds = (int(g) if g else 0 for g in match.groups())\n+    return hours * 3600 + minutes * 60 + seconds\n \n \n def dedupe(items, key=None):\n     \"\"\"Remove duplicates but keep the first occurrence and the original order. ``key`` maps an item to its identity.\"\"\"\n-    return list(set(items))\n+    seen = set()\n+    result = []\n+    for item in items:\n+        identity = item if key is None else key(item)\n+        if identity not in seen:\n+            seen.add(identity)\n+            result.append(item)\n+    return result\n",
+          "claude_exit": 0,
+          "error": null
+        },
+        {
+          "rep": 2,
+          "success": true,
+          "verify_exit": 0,
+          "verify_tail": "........\n----------------------------------------------------------------------\nRan 8 tests in 0.001s\n\nOK",
+          "duration_s": 13.794,
+          "api_duration_s": 12.314,
+          "cost_usd": 0.00455482,
+          "input_tokens": 83912,
+          "output_tokens": 2547,
+          "num_turns": 11,
+          "files_changed": 1,
+          "lines_added": 18,
+          "lines_removed": 9,
+          "diff": "--- a/utils.py\n+++ b/utils.py\n@@ -5,5 +5,7 @@\n def chunked(items, size):\n     \"\"\"Split ``items`` into lists of at most ``size`` elements. ``size`` must be positive.\"\"\"\n-    return [items[i:i + size] for i in range(0, len(items) - size + 1, size)]\n+    if size <= 0:\n+        raise ValueError(\"size must be positive\")\n+    return [items[i:i + size] for i in range(0, len(items), size)]\n \n \n@@ -13,19 +15,26 @@\n     value = float(count)\n     for unit in units:\n-        if value < 1000 or unit == units[-1]:\n-            return f\"{value:.1f} {unit}\"\n-        value /= 1000\n+        if value < 1024 or unit == units[-1]:\n+            return f\"{value:.1f}\".rstrip(\"0\").rstrip(\".\") + f\" {unit}\"\n+        value /= 1024\n \n \n def parse_duration(text):\n     \"\"\"Turn '1h30m', '90s' or '2m' into seconds. Raise ValueError for anything else.\"\"\"\n-    match = re.fullmatch(r\"(\\d+)([hms])\", text.strip())\n-    if not match:\n+    match = re.fullmatch(r\"(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?\", text)\n+    if not text or not match:\n         raise ValueError(f\"bad duration: {text!r}\")\n-    amount, unit = int(match.group(1)), match.group(2)\n-    return amount * {\"h\": 3600, \"m\": 60, \"s\": 1}[unit]\n+    hours, minutes, seconds = (int(g) if g else 0 for g in match.groups())\n+    return hours * 3600 + minutes * 60 + seconds\n \n \n def dedupe(items, key=None):\n     \"\"\"Remove duplicates but keep the first occurrence and the original order. ``key`` maps an item to its identity.\"\"\"\n-    return list(set(items))\n+    seen = set()\n+    result = []\n+    for item in items:\n+        k = item if key is None else key(item)\n+        if k not in seen:\n+            seen.add(k)\n+            result.append(item)\n+    return result\n",
+          "claude_exit": 0,
+          "error": null
+        }
+      ]
+    }
+  ],
+  "analysis": {
+    "method": {
+      "success_rate": "Wilson score interval, 95 %",
+      "duration_and_cost": "mean with percentile bootstrap, 95 %, 4000 resamples, seed 20260101",
+      "difference": "bootstrap interval of the difference of means; Fisher exact test (two-sided) on success counts",
+      "needed_n": "normal approximation, alpha 0.05, power 0.80"
+    },
+    "arms": {
+      "baseline": {
+        "name": "baseline",
+        "kind": "baseline",
+        "blocked": false,
+        "n": 2,
+        "successes": 2,
+        "rate": 1.0,
+        "rate_ci": [
+          0.3424,
+          1.0
+        ],
+        "duration": {
+          "mean": 11.4195,
+          "low": 11.123,
+          "high": 11.716
+        },
+        "cost": {
+          "mean": 0.00396931,
+          "low": 0.00351372,
+          "high": 0.0044249
+        }
+      },
+      "test-first-fixer": {
+        "name": "test-first-fixer",
+        "kind": "skill",
+        "blocked": false,
+        "n": 2,
+        "successes": 2,
+        "rate": 1.0,
+        "rate_ci": [
+          0.3424,
+          1.0
+        ],
+        "duration": {
+          "mean": 12.5105,
+          "low": 11.227,
+          "high": 13.794
+        },
+        "cost": {
+          "mean": 0.00427938,
+          "low": 0.00400394,
+          "high": 0.00455482
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "name": "test-first-fixer",
+        "verdict": "insufficient",
+        "label": "Not enough evidence",
+        "detail": "Not enough evidence; with N=2 only a very large difference can be shown.",
+        "need_n_text": "No difference in success rate was observed, so there is nothing to size.",
+        "p_value": 1.0,
+        "rate_diff": 0.0,
+        "need_n": null,
+        "duration_diff": {
+          "mean": 1.091000000000001,
+          "low": -0.488999999999999,
+          "high": 2.671000000000001
+        },
+        "cost_diff": {
+          "mean": 0.00031006999999999996,
+          "low": -0.00042095999999999974,
+          "high": 0.0010411
+        },
+        "duration_change": 0.0955383335522572,
+        "cost_change": 0.07811685154346724
+      }
+    ],
+    "recommendation": {
+      "action": "none",
+      "candidate": null,
+      "strength": "weak",
+      "text": "Recommendation: do not install anything for this task; no candidate beat the baseline in this test (weak evidence, N=2)."
+    }
+  }
+}

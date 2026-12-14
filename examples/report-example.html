@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Comparison report: utils-fix: make four failing helper functions pass</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f9;--panel:#fff;--ink:#16181d;--muted:#5d6572;--line:#dfe3ea;--grid:#e8ebf0;
+--accent:#2457d6;--good:#17795e;--bad:#b3261e;--warn:#8a5a00;--code:#f3f5f8;--add:#e3f6ea;--add-ink:#0f5132;
+--del:#fbe7e7;--del-ink:#7a1c1c;--hunk:#e8eefc;--c-base:#8b93a1;--c0:#2457d6;--c1:#d17a14;--c2:#7a4fd1;--c3:#139a78;
+--shadow:0 1px 2px rgba(20,24,32,.06),0 6px 24px rgba(20,24,32,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--panel:#171a21;--ink:#eceef2;--muted:#9aa3b2;--line:#2a2f3a;
+--grid:#232834;--accent:#7aa2ff;--good:#52d1a6;--bad:#ff8a80;--warn:#f0b955;--code:#11141a;--add:#12301f;--add-ink:#9be3b8;
+--del:#3a1717;--del-ink:#ffb4ab;--hunk:#1b2640;--c-base:#8b93a1;--c0:#7aa2ff;--c1:#f0a04b;--c2:#b79bff;--c3:#4fd1ae;
+--shadow:none}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.page{max-width:1080px;margin:0 auto;padding:40px 20px 72px}
+header{margin-bottom:28px}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.15;margin:6px 0 14px;letter-spacing:-.02em}
+h2{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{margin:0 0 16px;color:var(--muted);font-size:14px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.meta li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.meta li.wide{grid-column:1/-1}
+.meta b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.meta span{font-size:14px;overflow-wrap:anywhere}
+.meta code,.verify{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.banner{border:1px dashed var(--warn);color:var(--warn);border-radius:12px;padding:10px 14px;margin:0 0 16px;font-size:14px;font-weight:600}
+.callout{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;
+padding:16px 20px;margin:0 0 28px;box-shadow:var(--shadow);font-size:18px;font-weight:600;line-height:1.4}
+.callout.none{border-left-color:var(--muted)}
+.callout small{display:block;font-weight:400;color:var(--muted);font-size:13px;margin-top:6px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px 22px 20px;margin:0 0 20px;box-shadow:var(--shadow)}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px}
+figure{margin:0}
+figcaption{font-size:14px;font-weight:600;margin-bottom:2px}
+svg.chart{display:block;width:100%;height:auto;max-width:440px;margin:0 auto}
+.chart text{font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--muted)}
+.chart .val{fill:var(--ink);font-weight:600}
+.chart .axis{stroke:var(--line);stroke-width:1}
+.chart .grid{stroke:var(--grid);stroke-width:1}
+.chart .whisker{stroke:var(--ink);stroke-width:1.6;opacity:.75;fill:none}
+.chart .cb{fill:var(--c-base)}.chart .c0{fill:var(--c0)}.chart .c1{fill:var(--c1)}.chart .c2{fill:var(--c2)}.chart .c3{fill:var(--c3)}
+.chart .hatch{fill:none;stroke:var(--muted);stroke-dasharray:4 3;stroke-width:1.2}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;white-space:nowrap}
+td:first-child{min-width:130px}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;border:1px solid currentColor;white-space:nowrap}
+.tag.clear_improvement{color:var(--good)}.tag.worse{color:var(--bad)}.tag.insufficient,.tag.no_runs{color:var(--warn)}
+.tag.blocked{color:var(--bad)}
+.detail{display:block;color:var(--muted);font-size:12.5px;margin-top:4px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:0 0 22px}
+.pair h3{font-size:14px;margin:0 0 4px}
+.pair .caption{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+pre.diff{margin:0;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:10px 0;overflow-x:auto;
+font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:56px}
+pre.diff span{display:block;padding:0 12px;white-space:pre}
+pre.diff .add{background:var(--add);color:var(--add-ink)}pre.diff .del{background:var(--del);color:var(--del-ink)}
+pre.diff .hunk{background:var(--hunk);color:var(--muted)}pre.diff .meta{color:var(--muted)}
+.empty{color:var(--muted);padding:12px;font-size:13px;font-family:inherit}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+ul.limits{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:14px}ul.limits li{margin:4px 0}
+.bottom{background:var(--ink);color:var(--bg);border-radius:14px;padding:18px 22px;font-size:17px;font-weight:600;margin-top:22px}
+.bottom b{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.7;margin-bottom:4px}
+a.skip{position:absolute;left:-999px}a.skip:focus{left:12px;top:12px;background:var(--panel);padding:6px 10px;z-index:2}
+.warn{color:var(--warn);font-size:14px;margin:0 0 12px}
+@media (max-width:760px){.pair{grid-template-columns:minmax(0,1fr)}.page{padding:24px 14px 56px}section{padding:18px 14px}}
+@media print{body{background:#fff}section,.callout{box-shadow:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#bottom">Skip to the recommendation</a>
+<main class="page">
+<header>
+<div class="eyebrow">Comparison report</div>
+<h1>utils-fix: make four failing helper functions pass</h1>
+
+<ul class="meta"><li class="wide"><b>Test task</b><span>The unit tests in this folder fail. Fix utils.py so that every test in test_utils.py passes. Do not modify the tests.</span></li><li><b>Model</b><span>haiku</span></li><li><b>Runs per arm</b><span>2</span></li><li><b>Success means</b><span><code>python3 -m unittest</code> → exit 0</span></li><li><b>Generated</b><span>2026-12-14T23:35:02Z</span></li></ul>
+</header>
+
+<p class="callout none">Recommendation: do not install anything for this task; no candidate beat the baseline in this test (weak evidence, N=2).</p>
+<section aria-labelledby="h-results">
+<h2 id="h-results">Results by arm</h2>
+<p class="sub">Success rate: share of runs where the verification command passed (whiskers: 95 % Wilson interval). Duration and cost: means per run (whiskers: 95 % bootstrap interval). Cost is what Claude reported, in US dollars.</p>
+<div class="charts">
+<figure><figcaption>Success rate</figcaption><svg class="chart" viewBox="0 0 400 290" role="img" aria-label="Success rate by arm"><title>Success rate by arm</title><line class="grid" x1="58" x2="390" y1="234.0" y2="234.0"/><text x="50" y="238.0" text-anchor="end">0 %</text><line class="grid" x1="58" x2="390" y1="181.5" y2="181.5"/><text x="50" y="185.5" text-anchor="end">25 %</text><line class="grid" x1="58" x2="390" y1="129.0" y2="129.0"/><text x="50" y="133.0" text-anchor="end">50 %</text><line class="grid" x1="58" x2="390" y1="76.5" y2="76.5"/><text x="50" y="80.5" text-anchor="end">75 %</text><line class="grid" x1="58" x2="390" y1="24.0" y2="24.0"/><text x="50" y="28.0" text-anchor="end">100 %</text><line class="axis" x1="58" x2="390" y1="234.0" y2="234.0"/><rect class="cb" x="104.0" y="24.0" width="74.0" height="210.0" rx="4"/><path class="whisker" d="M141.0 162.1V24.0M134.0 162.1H148.0M134.0 24.0H148.0"/><text class="val" x="141.0" y="17.0" text-anchor="middle">100 %</text><text x="141.0" y="252.0" text-anchor="middle">baseline</text><text x="141.0" y="268.0" text-anchor="middle">2/2</text><rect class="c0" x="270.0" y="24.0" width="74.0" height="210.0" rx="4"/><path class="whisker" d="M307.0 162.1V24.0M300.0 162.1H314.0M300.0 24.0H314.0"/><text class="val" x="307.0" y="17.0" text-anchor="middle">100 %</text><text x="307.0" y="252.0" text-anchor="middle">test-first-fixer</text><text x="307.0" y="268.0" text-anchor="middle">2/2</text></svg></figure>
+<figure><figcaption>Duration</figcaption><svg class="chart" viewBox="0 0 400 290" role="img" aria-label="Mean duration by arm in seconds"><title>Mean duration by arm in seconds</title><line class="grid" x1="58" x2="390" y1="234.0" y2="234.0"/><text x="50" y="238.0" text-anchor="end">0</text><line class="grid" x1="58" x2="390" y1="181.5" y2="181.5"/><text x="50" y="185.5" text-anchor="end">5</text><line class="grid" x1="58" x2="390" y1="129.0" y2="129.0"/><text x="50" y="133.0" text-anchor="end">10</text><line class="grid" x1="58" x2="390" y1="76.5" y2="76.5"/><text x="50" y="80.5" text-anchor="end">15</text><line class="grid" x1="58" x2="390" y1="24.0" y2="24.0"/><text x="50" y="28.0" text-anchor="end">20</text><line class="axis" x1="58" x2="390" y1="234.0" y2="234.0"/><rect class="cb" x="104.0" y="114.1" width="74.0" height="119.9" rx="4"/><path class="whisker" d="M141.0 117.2V111.0M134.0 117.2H148.0M134.0 111.0H148.0"/><text class="val" x="141.0" y="105.0" text-anchor="middle">11.4 s</text><text x="141.0" y="252.0" text-anchor="middle">baseline</text><rect class="c0" x="270.0" y="102.6" width="74.0" height="131.4" rx="4"/><path class="whisker" d="M307.0 116.1V89.2M300.0 116.1H314.0M300.0 89.2H314.0"/><text class="val" x="307.0" y="83.2" text-anchor="middle">12.5 s</text><text x="307.0" y="252.0" text-anchor="middle">test-first-fixer</text></svg></figure>
+<figure><figcaption>Cost</figcaption><svg class="chart" viewBox="0 0 400 290" role="img" aria-label="Mean cost by arm in US dollars"><title>Mean cost by arm in US dollars</title><line class="grid" x1="58" x2="390" y1="234.0" y2="234.0"/><text x="50" y="238.0" text-anchor="end">$0</text><line class="grid" x1="58" x2="390" y1="181.5" y2="181.5"/><text x="50" y="185.5" text-anchor="end">$0.002</text><line class="grid" x1="58" x2="390" y1="129.0" y2="129.0"/><text x="50" y="133.0" text-anchor="end">$0.004</text><line class="grid" x1="58" x2="390" y1="76.5" y2="76.5"/><text x="50" y="80.5" text-anchor="end">$0.006</text><line class="grid" x1="58" x2="390" y1="24.0" y2="24.0"/><text x="50" y="28.0" text-anchor="end">$0.008</text><line class="axis" x1="58" x2="390" y1="234.0" y2="234.0"/><rect class="cb" x="104.0" y="129.8" width="74.0" height="104.2" rx="4"/><path class="whisker" d="M141.0 141.8V117.8M134.0 141.8H148.0M134.0 117.8H148.0"/><text class="val" x="141.0" y="111.8" text-anchor="middle">$0.004</text><text x="141.0" y="252.0" text-anchor="middle">baseline</text><rect class="c0" x="270.0" y="121.7" width="74.0" height="112.3" rx="4"/><path class="whisker" d="M307.0 128.9V114.4M300.0 128.9H314.0M300.0 114.4H314.0"/><text class="val" x="307.0" y="108.4" text-anchor="middle">$0.004</text><text x="307.0" y="252.0" text-anchor="middle">test-first-fixer</text></svg></figure>
+</div>
+</section>
+<section aria-labelledby="h-verdicts">
+<h2 id="h-verdicts">Verdict per candidate</h2>
+<div class="table-wrap"><table><thead><tr><th>Candidate</th><th>Success</th><th>vs baseline</th><th>Fisher p</th><th>Cost change</th><th>Time change</th><th>Verdict</th></tr></thead><tbody><tr><td><b>test-first-fixer</b><span class="detail">skill · scan risk: none</span></td><td class="num">2/2</td><td class="num">+0 pp</td><td class="num">1.000</td><td class="num">+8 %</td><td class="num">+10 %</td><td><span class="tag insufficient">Not enough evidence</span><span class="detail">Not enough evidence; with N=2 only a very large difference can be shown. No difference in success rate was observed, so there is nothing to size.</span></td></tr></tbody></table></div>
+</section>
+<section aria-labelledby="h-diffs">
+<h2 id="h-diffs">What each arm changed</h2>
+<p class="sub">One representative run per arm: the outcome shared by most runs, closest to the median duration.</p>
+<div class="pair"><div><h3>baseline</h3><p class="caption">#1 · passed · 11.7 s · $0.004 · Files: 1, +23 −9</p><pre class="diff"><span class="meta">--- a/utils.py</span><span class="meta">+++ b/utils.py</span><span class="hunk">@@ -5,5 +5,7 @@</span><span class=""> def chunked(items, size):</span><span class="">     &quot;&quot;&quot;Split ``items`` into lists of at most ``size`` elements. ``size`` must be positive.&quot;&quot;&quot;</span><span class="del">-    return [items[i:i + size] for i in range(0, len(items) - size + 1, size)]</span><span class="add">+    if size &lt;= 0:</span><span class="add">+        raise ValueError(f&quot;size must be positive, got {size!r}&quot;)</span><span class="add">+    return [items[i:i + size] for i in range(0, len(items), size)]</span><span class=""> </span><span class=""> </span><span class="hunk">@@ -13,19 +15,31 @@</span><span class="">     value = float(count)</span><span class="">     for unit in units:</span><span class="del">-        if value &lt; 1000 or unit == units[-1]:</span><span class="del">-            return f&quot;{value:.1f} {unit}&quot;</span><span class="del">-        value /= 1000</span><span class="add">+        if value &lt; 1024 or unit == units[-1]:</span><span class="add">+            text = f&quot;{value:.1f}&quot;</span><span class="add">+            if text.endswith(&quot;.0&quot;):</span><span class="add">+                text = text[:-2]</span><span class="add">+            return f&quot;{text} {unit}&quot;</span><span class="add">+        value /= 1024</span><span class=""> </span><span class=""> </span><span class=""> def parse_duration(text):</span><span class="">     &quot;&quot;&quot;Turn &#x27;1h30m&#x27;, &#x27;90s&#x27; or &#x27;2m&#x27; into seconds. Raise ValueError for anything else.&quot;&quot;&quot;</span><span class="del">-    match = re.fullmatch(r&quot;(\d+)([hms])&quot;, text.strip())</span><span class="del">-    if not match:</span><span class="add">+    match = re.fullmatch(r&quot;(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?&quot;, text.strip())</span><span class="add">+    if not match or not any(match.groups()):</span><span class="">         raise ValueError(f&quot;bad duration: {text!r}&quot;)</span><span class="del">-    amount, unit = int(match.group(1)), match.group(2)</span><span class="del">-    return amount * {&quot;h&quot;: 3600, &quot;m&quot;: 60, &quot;s&quot;: 1}[unit]</span><span class="add">+    hours, minutes, seconds = (int(g) if g is not None else 0 for g in match.groups())</span><span class="add">+    return hours * 3600 + minutes * 60 + seconds</span><span class=""> </span><span class=""> </span><span class=""> def dedupe(items, key=None):</span><span class="">     &quot;&quot;&quot;Remove duplicates but keep the first occurrence and the original order. ``key`` maps an item to its identity.&quot;&quot;&quot;</span><span class="del">-    return list(set(items))</span><span class="add">+    if key is None:</span><span class="add">+        key = lambda item: item</span><span class="add">+    seen = set()</span><span class="add">+    result = []</span><span class="add">+    for item in items:</span><span class="add">+        identity = key(item)</span><span class="add">+        if identity not in seen:</span><span class="add">+            seen.add(identity)</span><span class="add">+            result.append(item)</span><span class="add">+    return result</span></pre></div><div><h3>test-first-fixer</h3><p class="caption">#2 · passed · 13.8 s · $0.005 · Files: 1, +18 −9</p><pre class="diff"><span class="meta">--- a/utils.py</span><span class="meta">+++ b/utils.py</span><span class="hunk">@@ -5,5 +5,7 @@</span><span class=""> def chunked(items, size):</span><span class="">     &quot;&quot;&quot;Split ``items`` into lists of at most ``size`` elements. ``size`` must be positive.&quot;&quot;&quot;</span><span class="del">-    return [items[i:i + size] for i in range(0, len(items) - size + 1, size)]</span><span class="add">+    if size &lt;= 0:</span><span class="add">+        raise ValueError(&quot;size must be positive&quot;)</span><span class="add">+    return [items[i:i + size] for i in range(0, len(items), size)]</span><span class=""> </span><span class=""> </span><span class="hunk">@@ -13,19 +15,26 @@</span><span class="">     value = float(count)</span><span class="">     for unit in units:</span><span class="del">-        if value &lt; 1000 or unit == units[-1]:</span><span class="del">-            return f&quot;{value:.1f} {unit}&quot;</span><span class="del">-        value /= 1000</span><span class="add">+        if value &lt; 1024 or unit == units[-1]:</span><span class="add">+            return f&quot;{value:.1f}&quot;.rstrip(&quot;0&quot;).rstrip(&quot;.&quot;) + f&quot; {unit}&quot;</span><span class="add">+        value /= 1024</span><span class=""> </span><span class=""> </span><span class=""> def parse_duration(text):</span><span class="">     &quot;&quot;&quot;Turn &#x27;1h30m&#x27;, &#x27;90s&#x27; or &#x27;2m&#x27; into seconds. Raise ValueError for anything else.&quot;&quot;&quot;</span><span class="del">-    match = re.fullmatch(r&quot;(\d+)([hms])&quot;, text.strip())</span><span class="del">-    if not match:</span><span class="add">+    match = re.fullmatch(r&quot;(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?&quot;, text)</span><span class="add">+    if not text or not match:</span><span class="">         raise ValueError(f&quot;bad duration: {text!r}&quot;)</span><span class="del">-    amount, unit = int(match.group(1)), match.group(2)</span><span class="del">-    return amount * {&quot;h&quot;: 3600, &quot;m&quot;: 60, &quot;s&quot;: 1}[unit]</span><span class="add">+    hours, minutes, seconds = (int(g) if g else 0 for g in match.groups())</span><span class="add">+    return hours * 3600 + minutes * 60 + seconds</span><span class=""> </span><span class=""> </span><span class=""> def dedupe(items, key=None):</span><span class="">     &quot;&quot;&quot;Remove duplicates but keep the first occurrence and the original order. ``key`` maps an item to its identity.&quot;&quot;&quot;</span><span class="del">-    return list(set(items))</span><span class="add">+    seen = set()</span><span class="add">+    result = []</span><span class="add">+    for item in items:</span><span class="add">+        k = item if key is None else key(item)</span><span class="add">+        if k not in seen:</span><span class="add">+            seen.add(k)</span><span class="add">+            result.append(item)</span><span class="add">+    return result</span></pre></div></div>
+</section>
+<section aria-labelledby="h-runs">
+<details><summary id="h-runs">Show the individual runs</summary>
+<div class="table-wrap"><table><thead><tr><th>Arm</th><th>Run</th><th>Result</th><th>Duration</th><th>Cost</th><th>Tokens in/out</th><th>Files</th><th>Lines</th><th>Note</th></tr></thead><tbody><tr><td>baseline</td><td class="num">#1</td><td>passed</td><td class="num">11.7 s</td><td class="num">$0.004</td><td class="num">52057/2309</td><td class="num">1</td><td class="num">+23 −9</td><td></td></tr><tr><td>baseline</td><td class="num">#2</td><td>passed</td><td class="num">11.1 s</td><td class="num">$0.004</td><td class="num">51742/2198</td><td class="num">1</td><td class="num">+25 −9</td><td></td></tr><tr><td>test-first-fixer</td><td class="num">#1</td><td>passed</td><td class="num">11.2 s</td><td class="num">$0.004</td><td class="num">65754/2169</td><td class="num">1</td><td class="num">+20 −8</td><td></td></tr><tr><td>test-first-fixer</td><td class="num">#2</td><td>passed</td><td class="num">13.8 s</td><td class="num">$0.005</td><td class="num">83912/2547</td><td class="num">1</td><td class="num">+18 −9</td><td></td></tr></tbody></table></div>
+</details>
+</section>
+<section aria-labelledby="h-limits">
+<h2 id="h-limits">How to read this</h2>
+<ul class="limits"><li>With a handful of runs, only huge differences can be proven. With N=3 per arm the smallest possible Fisher p-value is 0.10, so &quot;not enough evidence&quot; is the honest answer to most small trials.</li><li>The task is small and invented to be representative: a result here does not guarantee the same result on your real project. Use it to rule candidates in or out, not as a benchmark.</li><li>Models are not deterministic. Repeat the trial with more runs before relying on a small difference.</li><li>A clean safety scan is a heuristic filter, not a guarantee. Running third-party code is risky: use a container.</li></ul>
+</section>
+<p class="bottom" id="bottom"><b>Bottom line</b>Recommendation: do not install anything for this task; no candidate beat the baseline in this test (weak evidence, N=2).</p>
+</main>
+</body>
+</html>

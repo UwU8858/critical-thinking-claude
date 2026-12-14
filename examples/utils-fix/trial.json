@@ -1,0 +1,13 @@
+{
+  "name": "utils-fix: make four failing helper functions pass",
+  "task": "The unit tests in this folder fail. Fix utils.py so that every test in test_utils.py passes. Do not modify the tests.",
+  "seed_dir": "seed",
+  "verify": "python3 -m unittest",
+  "repetitions": 2,
+  "model": "haiku",
+  "budget_usd": 1.0,
+  "arms": [
+    {"name": "baseline"},
+    {"name": "test-first-fixer", "kind": "skill", "path": "skills/test-first-fixer"}
+  ]
+}
