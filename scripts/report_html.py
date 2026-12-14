@@ -1,0 +1,461 @@
+#!/usr/bin/env python3
+"""Self-contained HTML report for a comparison result (standard library only).
+
+One file, no JavaScript, no external fonts, scripts, images or stylesheets. Charts are hand-written SVG.
+The page follows the reader's light or dark preference (``prefers-color-scheme``).
+
+Usage: ``python3 scripts/report_html.py results.json -o report.html [--lang en|es]``
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from html import escape
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stats  # noqa: E402
+
+UI = {
+    "en": {
+        "title": "Comparison report", "lang": "en",
+        "simulated": "Simulated data: these numbers come from a scripted stand-in for Claude, not from real runs.",
+        "task": "Test task", "model": "Model", "runs_per_arm": "Runs per arm", "verify": "Success means",
+        "generated": "Generated",
+        "success_h": "Success rate", "success_sub": "Share of runs where the verification command passed. Bars show the "
+        "rate; whiskers show the 95 % Wilson interval.",
+        "duration_h": "Duration", "duration_sub": "Mean seconds per run, with a 95 % bootstrap interval.",
+        "cost_h": "Cost", "cost_sub": "Mean US dollars per run reported by Claude, with a 95 % bootstrap interval.",
+        "verdicts_h": "Verdict per candidate", "candidate": "Candidate", "success": "Success", "delta": "vs baseline",
+        "p": "Fisher p", "cost_delta": "Cost change", "time_delta": "Time change", "verdict": "Verdict",
+        "diffs_h": "What each arm changed", "diffs_sub": "One representative run per arm: the outcome shared by most runs, "
+        "closest to the median duration.",
+        "runs_h": "Every run", "arm": "Arm", "run": "Run", "result": "Result", "passed": "passed", "failed": "failed",
+        "duration": "Duration", "cost": "Cost", "tokens": "Tokens in/out", "files": "Files", "lines": "Lines",
+        "error": "Note", "no_changes": "No file changes", "not_run": "not run", "na": "n/a",
+        "baseline": "baseline", "kind_skill": "skill", "kind_plugin": "plugin", "kind_baseline": "nothing installed",
+        "limits_h": "How to read this",
+        "limits": [
+            "With a handful of runs, only huge differences can be proven. With N=3 per arm the smallest possible Fisher "
+            "p-value is 0.10, so \"not enough evidence\" is the honest answer to most small trials.",
+            "The task is small and invented to be representative: a result here does not guarantee the same result on your "
+            "real project. Use it to rule candidates in or out, not as a benchmark.",
+            "Models are not deterministic. Repeat the trial with more runs before relying on a small difference.",
+            "A clean safety scan is a heuristic filter, not a guarantee. Running third-party code is risky: use a container.",
+        ],
+        "risk": "scan risk",
+        "bottom": "Bottom line", "warnings": "Warnings", "skip": "Skip to the recommendation",
+        "n_note": "N", "diff_baseline": "baseline", "show_runs": "Show the individual runs",
+        "chart_success": "Success rate by arm", "chart_duration": "Mean duration by arm in seconds",
+        "chart_cost": "Mean cost by arm in US dollars",
+    },
+    "es": {
+        "title": "Reporte de comparación", "lang": "es",
+        "simulated": "Datos simulados: estos números vienen de un Claude de guion, no de corridas reales.",
+        "task": "Tarea de prueba", "model": "Modelo", "runs_per_arm": "Corridas por brazo", "verify": "Éxito significa",
+        "generated": "Generado",
+        "success_h": "Tasa de éxito", "success_sub": "Parte de las corridas en que pasó el comando de verificación. "
+        "Las barras muestran la tasa; las líneas, el intervalo de Wilson al 95 %.",
+        "duration_h": "Duración", "duration_sub": "Segundos promedio por corrida, con intervalo bootstrap al 95 %.",
+        "cost_h": "Costo", "cost_sub": "Dólares promedio por corrida según Claude, con intervalo bootstrap al 95 %.",
+        "verdicts_h": "Veredicto por candidato", "candidate": "Candidato", "success": "Éxito", "delta": "vs baseline",
+        "p": "p de Fisher", "cost_delta": "Cambio de costo", "time_delta": "Cambio de tiempo", "verdict": "Veredicto",
+        "diffs_h": "Qué cambió cada brazo", "diffs_sub": "Una corrida representativa por brazo: el resultado que comparte "
+        "la mayoría, la más cercana a la duración mediana.",
+        "runs_h": "Todas las corridas", "arm": "Brazo", "run": "Corrida", "result": "Resultado", "passed": "pasó",
+        "failed": "falló", "duration": "Duración", "cost": "Costo", "tokens": "Tokens ent./sal.", "files": "Archivos",
+        "lines": "Líneas", "error": "Nota", "no_changes": "Sin cambios en archivos", "not_run": "no se corrió",
+        "na": "n/d", "baseline": "baseline", "kind_skill": "skill", "kind_plugin": "plugin",
+        "kind_baseline": "nada instalado",
+        "limits_h": "Cómo leer esto",
+        "limits": [
+            "Con pocas corridas solo se pueden probar diferencias enormes. Con N=3 por brazo el menor p de Fisher posible es "
+            "0.10, así que «sin evidencia suficiente» es la respuesta honesta en la mayoría de las pruebas chicas.",
+            "La tarea es pequeña e inventada para ser representativa: un resultado aquí no garantiza lo mismo en tu proyecto "
+            "real. Úsalo para descartar o considerar candidatos, no como benchmark.",
+            "Los modelos no son deterministas. Repite la prueba con más corridas antes de fiarte de una diferencia pequeña.",
+            "Un escaneo limpio es un filtro heurístico, no una garantía. Correr código de terceros es riesgoso: usa un contenedor.",
+        ],
+        "risk": "riesgo del escaneo",
+        "bottom": "En resumen", "warnings": "Avisos", "skip": "Ir a la recomendación",
+        "n_note": "N", "diff_baseline": "baseline", "show_runs": "Mostrar cada corrida",
+        "chart_success": "Tasa de éxito por brazo", "chart_duration": "Duración promedio por brazo en segundos",
+        "chart_cost": "Costo promedio por brazo en dólares",
+    },
+}
+
+CSS = """
+:root{color-scheme:light dark;--bg:#f6f7f9;--panel:#fff;--ink:#16181d;--muted:#5d6572;--line:#dfe3ea;--grid:#e8ebf0;
+--accent:#2457d6;--good:#17795e;--bad:#b3261e;--warn:#8a5a00;--code:#f3f5f8;--add:#e3f6ea;--add-ink:#0f5132;
+--del:#fbe7e7;--del-ink:#7a1c1c;--hunk:#e8eefc;--c-base:#8b93a1;--c0:#2457d6;--c1:#d17a14;--c2:#7a4fd1;--c3:#139a78;
+--shadow:0 1px 2px rgba(20,24,32,.06),0 6px 24px rgba(20,24,32,.05)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--panel:#171a21;--ink:#eceef2;--muted:#9aa3b2;--line:#2a2f3a;
+--grid:#232834;--accent:#7aa2ff;--good:#52d1a6;--bad:#ff8a80;--warn:#f0b955;--code:#11141a;--add:#12301f;--add-ink:#9be3b8;
+--del:#3a1717;--del-ink:#ffb4ab;--hunk:#1b2640;--c-base:#8b93a1;--c0:#7aa2ff;--c1:#f0a04b;--c2:#b79bff;--c3:#4fd1ae;
+--shadow:none}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.page{max-width:1080px;margin:0 auto;padding:40px 20px 72px}
+header{margin-bottom:28px}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+h1{font-size:clamp(26px,4vw,38px);line-height:1.15;margin:6px 0 14px;letter-spacing:-.02em}
+h2{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
+.sub{margin:0 0 16px;color:var(--muted);font-size:14px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.meta li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.meta b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.meta span{font-size:14px;overflow-wrap:anywhere}
+.meta code,.verify{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.banner{border:1px dashed var(--warn);color:var(--warn);border-radius:12px;padding:10px 14px;margin:0 0 16px;font-size:14px;font-weight:600}
+.callout{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;
+padding:16px 20px;margin:0 0 28px;box-shadow:var(--shadow);font-size:18px;font-weight:600;line-height:1.4}
+.callout.none{border-left-color:var(--muted)}
+.callout small{display:block;font-weight:400;color:var(--muted);font-size:13px;margin-top:6px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px 22px 20px;margin:0 0 20px;box-shadow:var(--shadow)}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+figure{margin:0}
+figcaption{font-size:14px;font-weight:600;margin-bottom:2px}
+svg.chart{display:block;width:100%;height:auto;max-width:560px}
+.chart text{font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--muted)}
+.chart .val{fill:var(--ink);font-weight:600}
+.chart .axis{stroke:var(--line);stroke-width:1}
+.chart .grid{stroke:var(--grid);stroke-width:1}
+.chart .whisker{stroke:var(--ink);stroke-width:1.6;opacity:.75;fill:none}
+.chart .cb{fill:var(--c-base)}.chart .c0{fill:var(--c0)}.chart .c1{fill:var(--c1)}.chart .c2{fill:var(--c2)}.chart .c3{fill:var(--c3)}
+.chart .hatch{fill:none;stroke:var(--muted);stroke-dasharray:4 3;stroke-width:1.2}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;white-space:nowrap}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;border:1px solid currentColor;white-space:nowrap}
+.tag.clear_improvement{color:var(--good)}.tag.worse{color:var(--bad)}.tag.insufficient,.tag.no_runs{color:var(--warn)}
+.tag.blocked{color:var(--bad)}
+.detail{display:block;color:var(--muted);font-size:12.5px;margin-top:4px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 22px}
+.pair h3{font-size:14px;margin:0 0 4px}
+.pair .caption{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+pre.diff{margin:0;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:10px 0;overflow-x:auto;
+font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:56px}
+pre.diff span{display:block;padding:0 12px;white-space:pre}
+pre.diff .add{background:var(--add);color:var(--add-ink)}pre.diff .del{background:var(--del);color:var(--del-ink)}
+pre.diff .hunk{background:var(--hunk);color:var(--muted)}pre.diff .meta{color:var(--muted)}
+.empty{color:var(--muted);padding:12px;font-size:13px;font-family:inherit}
+details summary{cursor:pointer;font-weight:600;font-size:14px}
+ul.limits{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:14px}ul.limits li{margin:4px 0}
+.bottom{background:var(--ink);color:var(--bg);border-radius:14px;padding:18px 22px;font-size:17px;font-weight:600;margin-top:22px}
+.bottom b{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.7;margin-bottom:4px}
+a.skip{position:absolute;left:-999px}a.skip:focus{left:12px;top:12px;background:var(--panel);padding:6px 10px;z-index:2}
+.warn{color:var(--warn);font-size:14px;margin:0 0 12px}
+@media (max-width:760px){.pair{grid-template-columns:1fr}.page{padding:24px 14px 56px}section{padding:18px 14px}}
+@media print{body{background:#fff}section,.callout{box-shadow:none}}
+"""
+
+# --------------------------------------------------------------------------- helpers
+
+
+def fmt_seconds(value: float | None, na: str) -> str:
+    return na if value is None else (f"{value:.1f} s" if value < 100 else f"{value:.0f} s")
+
+
+def fmt_usd(value: float | None, na: str) -> str:
+    if value is None:
+        return na
+    return f"${value:.3f}" if value < 1 else f"${value:.2f}"
+
+
+def fmt_pct(value: float | None, na: str) -> str:
+    if value is None:
+        return na
+    sign = "+" if value > 0 else ("−" if value < 0 else "")
+    return f"{sign}{abs(value) * 100:.0f} %"
+
+
+def tick_values(top: float) -> list[float]:
+    return [top * i / 4 for i in range(5)]
+
+
+def nice_top(value: float) -> float:
+    if value <= 0:
+        return 1.0
+    import math
+    magnitude = 10 ** math.floor(math.log10(value))
+    for step in (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
+        if value <= step * magnitude:
+            return step * magnitude
+    return 10 * magnitude
+
+
+def bar_chart(items: list[dict], top: float, label_fmt, aria: str, axis_fmt) -> str:
+    """Vertical bars with optional whiskers. Each item: label, value, low, high, cls, blocked, sub."""
+    width, height = 560, 300
+    left, right, up, down = 52, 14, 22, 62
+    plot_w, plot_h = width - left - right, height - up - down
+    slot = plot_w / max(1, len(items))
+    bar_w = min(86.0, slot * 0.58)
+
+    def y(value: float) -> float:
+        return up + plot_h * (1 - min(max(value, 0.0), top) / top)
+
+    parts = [f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(aria, quote=True)}">',
+             f"<title>{escape(aria)}</title>"]
+    for tick in tick_values(top):
+        parts.append(f'<line class="grid" x1="{left}" x2="{width - right}" y1="{y(tick):.1f}" y2="{y(tick):.1f}"/>')
+        parts.append(f'<text x="{left - 8}" y="{y(tick) + 4:.1f}" text-anchor="end">{escape(axis_fmt(tick))}</text>')
+    parts.append(f'<line class="axis" x1="{left}" x2="{width - right}" y1="{y(0):.1f}" y2="{y(0):.1f}"/>')
+    for index, item in enumerate(items):
+        cx = left + slot * (index + 0.5)
+        x0 = cx - bar_w / 2
+        label = escape(item["label"])
+        if len(item["label"]) > 14:
+            label = escape(item["label"][:13] + "…")
+        if item.get("blocked") or item["value"] is None:
+            parts.append(f'<rect class="hatch" x="{x0:.1f}" y="{y(0) - 28:.1f}" width="{bar_w:.1f}" height="28" rx="4"/>')
+            parts.append(f'<text x="{cx:.1f}" y="{y(0) - 10:.1f}" text-anchor="middle">{escape(item.get("sub", ""))}</text>')
+        else:
+            top_y = y(item["value"])
+            parts.append(f'<rect class="{item["cls"]}" x="{x0:.1f}" y="{top_y:.1f}" width="{bar_w:.1f}" '
+                         f'height="{max(0.0, y(0) - top_y):.1f}" rx="4"/>')
+            low, high = item.get("low"), item.get("high")
+            label_y = top_y - 7
+            if low is not None and high is not None:
+                yl, yh = y(low), y(high)
+                parts.append(f'<path class="whisker" d="M{cx:.1f} {yl:.1f}V{yh:.1f}M{cx - 7:.1f} {yl:.1f}H{cx + 7:.1f}'
+                             f'M{cx - 7:.1f} {yh:.1f}H{cx + 7:.1f}"/>')
+                label_y = min(label_y, yh - 6)
+            parts.append(f'<text class="val" x="{cx:.1f}" y="{max(14.0, label_y):.1f}" text-anchor="middle">'
+                         f'{escape(label_fmt(item))}</text>')
+        parts.append(f'<text x="{cx:.1f}" y="{y(0) + 18:.1f}" text-anchor="middle">{label}</text>')
+        if item.get("sub") and not (item.get("blocked") or item["value"] is None):
+            parts.append(f'<text x="{cx:.1f}" y="{y(0) + 34:.1f}" text-anchor="middle">{escape(item["sub"])}</text>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def arm_class(index: int, kind: str) -> str:
+    return "cb" if kind == "baseline" else f"c{(index - 1) % 4}"
+
+
+def representative(runs: list[dict]) -> dict | None:
+    """The run that looks most like the arm: majority outcome, closest to the median duration."""
+    if not runs:
+        return None
+    passed = [r for r in runs if r.get("success")]
+    pool = passed if len(passed) * 2 >= len(runs) else [r for r in runs if not r.get("success")]
+    durations = sorted(r.get("duration_s") or 0 for r in pool)
+    median = durations[len(durations) // 2]
+    return min(pool, key=lambda r: (abs((r.get("duration_s") or 0) - median), r.get("rep", 0)))
+
+
+def render_diff(diff: str, empty: str) -> str:
+    if not diff.strip():
+        return f'<pre class="diff"><span class="empty">{escape(empty)}</span></pre>'
+    lines = []
+    for line in diff.rstrip("\n").split("\n"):
+        if line.startswith(("+++", "---", "Binary", "\\")):
+            cls = "meta"
+        elif line.startswith("@@"):
+            cls = "hunk"
+        elif line.startswith("+"):
+            cls = "add"
+        elif line.startswith("-"):
+            cls = "del"
+        else:
+            cls = ""
+        lines.append(f'<span class="{cls}">{escape(line) or " "}</span>')
+    return '<pre class="diff">' + "".join(lines) + "</pre>"
+
+
+# --------------------------------------------------------------------------- page
+
+
+def render(result: dict, lang: str | None = None) -> str:
+    lang = lang if lang in UI else (result.get("lang") if result.get("lang") in UI else "en")
+    ui = UI[lang]
+    analysis = stats.analyze(result, lang)
+    arms = result["arms"]
+    summaries = analysis["arms"]
+    comparisons = {c["name"]: c for c in analysis["comparisons"]}
+    na = ui["na"]
+    classes = {a["name"]: arm_class(i, a["kind"]) for i, a in enumerate(arms)}
+
+    def kind_label(arm: dict) -> str:
+        return ui["kind_" + arm["kind"]]
+
+    # charts
+    success_items, duration_items, cost_items = [], [], []
+    for arm in arms:
+        s = summaries[arm["name"]]
+        base = {"label": arm["name"], "cls": classes[arm["name"]], "blocked": arm["blocked"],
+                "sub": ui["not_run"] if arm["blocked"] else f"{s['successes']}/{s['n']}"}
+        success_items.append({**base, "value": s["rate"], "low": (s["rate_ci"] or [None, None])[0],
+                              "high": (s["rate_ci"] or [None, None])[1]})
+        for target, key in ((duration_items, "duration"), (cost_items, "cost")):
+            stat = s[key]
+            target.append({**base, "value": stat["mean"] if stat else None, "low": stat["low"] if stat else None,
+                           "high": stat["high"] if stat else None,
+                           "sub": ui["not_run"] if arm["blocked"] else ("" if stat else na)})
+    success_svg = bar_chart(success_items, 1.0, lambda i: f"{i['value'] * 100:.0f} %", ui["chart_success"],
+                            lambda t: f"{t * 100:.0f} %")
+    duration_top = nice_top(max([i["high"] for i in duration_items if i["value"] is not None] or [1.0]))
+    cost_top = nice_top(max([i["high"] for i in cost_items if i["value"] is not None] or [0.01]))
+    duration_svg = bar_chart(duration_items, duration_top, lambda i: fmt_seconds(i["value"], na), ui["chart_duration"],
+                             lambda t: f"{t:g}")
+    cost_svg = bar_chart(cost_items, cost_top, lambda i: fmt_usd(i["value"], na), ui["chart_cost"],
+                         lambda t: f"${t:.3g}")
+
+    # verdict table
+    rows = []
+    for arm in arms:
+        if arm["name"] == "baseline":
+            continue
+        c, s = comparisons[arm["name"]], summaries[arm["name"]]
+        detail = " ".join(x for x in (c.get("detail"), c.get("need_n_text")) if x)
+        if arm["blocked"]:
+            detail = f"{arm.get('block_reason', '')} ({ui['risk']}: {arm['risk']})"
+        diff_cell = na if c["rate_diff"] is None else f"{c['rate_diff'] * 100:+.0f} pp"
+        p_cell = na if c["p_value"] is None else f"{c['p_value']:.3f}"
+        rows.append(
+            f"<tr><td><b>{escape(arm['name'])}</b><span class=\"detail\">{escape(kind_label(arm))} · "
+            f"{escape(ui['risk'])}: {escape(arm['risk'])}</span></td>"
+            f"<td class=\"num\">{s['successes']}/{s['n']}</td><td class=\"num\">{escape(diff_cell)}</td>"
+            f"<td class=\"num\">{p_cell}</td>"
+            f"<td class=\"num\">{escape(fmt_pct(c.get('cost_change'), na))}</td>"
+            f"<td class=\"num\">{escape(fmt_pct(c.get('duration_change'), na))}</td>"
+            f"<td><span class=\"tag {c['verdict']}\">{escape(c['label'])}</span>"
+            f"<span class=\"detail\">{escape(detail)}</span></td></tr>")
+    verdict_table = (
+        '<div class="table-wrap"><table><thead><tr>'
+        + "".join(f"<th>{escape(ui[k])}</th>" for k in ("candidate", "success", "delta", "p", "cost_delta", "time_delta", "verdict"))
+        + "</tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>")
+
+    # diffs
+    baseline_arm = next(a for a in arms if a["name"] == "baseline")
+    base_run = representative(baseline_arm["runs"])
+
+    def run_caption(run: dict | None) -> str:
+        if run is None:
+            return ui["not_run"]
+        outcome = ui["passed"] if run["success"] else ui["failed"]
+        return (f"#{run['rep']} · {outcome} · {fmt_seconds(run.get('duration_s'), na)} · "
+                f"{fmt_usd(run.get('cost_usd'), na)} · {ui['files']}: {run['files_changed']}, "
+                f"+{run['lines_added']} −{run['lines_removed']}")
+
+    pairs = []
+    for arm in arms:
+        if arm["name"] == "baseline":
+            continue
+        cand_run = representative(arm["runs"])
+        pairs.append(
+            '<div class="pair">'
+            f'<div><h3>{escape(ui["diff_baseline"])}</h3><p class="caption">{escape(run_caption(base_run))}</p>'
+            f'{render_diff(base_run["diff"] if base_run else "", ui["no_changes"])}</div>'
+            f'<div><h3>{escape(arm["name"])}</h3><p class="caption">{escape(run_caption(cand_run))}</p>'
+            f'{render_diff(cand_run["diff"] if cand_run else "", ui["no_changes"])}</div></div>')
+
+    # every run
+    run_rows = []
+    for arm in arms:
+        for run in arm["runs"]:
+            tokens = na if run.get("input_tokens") is None else f"{run['input_tokens']}/{run.get('output_tokens') or 0}"
+            run_rows.append(
+                f"<tr><td>{escape(arm['name'])}</td><td class=\"num\">#{run['rep']}</td>"
+                f"<td>{escape(ui['passed'] if run['success'] else ui['failed'])}</td>"
+                f"<td class=\"num\">{escape(fmt_seconds(run.get('duration_s'), na))}</td>"
+                f"<td class=\"num\">{escape(fmt_usd(run.get('cost_usd'), na))}</td><td class=\"num\">{escape(tokens)}</td>"
+                f"<td class=\"num\">{run['files_changed']}</td><td class=\"num\">+{run['lines_added']} −{run['lines_removed']}</td>"
+                f"<td>{escape(run.get('error') or '')}</td></tr>")
+    runs_table = (
+        '<div class="table-wrap"><table><thead><tr>'
+        + "".join(f"<th>{escape(ui[k])}</th>" for k in ("arm", "run", "result", "duration", "cost", "tokens", "files", "lines", "error"))
+        + "</tr></thead><tbody>" + "".join(run_rows) + "</tbody></table></div>")
+
+    recommendation = analysis["recommendation"]
+    rec_class = "callout" if recommendation["action"] == "install" else "callout none"
+    n = result["repetitions"]
+    warnings = "".join(f'<p class="warn">{escape(w)}</p>' for w in result.get("warnings") or [])
+    banner = f'<p class="banner">{escape(ui["simulated"])}</p>' if result.get("simulated") else ""
+    meta = [
+        (ui["task"], f"<span>{escape(result['task'])}</span>"),
+        (ui["model"], f"<span>{escape(result['model'])}</span>"),
+        (ui["runs_per_arm"], f"<span>{n}</span>"),
+        (ui["verify"], f"<span><code>{escape(result['verify'])}</code> → exit 0</span>"),
+        (ui["generated"], f"<span>{escape(result.get('generated_at', ''))}</span>"),
+    ]
+    meta_html = "".join(f"<li><b>{escape(k)}</b>{v}</li>" for k, v in meta)
+    limits = "".join(f"<li>{escape(item)}</li>" for item in ui["limits"])
+
+    return f"""<!DOCTYPE html>
+<html lang="{ui['lang']}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{escape(ui['title'])}: {escape(result['name'])}</title>
+<style>{CSS}</style>
+</head>
+<body>
+<a class="skip" href="#bottom">{escape(ui['skip'])}</a>
+<main class="page">
+<header>
+<div class="eyebrow">{escape(ui['title'])}</div>
+<h1>{escape(result['name'])}</h1>
+{banner}
+<ul class="meta">{meta_html}</ul>
+</header>
+{warnings}
+<p class="{rec_class}">{escape(recommendation['text'])}</p>
+<section aria-labelledby="h-success">
+<h2 id="h-success">{escape(ui['success_h'])}</h2>
+<p class="sub">{escape(ui['success_sub'])}</p>
+<figure>{success_svg}</figure>
+</section>
+<section aria-labelledby="h-time">
+<h2 id="h-time">{escape(ui['duration_h'])} / {escape(ui['cost_h'])}</h2>
+<p class="sub">{escape(ui['duration_sub'])} {escape(ui['cost_sub'])}</p>
+<div class="charts">
+<figure><figcaption>{escape(ui['duration_h'])}</figcaption>{duration_svg}</figure>
+<figure><figcaption>{escape(ui['cost_h'])}</figcaption>{cost_svg}</figure>
+</div>
+</section>
+<section aria-labelledby="h-verdicts">
+<h2 id="h-verdicts">{escape(ui['verdicts_h'])}</h2>
+{verdict_table}
+</section>
+<section aria-labelledby="h-diffs">
+<h2 id="h-diffs">{escape(ui['diffs_h'])}</h2>
+<p class="sub">{escape(ui['diffs_sub'])}</p>
+{''.join(pairs)}
+</section>
+<section aria-labelledby="h-runs">
+<details><summary id="h-runs">{escape(ui['show_runs'])}</summary>
+{runs_table}
+</details>
+</section>
+<section aria-labelledby="h-limits">
+<h2 id="h-limits">{escape(ui['limits_h'])}</h2>
+<ul class="limits">{limits}</ul>
+</section>
+<p class="bottom" id="bottom"><b>{escape(ui['bottom'])}</b>{escape(recommendation['text'])}</p>
+</main>
+</body>
+</html>
+"""
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Render a comparison result (results.json) as one HTML file.")
+    parser.add_argument("results", help="results.json written by compare.py")
+    parser.add_argument("-o", "--output", default="report.html")
+    parser.add_argument("--lang", choices=sorted(UI), default=None)
+    args = parser.parse_args(argv)
+    result = json.loads(Path(args.results).read_text(encoding="utf-8"))
+    Path(args.output).write_text(render(result, args.lang), encoding="utf-8")
+    print(json.dumps({"ok": True, "report": args.output}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
