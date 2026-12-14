@@ -32,6 +32,7 @@ SCHEMA_VERSION = 1
 JOURNAL_FILE = "journal.jsonl"
 RECOMMENDATIONS_FILE = "recommendations.jsonl"
 SCANS_FILE = "scans.jsonl"
+COMPARISONS_FILE = "comparisons.jsonl"
 
 MAX_TEXT = 300  # characters of a prompt that are kept
 MAX_STDIN = 1_000_000  # bytes read from a hook payload
@@ -227,6 +228,7 @@ def build_recommendation_entry(data: dict) -> dict:
             "signal": clean_text(option.get("signal"), 200),
             "risk": clean_text(option.get("risk"), 20),  # none | low | medium | high
             "why": clean_text(option.get("why"), 300),
+            "evidence": clean_text(option.get("evidence"), 300),  # optional: result of a comparison trial
         })
     outcome = clean_text(data.get("outcome"), 20).lower()
     if outcome not in {"reuse", "create", "none"}:

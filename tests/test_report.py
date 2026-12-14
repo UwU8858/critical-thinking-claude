@@ -34,8 +34,22 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((data["schema_version"], data["kind"]), (1, "critical-thinking-report"))
         self.assertEqual(data["recommendations"], {"total": 0, "latest": []})
         self.assertEqual(data["scans"], {"total": 0, "latest": []})
+        self.assertEqual(data["comparisons"], {"total": 0, "latest": []})
         self.assertEqual(data["profile"]["schema_version"], 1)
         self.assertTrue(data["journal_enabled"])
+
+    def test_report_lists_the_latest_comparisons_newest_first(self):
+        for index in range(3):
+            journal.append_jsonl(journal.COMPARISONS_FILE, {"v": 1, "type": "comparison", "name": f"trial-{index}"})
+        data = json.loads(self.cli(report, ["--limit", "2"]))
+        self.assertEqual(data["comparisons"]["total"], 3)
+        self.assertEqual([c["name"] for c in data["comparisons"]["latest"]], ["trial-2", "trial-1"])
+
+    def test_recommendation_options_keep_optional_evidence(self):
+        self.cli(journal, ["log-recommendation"], json.dumps(
+            {"task": "t", "outcome": "reuse", "options": [{"name": "x", "evidence": "trial 1/3 -> 3/3, weak, N=3"}]}))
+        data = json.loads(self.cli(report, []))
+        self.assertEqual(data["recommendations"]["latest"][0]["options"][0]["evidence"], "trial 1/3 -> 3/3, weak, N=3")
 
     def test_report_merges_profile_recommendations_and_scans(self):
         self.cli(journal, ["log-prompt"], json.dumps({"prompt": "write tests for billing", "cwd": "/a/shop"}))

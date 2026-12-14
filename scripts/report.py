@@ -7,6 +7,7 @@ The report merges three things, all read from ``~/.critical-thinking/`` (overrid
 * ``profile``         the journal summary (same payload as ``journal.py summary``)
 * ``recommendations`` the latest recommendations stored by the critical-thinking skill
 * ``scans``           the latest results recorded by ``scan_skill.py --record``
+* ``comparisons``     the latest trials run by ``compare.py`` (compact summaries, no diffs)
 
 The schema is versioned: see ``docs/integration.md``. Read-only; nothing is written or sent.
 
@@ -33,6 +34,7 @@ def newest(entries: list[dict], limit: int) -> list[dict]:
 def build_report(limit: int = 10, days: int | None = None, top: int = 10) -> dict:
     recommendations = journal.read_jsonl(journal.RECOMMENDATIONS_FILE)
     scans = journal.read_jsonl(journal.SCANS_FILE)
+    comparisons = journal.read_jsonl(journal.COMPARISONS_FILE)
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": "critical-thinking-report",
@@ -42,18 +44,19 @@ def build_report(limit: int = 10, days: int | None = None, top: int = 10) -> dic
         "profile": journal.summarize(journal.read_jsonl(journal.JOURNAL_FILE), days=days, top=top),
         "recommendations": {"total": len(recommendations), "latest": newest(recommendations, limit)},
         "scans": {"total": len(scans), "latest": newest(scans, limit)},
+        "comparisons": {"total": len(comparisons), "latest": newest(comparisons, limit)},
     }
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="report.py",
-        description="Print one JSON document with the profile summary, the latest recommendations "
-                    "and the latest scan results.",
+        description="Print one JSON document with the profile summary, the latest recommendations, "
+                    "the latest scan results and the latest comparison trials.",
         epilog="Data lives in ~/.critical-thinking/ (override: CT_JOURNAL_DIR). Read-only.",
     )
     parser.add_argument("--json", action="store_true", help="accepted for symmetry; output is always JSON")
-    parser.add_argument("--limit", type=int, default=10, help="recommendations and scans to include (default 10)")
+    parser.add_argument("--limit", type=int, default=10, help="recommendations, scans and comparisons to include (default 10)")
     parser.add_argument("--days", type=int, default=None, help="limit the profile to the last N days")
     parser.add_argument("--top", type=int, default=10, help="items per profile list (default 10)")
     return parser
