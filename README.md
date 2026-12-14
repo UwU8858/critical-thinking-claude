@@ -196,7 +196,7 @@ docs/             integration.md
 
 ## Roadmap
 
-- Optional integration with [Snyk agent-scan](https://github.com/snyk/agent-scan) as a second opinion next to the
+- Optional integration with Snyk agent-scan as a second opinion next to the
   built-in scanner.
 - More registries and sources beyond GitHub and the open skills registry.
 - A score learned from your profile: weight candidates by the task types and publishers you accept.
