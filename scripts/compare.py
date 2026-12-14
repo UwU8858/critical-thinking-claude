@@ -53,9 +53,11 @@ IGNORED_NAMES = {".git", ".claude", "__pycache__", ".pytest_cache", ".mypy_cache
 MAX_DIFF_CHARS = 30_000
 MAX_SEED_FILE_BYTES = 1_000_000
 
-# Rough dollars per run for a small task (a few turns, a few files). A planning number, not a quote.
-RUN_COST_ESTIMATE_USD = {"haiku": 0.10, "sonnet": 0.35, "opus": 1.50, "fable": 2.50}
-UNKNOWN_MODEL_ESTIMATE_USD = 0.50
+# Rough dollars per run for a small task (about 5 to 10 turns, a few small files). A planning number, not a
+# quote: the haiku figure is rounded up from measured runs (about 0.004 each), the others are scaled by price
+# and meant as generous upper bounds. The real cost is always measured and reported afterwards.
+RUN_COST_ESTIMATE_USD = {"haiku": 0.02, "sonnet": 0.08, "opus": 0.40, "fable": 0.60}
+UNKNOWN_MODEL_ESTIMATE_USD = 0.30
 
 EXIT_NEEDS_YES, EXIT_NOTHING_TO_COMPARE, EXIT_OVER_BUDGET, EXIT_NO_CLAUDE = 3, 4, 5, 6
 
@@ -428,7 +430,7 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
     runner = runner or default_runner
     note = progress or (lambda message: None)
     if budget_cap is None:
-        budget_cap = max(0.5, round(3 * cost_per_run_estimate(trial["model"]), 2))
+        budget_cap = max(0.25, round(5 * cost_per_run_estimate(trial["model"]), 2))
 
     scratch = Path(tempfile.mkdtemp(prefix="ct-compare-"))
     journal_dir = scratch / "journal"
@@ -526,7 +528,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", help="folder for results.json and report.html (default: <trial folder>/results)")
     parser.add_argument("--cost-per-run", type=float, default=None, help="override the per-run cost estimate (USD)")
     parser.add_argument("--budget-per-run", type=float, default=None,
-                        help="hard cap per run, passed to claude --max-budget-usd (default: 3x the estimate)")
+                        help="hard cap per run, passed to claude --max-budget-usd (default: 5x the estimate, at least 0.25)")
     parser.add_argument("--lang", choices=sorted(stats.TEXT), default=None, help="report language (default: trial or en)")
     parser.add_argument("--keep", action="store_true", help="keep the temporary run folders for inspection")
     parser.add_argument("--no-record", action="store_true", help="do not save a summary in the local journal")

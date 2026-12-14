@@ -23,10 +23,10 @@ UI = {
         "simulated": "Simulated data: these numbers come from a scripted stand-in for Claude, not from real runs.",
         "task": "Test task", "model": "Model", "runs_per_arm": "Runs per arm", "verify": "Success means",
         "generated": "Generated",
-        "success_h": "Success rate", "success_sub": "Share of runs where the verification command passed. Bars show the "
-        "rate; whiskers show the 95 % Wilson interval.",
-        "duration_h": "Duration", "duration_sub": "Mean seconds per run, with a 95 % bootstrap interval.",
-        "cost_h": "Cost", "cost_sub": "Mean US dollars per run reported by Claude, with a 95 % bootstrap interval.",
+        "results_h": "Results by arm",
+        "success_h": "Success rate", "success_sub": "Success rate: share of runs where the verification command passed (whiskers: 95 % Wilson interval).",
+        "duration_h": "Duration", "duration_sub": "Duration and cost: means per run (whiskers: 95 % bootstrap interval).",
+        "cost_h": "Cost", "cost_sub": "Cost is what Claude reported, in US dollars.",
         "verdicts_h": "Verdict per candidate", "candidate": "Candidate", "success": "Success", "delta": "vs baseline",
         "p": "Fisher p", "cost_delta": "Cost change", "time_delta": "Time change", "verdict": "Verdict",
         "diffs_h": "What each arm changed", "diffs_sub": "One representative run per arm: the outcome shared by most runs, "
@@ -55,10 +55,10 @@ UI = {
         "simulated": "Datos simulados: estos números vienen de un Claude de guion, no de corridas reales.",
         "task": "Tarea de prueba", "model": "Modelo", "runs_per_arm": "Corridas por brazo", "verify": "Éxito significa",
         "generated": "Generado",
-        "success_h": "Tasa de éxito", "success_sub": "Parte de las corridas en que pasó el comando de verificación. "
-        "Las barras muestran la tasa; las líneas, el intervalo de Wilson al 95 %.",
-        "duration_h": "Duración", "duration_sub": "Segundos promedio por corrida, con intervalo bootstrap al 95 %.",
-        "cost_h": "Costo", "cost_sub": "Dólares promedio por corrida según Claude, con intervalo bootstrap al 95 %.",
+        "results_h": "Resultados por brazo",
+        "success_h": "Tasa de éxito", "success_sub": "Tasa de éxito: parte de las corridas en que pasó la verificación (líneas: intervalo de Wilson al 95 %).",
+        "duration_h": "Duración", "duration_sub": "Duración y costo: promedios por corrida (líneas: intervalo bootstrap al 95 %).",
+        "cost_h": "Costo", "cost_sub": "El costo es el que reportó Claude, en dólares.",
         "verdicts_h": "Veredicto por candidato", "candidate": "Candidato", "success": "Éxito", "delta": "vs baseline",
         "p": "p de Fisher", "cost_delta": "Cambio de costo", "time_delta": "Cambio de tiempo", "verdict": "Veredicto",
         "diffs_h": "Qué cambió cada brazo", "diffs_sub": "Una corrida representativa por brazo: el resultado que comparte "
@@ -103,8 +103,9 @@ header{margin-bottom:28px}
 h1{font-size:clamp(26px,4vw,38px);line-height:1.15;margin:6px 0 14px;letter-spacing:-.02em}
 h2{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
 .sub{margin:0 0 16px;color:var(--muted);font-size:14px}
-.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0;padding:0;list-style:none}
 .meta li{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.meta li.wide{grid-column:1/-1}
 .meta b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .meta span{font-size:14px;overflow-wrap:anywhere}
 .meta code,.verify{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
@@ -114,10 +115,10 @@ padding:16px 20px;margin:0 0 28px;box-shadow:var(--shadow);font-size:18px;font-w
 .callout.none{border-left-color:var(--muted)}
 .callout small{display:block;font-weight:400;color:var(--muted);font-size:13px;margin-top:6px}
 section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px 22px 20px;margin:0 0 20px;box-shadow:var(--shadow)}
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:18px}
 figure{margin:0}
 figcaption{font-size:14px;font-weight:600;margin-bottom:2px}
-svg.chart{display:block;width:100%;height:auto;max-width:560px}
+svg.chart{display:block;width:100%;height:auto;max-width:440px;margin:0 auto}
 .chart text{font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--muted)}
 .chart .val{fill:var(--ink);font-weight:600}
 .chart .axis{stroke:var(--line);stroke-width:1}
@@ -129,12 +130,13 @@ svg.chart{display:block;width:100%;height:auto;max-width:560px}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;white-space:nowrap}
+td:first-child{min-width:130px}
 td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;border:1px solid currentColor;white-space:nowrap}
 .tag.clear_improvement{color:var(--good)}.tag.worse{color:var(--bad)}.tag.insufficient,.tag.no_runs{color:var(--warn)}
 .tag.blocked{color:var(--bad)}
 .detail{display:block;color:var(--muted);font-size:12.5px;margin-top:4px}
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 22px}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:0 0 22px}
 .pair h3{font-size:14px;margin:0 0 4px}
 .pair .caption{font-size:12.5px;color:var(--muted);margin:0 0 6px}
 pre.diff{margin:0;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:10px 0;overflow-x:auto;
@@ -149,7 +151,7 @@ ul.limits{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:14px}ul.
 .bottom b{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.7;margin-bottom:4px}
 a.skip{position:absolute;left:-999px}a.skip:focus{left:12px;top:12px;background:var(--panel);padding:6px 10px;z-index:2}
 .warn{color:var(--warn);font-size:14px;margin:0 0 12px}
-@media (max-width:760px){.pair{grid-template-columns:1fr}.page{padding:24px 14px 56px}section{padding:18px 14px}}
+@media (max-width:760px){.pair{grid-template-columns:minmax(0,1fr)}.page{padding:24px 14px 56px}section{padding:18px 14px}}
 @media print{body{background:#fff}section,.callout{box-shadow:none}}
 """
 
@@ -173,28 +175,30 @@ def fmt_pct(value: float | None, na: str) -> str:
     return f"{sign}{abs(value) * 100:.0f} %"
 
 
+def nice_step(raw: float) -> float:
+    """A tidy tick step (1, 2, 2.5 or 5 times a power of ten) at least as large as ``raw``."""
+    import math
+    if raw <= 0:
+        return 1.0
+    magnitude = 10 ** math.floor(math.log10(raw))
+    for factor in (1, 2, 2.5, 5, 10):
+        if raw <= factor * magnitude * (1 + 1e-9):
+            return factor * magnitude
+    return 10 * magnitude
+
+
 def tick_values(top: float) -> list[float]:
     return [top * i / 4 for i in range(5)]
 
 
-def nice_top(value: float) -> float:
-    if value <= 0:
-        return 1.0
-    import math
-    magnitude = 10 ** math.floor(math.log10(value))
-    for step in (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
-        if value <= step * magnitude:
-            return step * magnitude
-    return 10 * magnitude
-
-
 def bar_chart(items: list[dict], top: float, label_fmt, aria: str, axis_fmt) -> str:
     """Vertical bars with optional whiskers. Each item: label, value, low, high, cls, blocked, sub."""
-    width, height = 560, 300
-    left, right, up, down = 52, 14, 22, 62
+    width, height = 400, 290
+    left, right, up, down = 58, 10, 24, 56
     plot_w, plot_h = width - left - right, height - up - down
     slot = plot_w / max(1, len(items))
-    bar_w = min(86.0, slot * 0.58)
+    bar_w = min(74.0, slot * 0.56)
+    max_chars = max(8, int(slot / 6.6))
 
     def y(value: float) -> float:
         return up + plot_h * (1 - min(max(value, 0.0), top) / top)
@@ -209,8 +213,8 @@ def bar_chart(items: list[dict], top: float, label_fmt, aria: str, axis_fmt) -> 
         cx = left + slot * (index + 0.5)
         x0 = cx - bar_w / 2
         label = escape(item["label"])
-        if len(item["label"]) > 14:
-            label = escape(item["label"][:13] + "…")
+        if len(item["label"]) > max_chars:
+            label = escape(item["label"][:max_chars - 1] + "…")
         if item.get("blocked") or item["value"] is None:
             parts.append(f'<rect class="hatch" x="{x0:.1f}" y="{y(0) - 28:.1f}" width="{bar_w:.1f}" height="28" rx="4"/>')
             parts.append(f'<text x="{cx:.1f}" y="{y(0) - 10:.1f}" text-anchor="middle">{escape(item.get("sub", ""))}</text>')
@@ -299,12 +303,12 @@ def render(result: dict, lang: str | None = None) -> str:
                            "sub": ui["not_run"] if arm["blocked"] else ("" if stat else na)})
     success_svg = bar_chart(success_items, 1.0, lambda i: f"{i['value'] * 100:.0f} %", ui["chart_success"],
                             lambda t: f"{t * 100:.0f} %")
-    duration_top = nice_top(max([i["high"] for i in duration_items if i["value"] is not None] or [1.0]))
-    cost_top = nice_top(max([i["high"] for i in cost_items if i["value"] is not None] or [0.01]))
+    duration_top = 4 * nice_step(max([i["high"] for i in duration_items if i["value"] is not None] or [1.0]) / 4 * 1.08)
+    cost_top = 4 * nice_step(max([i["high"] for i in cost_items if i["value"] is not None] or [0.01]) / 4 * 1.08)
     duration_svg = bar_chart(duration_items, duration_top, lambda i: fmt_seconds(i["value"], na), ui["chart_duration"],
                              lambda t: f"{t:g}")
     cost_svg = bar_chart(cost_items, cost_top, lambda i: fmt_usd(i["value"], na), ui["chart_cost"],
-                         lambda t: f"${t:.3g}")
+                         lambda t: f"${t:.4g}")
 
     # verdict table
     rows = []
@@ -384,7 +388,8 @@ def render(result: dict, lang: str | None = None) -> str:
         (ui["verify"], f"<span><code>{escape(result['verify'])}</code> → exit 0</span>"),
         (ui["generated"], f"<span>{escape(result.get('generated_at', ''))}</span>"),
     ]
-    meta_html = "".join(f"<li><b>{escape(k)}</b>{v}</li>" for k, v in meta)
+    meta_html = "".join(f'<li class="wide"><b>{escape(k)}</b>{v}</li>' if i == 0 else f"<li><b>{escape(k)}</b>{v}</li>"
+                        for i, (k, v) in enumerate(meta))
     limits = "".join(f"<li>{escape(item)}</li>" for item in ui["limits"])
 
     return f"""<!DOCTYPE html>
@@ -407,15 +412,11 @@ def render(result: dict, lang: str | None = None) -> str:
 </header>
 {warnings}
 <p class="{rec_class}">{escape(recommendation['text'])}</p>
-<section aria-labelledby="h-success">
-<h2 id="h-success">{escape(ui['success_h'])}</h2>
-<p class="sub">{escape(ui['success_sub'])}</p>
-<figure>{success_svg}</figure>
-</section>
-<section aria-labelledby="h-time">
-<h2 id="h-time">{escape(ui['duration_h'])} / {escape(ui['cost_h'])}</h2>
-<p class="sub">{escape(ui['duration_sub'])} {escape(ui['cost_sub'])}</p>
+<section aria-labelledby="h-results">
+<h2 id="h-results">{escape(ui['results_h'])}</h2>
+<p class="sub">{escape(ui['success_sub'])} {escape(ui['duration_sub'])} {escape(ui['cost_sub'])}</p>
 <div class="charts">
+<figure><figcaption>{escape(ui['success_h'])}</figcaption>{success_svg}</figure>
 <figure><figcaption>{escape(ui['duration_h'])}</figcaption>{duration_svg}</figure>
 <figure><figcaption>{escape(ui['cost_h'])}</figcaption>{cost_svg}</figure>
 </div>

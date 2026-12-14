@@ -62,7 +62,7 @@ class RefusalTests(CompareBase):
         data = json.loads(out)
         self.assertEqual(code, compare.EXIT_NEEDS_YES)
         self.assertEqual(data["status"], "needs-confirmation")
-        self.assertEqual((data["runs"], data["approx_cost_per_run_usd"], data["approx_total_usd"]), (6, 0.10, 0.6))
+        self.assertEqual((data["runs"], data["approx_cost_per_run_usd"], data["approx_total_usd"]), (6, 0.02, 0.12))
         self.assertEqual(self.calls(), [])  # Claude was never started
         self.assertFalse((self.tmp / "results").exists())
 
@@ -89,7 +89,7 @@ class RefusalTests(CompareBase):
         self.assertEqual(result["analysis"]["comparisons"][1]["verdict"], "blocked")
 
     def test_budget_in_the_trial_is_a_hard_limit(self):
-        trial = self.write_trial([{"name": "baseline"}, self.skill_arm()], repetitions=10, budget_usd=0.5)
+        trial = self.write_trial([{"name": "baseline"}, self.skill_arm()], repetitions=10, budget_usd=0.3)
         code, out, _ = self.cli(trial, "--yes")
         self.assertEqual(code, compare.EXIT_OVER_BUDGET)
         self.assertEqual(self.calls(), [])
