@@ -1,0 +1,294 @@
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+from tests.helpers import SCRIPTS, load_script
+
+journal = load_script("journal")
+
+# Fake secrets assembled at runtime so no secret-looking literal sits in the repository.
+FAKE_GH = "gh" + "p_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
+FAKE_AWS = "AK" + "IA" + "ABCDEFGHIJKLMNOP"
+FAKE_SK = "sk-" + "ant-" + "abcdefghijklmnop1234567890"
+FAKE_JWT = "ey" + "JhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiIxMjM0NTY3ODkwIn0." + "dozjgNryP4J3jVmNHl0w5N"
+
+
+class RedactionTests(unittest.TestCase):
+    def assertScrubbed(self, raw: str, secret: str):
+        cleaned = journal.clean_text(raw)
+        self.assertNotIn(secret, cleaned)
+        self.assertIn("REDACTED", cleaned)
+
+    def test_github_token(self):
+        self.assertScrubbed(f"use token {FAKE_GH} to push", FAKE_GH)
+
+    def test_aws_key(self):
+        self.assertScrubbed(f"key is {FAKE_AWS}", FAKE_AWS)
+
+    def test_api_key_assignment(self):
+        self.assertScrubbed("set API_KEY=hunter2hunter2 in the config", "hunter2hunter2")
+
+    def test_password_assignment(self):
+        self.assertScrubbed('password: "correct horse battery"', "correct horse battery")
+
+    def test_anthropic_style_key(self):
+        self.assertScrubbed(f"here: {FAKE_SK}", FAKE_SK)
+
+    def test_jwt(self):
+        self.assertScrubbed(f"Authorization header was {FAKE_JWT}", FAKE_JWT)
+
+    def test_bearer(self):
+        self.assertScrubbed("curl -H 'Bearer abcdef0123456789abcdef'", "abcdef0123456789abcdef")
+
+    def test_url_credentials(self):
+        cleaned = journal.clean_text("clone https://alice:s3cretpass@example.com/repo.git")
+        self.assertNotIn("s3cretpass", cleaned)
+
+    def test_private_key_block(self):
+        block = "-----BEGIN RSA PRIVATE KEY-----\nMIIEabc123\n-----END RSA PRIVATE KEY-----"
+        cleaned = journal.clean_text(f"my key {block} thanks")
+        self.assertNotIn("MIIEabc123", cleaned)
+
+    def test_email(self):
+        cleaned = journal.clean_text("send it to jane.doe@example.org please")
+        self.assertNotIn("jane.doe@example.org", cleaned)
+        self.assertIn("[EMAIL]", cleaned)
+
+    def test_long_hex_digest(self):
+        digest = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        self.assertNotIn(digest, journal.clean_text(f"checksum {digest}"))
+
+    def test_secret_is_not_cut_in_half_by_truncation(self):
+        raw = ("word " * 58) + FAKE_GH  # the token straddles the 300 character limit
+        cleaned = journal.clean_text(raw)
+        self.assertNotIn(FAKE_GH[:12], cleaned)
+        self.assertLessEqual(len(cleaned), journal.MAX_TEXT)
+
+    def test_normal_text_is_untouched(self):
+        text = "refactor the pricing module and add tests"
+        self.assertEqual(journal.clean_text(text), text)
+
+    def test_truncation(self):
+        cleaned = journal.clean_text("a " * 500)
+        self.assertLessEqual(len(cleaned), journal.MAX_TEXT)
+
+
+class JournalTestCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        patcher = mock.patch.dict(os.environ, {"CT_JOURNAL_DIR": self.tmp.name}, clear=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("CT_JOURNAL", None)
+
+    def run_cli(self, argv, stdin=""):
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO(stdin)), redirect_stdout(out):
+            code = journal.main(argv)
+        return code, out.getvalue()
+
+    def entries(self):
+        path = Path(self.tmp.name) / "journal.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+class HookTests(JournalTestCase):
+    def test_log_prompt_writes_trimmed_redacted_entry_with_folder_name_only(self):
+        payload = {
+            "prompt": f"build a login page, token {FAKE_GH} " + "x " * 400,
+            "cwd": "/some/long/path/to/acme-shop",
+            "session_id": "session-1",
+        }
+        code, out = self.run_cli(["log-prompt"], json.dumps(payload))
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "")  # a hook must print nothing: stdout would reach the model
+        (entry,) = self.entries()
+        self.assertEqual(entry["type"], "prompt")
+        self.assertEqual(entry["project"], "acme-shop")
+        self.assertNotIn("/some/long", json.dumps(entry))
+        self.assertNotIn(FAKE_GH, entry["text"])
+        self.assertLessEqual(len(entry["text"]), 300)
+        self.assertNotIn("session-1", json.dumps(entry))  # only a hash of the session id is kept
+
+    def test_windows_style_cwd(self):
+        payload = {"prompt": "hello there", "cwd": "C:\\Work\\demo-app"}
+        self.run_cli(["log-prompt"], json.dumps(payload))
+        self.assertEqual(self.entries()[0]["project"], "demo-app")
+
+    def test_log_skill(self):
+        payload = {"tool_name": "Skill", "tool_input": {"skill": "pdf"}, "cwd": "/x/demo", "session_id": "s"}
+        code, out = self.run_cli(["log-skill"], json.dumps(payload))
+        self.assertEqual((code, out), (0, ""))
+        (entry,) = self.entries()
+        self.assertEqual((entry["type"], entry["skill"], entry["project"]), ("skill", "pdf", "demo"))
+
+    def test_off_switch(self):
+        with mock.patch.dict(os.environ, {"CT_JOURNAL": "off"}):
+            self.run_cli(["log-prompt"], json.dumps({"prompt": "hello", "cwd": "/x/y"}))
+            self.run_cli(["log-skill"], json.dumps({"tool_input": {"skill": "pdf"}}))
+        self.assertEqual(self.entries(), [])
+
+    def test_garbage_input_never_fails(self):
+        for stdin in ["", "not json", "[]", "null", '{"prompt": 5}', '{"tool_input": "x"}']:
+            for command in ("log-prompt", "log-skill"):
+                code, out = self.run_cli([command], stdin)
+                self.assertEqual((code, out), (0, ""), msg=f"{command} / {stdin!r}")
+        self.assertEqual(self.entries(), [])
+
+    def test_unwritable_directory_never_fails(self):
+        blocker = Path(self.tmp.name) / "file"
+        blocker.write_text("x")
+        with mock.patch.dict(os.environ, {"CT_JOURNAL_DIR": str(blocker / "sub")}):
+            code, out = self.run_cli(["log-prompt"], json.dumps({"prompt": "hello"}))
+        self.assertEqual((code, out), (0, ""))
+
+    def test_real_process_exit_code_and_silence(self):
+        env = dict(os.environ, CT_JOURNAL_DIR=self.tmp.name)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "journal.py"), "log-prompt"],
+            input="{{{ broken", capture_output=True, text=True, env=env, timeout=30,
+        )
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_journal_file_is_private(self):
+        self.run_cli(["log-prompt"], json.dumps({"prompt": "hello", "cwd": "/x/y"}))
+        mode = (Path(self.tmp.name) / "journal.jsonl").stat().st_mode & 0o777
+        if os.name == "posix":
+            self.assertEqual(mode, 0o600)
+
+
+class SummaryTests(JournalTestCase):
+    def seed(self):
+        prompts = [
+            ("write unit tests for the parser", "s1"),
+            ("add pytest coverage for billing", "s1"),
+            ("fix the failing test in checkout", "s1"),
+            ("write tests for the cart", "s2"),
+            ("build a react component for the navbar", "s3"),
+            ("deploy with docker and update the ci workflow", "s4"),
+        ]
+        for text, session in prompts:
+            self.run_cli(["log-prompt"], json.dumps({"prompt": text, "cwd": "/a/shop", "session_id": session}))
+        self.run_cli(["log-skill"], json.dumps({"tool_input": {"skill": "frontend-design"}, "cwd": "/a/shop",
+                                                "session_id": "s3"}))
+        self.run_cli(["log-skill"], json.dumps({"tool_input": {"skill": "frontend-design"}, "cwd": "/a/shop",
+                                                "session_id": "s3"}))
+
+    def test_summary_schema_and_content(self):
+        self.seed()
+        code, out = self.run_cli(["summary", "--json"])
+        data = json.loads(out)
+        self.assertEqual(code, 0)
+        self.assertEqual(data["schema_version"], 1)
+        self.assertEqual(data["kind"], "journal-summary")
+        self.assertEqual(data["prompts"], 6)
+        self.assertEqual(data["skill_uses"], 2)
+        self.assertEqual(data["top_skills"], [{"skill": "frontend-design", "uses": 2}])
+        self.assertEqual(data["projects"], [{"name": "shop", "prompts": 6}])
+        types = {t["category"]: t["prompts"] for t in data["task_types"]}
+        self.assertEqual(types["testing"], 4)
+        for key in ("period", "task_types", "top_skills", "top_keywords", "gaps", "suggestions", "generated_at"):
+            self.assertIn(key, data)
+
+    def test_gap_is_testing_because_no_skill_covered_those_sessions(self):
+        self.seed()
+        data = json.loads(self.run_cli(["summary"])[1])
+        gaps = {g["category"]: g["prompts_without_skill"] for g in data["gaps"]}
+        self.assertEqual(gaps.get("testing"), 4)
+        self.assertNotIn("frontend", gaps)  # that session used a skill
+        self.assertTrue(any("testing" in s for s in data["suggestions"]))
+
+    def test_own_skill_does_not_cover_a_gap(self):
+        for _ in range(3):
+            self.run_cli(["log-prompt"], json.dumps({"prompt": "write tests", "session_id": "z"}))
+        self.run_cli(["log-skill"], json.dumps({"tool_input": {"skill": "critical-thinking:critical-thinking"},
+                                                "session_id": "z"}))
+        data = json.loads(self.run_cli(["summary"])[1])
+        self.assertEqual(data["gaps"][0]["category"], "testing")
+
+    def test_empty_journal(self):
+        data = json.loads(self.run_cli(["summary"])[1])
+        self.assertEqual((data["prompts"], data["skill_uses"], data["gaps"]), (0, 0, []))
+        self.assertEqual(data["schema_version"], 1)
+
+    def test_corrupt_lines_are_skipped(self):
+        self.seed()
+        with (Path(self.tmp.name) / "journal.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write("this is not json\n\n[1,2]\n")
+        data = json.loads(self.run_cli(["summary"])[1])
+        self.assertEqual(data["prompts"], 6)
+
+    def test_days_filter(self):
+        old = {"v": 1, "ts": "2020-01-01T00:00:00Z", "type": "prompt", "project": "p", "text": "old task",
+               "session": "o"}
+        path = Path(self.tmp.name) / "journal.jsonl"
+        path.write_text(json.dumps(old) + "\n", encoding="utf-8")
+        self.run_cli(["log-prompt"], json.dumps({"prompt": "new task", "cwd": "/a/p"}))
+        data = json.loads(self.run_cli(["summary", "--days", "7"])[1])
+        self.assertEqual(data["prompts"], 1)
+
+
+class ExportTests(JournalTestCase):
+    def test_export_json_is_versioned(self):
+        self.run_cli(["log-prompt"], json.dumps({"prompt": "hello world", "cwd": "/a/p"}))
+        data = json.loads(self.run_cli(["export", "--json"])[1])
+        self.assertEqual((data["schema_version"], data["kind"], data["count"]), (1, "journal-export", 1))
+        self.assertEqual(data["entries"][0]["text"], "hello world")
+
+    def test_export_anonymized_drops_text_and_project(self):
+        self.run_cli(["log-prompt"], json.dumps({"prompt": "secret plan", "cwd": "/a/my-project"}))
+        raw = self.run_cli(["export", "--anonymize"])[1]
+        self.assertNotIn("secret plan", raw)
+        self.assertNotIn("my-project", raw)
+        self.assertTrue(json.loads(raw)["anonymized"])
+
+    def test_export_jsonl_and_file(self):
+        self.run_cli(["log-prompt"], json.dumps({"prompt": "hello world", "cwd": "/a/p"}))
+        code, out = self.run_cli(["export", "--format", "jsonl"])
+        self.assertEqual(json.loads(out.strip())["type"], "prompt")
+        target = Path(self.tmp.name) / "out.json"
+        code, out = self.run_cli(["export", "--output", str(target)])
+        self.assertTrue(json.loads(out)["ok"])
+        self.assertEqual(json.loads(target.read_text())["count"], 1)
+
+
+class RecommendationTests(JournalTestCase):
+    def test_log_recommendation(self):
+        payload = {
+            "task": f"need a pdf tool, token {FAKE_GH}",
+            "outcome": "reuse",
+            "options": [{"name": "pdf-tools", "kind": "plugin", "url": "https://example.com/x",
+                         "risk": "low", "why": "maintained"}] * 7,
+        }
+        code, out = self.run_cli(["log-recommendation"], json.dumps(payload))
+        self.assertEqual(code, 0)
+        self.assertTrue(json.loads(out)["ok"])
+        (entry,) = journal.read_jsonl("recommendations.jsonl")
+        self.assertEqual(entry["outcome"], "reuse")
+        self.assertEqual(len(entry["options"]), 5)
+        self.assertNotIn(FAKE_GH, json.dumps(entry))
+
+    def test_disabled(self):
+        with mock.patch.dict(os.environ, {"CT_JOURNAL": "off"}):
+            code, out = self.run_cli(["log-recommendation"], json.dumps({"task": "x"}))
+        self.assertEqual(code, 0)
+        self.assertTrue(json.loads(out)["disabled"])
+        self.assertEqual(journal.read_jsonl("recommendations.jsonl"), [])
+
+    def test_invalid_outcome_falls_back(self):
+        entry = journal.build_recommendation_entry({"task": "x", "outcome": "banana"})
+        self.assertEqual(entry["outcome"], "none")
+
+
+if __name__ == "__main__":
+    unittest.main()
