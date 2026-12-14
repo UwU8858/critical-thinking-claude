@@ -22,9 +22,10 @@ permisos.
 1. **Buscar** primero en lo instalado y después en el registro abierto de skills, los marketplaces de plugins
    y GitHub.
 2. **Revisar** la seguridad de cada candidato con un escáner estático, sin ejecutar nada de él.
-3. **Recomendar** hasta tres opciones con la fuerza de la señal y el riesgo, o proponer una skill nueva si
+3. **Comparar** (opcional): probar un candidato contra no usar nada, con una prueba pequeña medida y estadística honesta.
+4. **Recomendar** hasta tres opciones con la fuerza de la señal y el riesgo, o proponer una skill nueva si
    nada sirve.
-4. **Aprender**: una bitácora local anota los tipos de tarea y las skills que de verdad usas, para que la
+5. **Aprender**: una bitácora local anota los tipos de tarea y las skills que de verdad usas, para que la
    siguiente recomendación encaje mejor contigo.
 
 ## Cómo funciona
@@ -51,7 +52,11 @@ flowchart LR
 | `scripts/journal.py` | Escribe y resume la bitácora: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `export`. |
 | `scripts/search_github.py` | Busca repositorios en GitHub y los ordena con una puntuación transparente. |
 | `scripts/scan_skill.py` | Escáner estático de riesgo para una carpeta de skill o plugin. |
-| `scripts/report.py` | Un solo JSON con el perfil, las últimas recomendaciones y los últimos escaneos. |
+| `scripts/report.py` | Un solo JSON con el perfil, las últimas recomendaciones, los últimos escaneos y las últimas comparaciones. |
+| `scripts/compare.py` | Corre una prueba baseline contra candidato en copias aisladas y guarda los resultados. |
+| `scripts/stats.py` | Estadística de Wilson, bootstrap y Fisher, y los veredictos. |
+| `scripts/report_html.py` | El reporte HTML autocontenido. |
+| `commands/ct.md` | `/critical-thinking:ct <tarea>`: todo el flujo de una vez, preguntando antes de gastar. |
 
 ## Instalación
 
@@ -134,6 +139,76 @@ el crecimiento aproximado (la API de búsqueda no da el historial de estrellas).
 estrellas pesan más en el crecimiento. La puntuación mide popularidad y actividad. **No dice nada sobre
 seguridad.**
 
+## Compara antes de instalar
+
+Una recomendación dice que un candidato *parece* adecuado. El modo de comparación comprueba si *ayuda*: corre la
+misma tarea pequeña sin nada instalado (el **baseline**) y con cada candidato, en copias aisladas de un proyecto
+de prueba desechable, y mide la diferencia.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/compare-report-dark.png">
+  <img alt="Reporte de comparación: tasa de éxito, duración y costo por brazo, tabla de veredictos y diffs lado a lado" src="docs/images/compare-report-light.png">
+</picture>
+
+*Un reporte real, [`examples/report-example.html`](examples/report-example.html): haiku, 2 corridas por brazo, una
+skill contra nada. Las dos resolvieron la tarea, así que el veredicto honesto es «sin evidencia suficiente» y el
+consejo es «no instales nada para esta tarea».*
+
+```text
+/critical-thinking:ct  necesito helpers para leer duraciones y dar formato a tamaños en bytes
+```
+
+o desde una terminal:
+
+```bash
+python3 scripts/compare.py examples/utils-fix/trial.json          # imprime la estimación y se detiene
+python3 scripts/compare.py examples/utils-fix/trial.json --yes    # la corre y escribe results/ y report.html
+```
+
+**Cómo funciona.** Un `trial.json` define la tarea de prueba (un prompt pequeño y representativo), una carpeta
+semilla, un comando de verificación que define el éxito (`python3 -m unittest`, código 0), los brazos (`baseline`
+más carpetas de skill o de plugin candidatos), las repeticiones (3 por omisión) y el modelo (`haiku` por omisión,
+el más barato que resuelve una tarea pequeña). Cada corrida copia la semilla a una carpeta temporal, instala el
+candidato (una skill va a `.claude/skills/`, un plugin se carga con `--plugin-dir`), corre
+`claude -p --output-format json` solo con Read, Edit, Write, Skill y Bash limitado al comando de verificación, y
+luego corre la verificación. Por corrida se guarda: éxito, duración, costo y tokens, archivos y líneas cambiados, y
+el diff.
+
+**Cómo leer el reporte.**
+
+- Las barras de **tasa de éxito** llevan un intervalo de Wilson al 95 %. Con 3 corridas el intervalo es enorme, a propósito.
+- **Duración y costo** muestran la media con un intervalo bootstrap al 95 % (semilla fija: la página es reproducible).
+- **La tabla de veredictos** compara cada candidato con el baseline con un intervalo bootstrap de la diferencia y la
+  prueba exacta de Fisher sobre los éxitos. El veredicto es «mejora clara», «empeora» o «sin evidencia suficiente»,
+  e indica cuántas corridas por brazo harían falta para detectar la diferencia observada.
+- Los **diffs** muestran una corrida representativa del baseline y de cada candidato, lado a lado.
+- La última línea es una recomendación directa con su nivel de evidencia, por ejemplo «instala X; en esta prueba
+  pasó de 1/3 a 3/3 y costó 20 % menos (evidencia débil, N=3)».
+
+**Límites estadísticos.** Con pocas corridas casi nada se puede demostrar: con 3 por brazo el menor valor p de
+Fisher posible es 0.10, así que con N=3 una «mejora clara» es imposible y «sin evidencia suficiente» es la
+respuesta normal y honesta. La tarea es pequeña e inventada, y su resultado no se traslada solo a tu proyecto. Los
+modelos no son deterministas. El reporte no comprueba que Claude haya *usado* la skill; un candidato que nunca se
+invoca se ve igual que el baseline. Úsalo para descartar o considerar candidatos, y repite con más corridas antes de
+fiarte de una diferencia pequeña.
+
+**Límites de seguridad.**
+
+- Todo candidato pasa primero por `scan_skill.py`; uno de riesgo **alto** nunca se corre.
+- Nada corre sin `--yes`. Sin él, el script imprime la estimación (corridas x costo aproximado) y sale con código 3.
+  Un `budget_usd` en la prueba es un límite duro, y cada corrida tiene su propio tope.
+- Claude corre con `--permission-mode dontAsk`, sin servidores MCP, solo con las herramientas indicadas y sin leer tus
+  ajustes, hooks ni plugins (`--setting-sources project`). No hay herramienta web.
+- **Correr código de terceros es riesgoso aunque el escaneo salga limpio.** Los archivos del candidato y el comando
+  de verificación se ejecutan en tu máquina, y el escaneo es heurístico. Nada aquí bloquea la red a nivel del sistema
+  operativo. Corre las pruebas en un contenedor o una máquina virtual desechable cuando puedas, y nunca apuntes una
+  prueba a una carpeta con datos reales.
+
+**Costo.** Cada corrida se cobra a tu cuenta de Claude. La estimación es un número para planear (unos $0.02 por
+corrida con haiku en una tarea pequeña, más con modelos grandes); el costo real se mide y se imprime después. El
+ejemplo de arriba, 4 corridas, costó unos $0.017 en total. Con `CT_CLAUDE_BIN` puedes usar otro comando en vez de
+`claude`; las pruebas lo usan para correr un Claude simulado sin red.
+
 ## Privacidad
 
 - La bitácora se escribe **solo en tu máquina**, en `~/.critical-thinking/` (carpeta `0700`, archivos `0600`).
@@ -181,6 +256,7 @@ datos, el esquema y un ejemplo con datos inventados están en [`docs/integration
 ```bash
 python3 -m unittest            # todas las pruebas, solo librería estándar, sin red
 python3 scripts/scan_skill.py skills/   # el plugin escanea sus propias skills
+python3 scripts/scan_skill.py examples/
 claude plugin validate .       # valida los manifiestos con el propio Claude Code
 ```
 

@@ -21,9 +21,10 @@ with your permissions.
 
 1. **Look** at what is installed, then at the open skills registry, plugin marketplaces and GitHub.
 2. **Vet** every candidate with a static scanner, without running any of it.
-3. **Recommend** up to three options with the strength of the signal and the risk, or propose a new
+3. **Compare** (optional): test a candidate against using nothing, with a small measured trial and honest statistics.
+4. **Recommend** up to three options with the strength of the signal and the risk, or propose a new
    skill when nothing fits.
-4. **Learn**: a local journal records your task types and the skills you actually use, so the next
+5. **Learn**: a local journal records your task types and the skills you actually use, so the next
    recommendation fits you better.
 
 ## How it works
@@ -50,7 +51,11 @@ flowchart LR
 | `scripts/journal.py` | Writes and summarizes the journal. Subcommands: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `export`. |
 | `scripts/search_github.py` | Searches GitHub repositories and ranks them with a transparent score. |
 | `scripts/scan_skill.py` | Static risk scanner for a skill or plugin folder. |
-| `scripts/report.py` | One JSON document with the profile, latest recommendations and latest scans. |
+| `scripts/report.py` | One JSON document with the profile, latest recommendations, latest scans and latest comparisons. |
+| `scripts/compare.py` | Runs a baseline-versus-candidate trial in isolated copies and records the results. |
+| `scripts/stats.py` | Wilson, bootstrap and Fisher statistics and the verdicts. |
+| `scripts/report_html.py` | The self-contained HTML report. |
+| `commands/ct.md` | `/critical-thinking:ct <task>`: the whole flow in one go, asking before it spends anything. |
 
 ## Install
 
@@ -133,6 +138,75 @@ Stars use a logarithmic scale so a huge repository does not drown everything els
 the approximate growth (the search API has no star history). New repositories with many stars score higher
 on growth. The score is a popularity and activity heuristic. **It says nothing about safety.**
 
+## Compare before you install
+
+A recommendation says a candidate *looks* right. Comparison mode checks whether it *helps*: it runs the same small
+task with nothing installed (the **baseline**) and with each candidate, in isolated copies of a throw-away project,
+and measures the difference.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/compare-report-dark.png">
+  <img alt="Comparison report: success rate, duration and cost per arm, a verdict table and side-by-side diffs" src="docs/images/compare-report-light.png">
+</picture>
+
+*A real report, [`examples/report-example.html`](examples/report-example.html): haiku, 2 runs per arm, a skill
+against nothing. Both solved the task, so the honest verdict is "not enough evidence" and the advice is "do not
+install anything for this task".*
+
+```text
+/critical-thinking:ct  I need helpers that parse durations and format byte sizes
+```
+
+or from a terminal:
+
+```bash
+python3 scripts/compare.py examples/utils-fix/trial.json          # prints the estimate and stops
+python3 scripts/compare.py examples/utils-fix/trial.json --yes    # runs it, writes results/ and report.html
+```
+
+**How it works.** A `trial.json` holds the test task (a small, representative prompt), a seed folder, a
+verification command that defines success (`python3 -m unittest`, exit code 0), the arms (`baseline` plus
+candidate skill folders or plugin folders), the repetitions (3 by default) and the model (`haiku` by default, the
+cheapest that can solve a small task). Each run copies the seed to a temporary folder, installs the candidate (a
+skill goes into `.claude/skills/`, a plugin is loaded with `--plugin-dir`), runs `claude -p --output-format json`
+with only Read, Edit, Write, Skill and Bash limited to the verification command, then runs the verification.
+Recorded per run: success, duration, cost and tokens, files and lines changed, and the diff.
+
+**How to read the report.**
+
+- **Success rate** bars carry a 95 % Wilson interval. With 3 runs the interval is huge, on purpose.
+- **Duration and cost** show the mean with a 95 % bootstrap interval (fixed seed, so the page is reproducible).
+- **The verdict table** compares each candidate with the baseline using a bootstrap interval of the difference
+  and Fisher's exact test on the success counts. A verdict is "clear improvement", "worse" or "not enough
+  evidence", and it says how many runs per arm would be needed to detect the difference seen.
+- **Diffs** show one representative run of the baseline and of each candidate side by side.
+- The last line is a direct recommendation with its evidence level, for example "install X; in this test it went
+  from 1/3 to 3/3 and cost 20 % less (weak evidence, N=3)".
+
+**Statistical limits.** Small samples prove very little: with 3 runs per arm the smallest possible Fisher p-value
+is 0.10, so a "clear improvement" is impossible at N=3 and "not enough evidence" is the normal, honest answer.
+The test task is small and invented, so a result does not transfer automatically to your project. Models are not
+deterministic. The report does not check that Claude actually *invoked* the skill; a candidate that never gets
+used looks like the baseline. Use it to rule candidates in or out, and repeat with more runs before trusting a
+small difference.
+
+**Safety limits.**
+
+- Every candidate goes through `scan_skill.py` first; a **high** risk candidate is never run.
+- Nothing runs without `--yes`. Without it the script prints the estimate (runs x approximate cost) and exits
+  with code 3. A `budget_usd` in the trial is a hard limit, and each run has its own cap.
+- Claude runs with `--permission-mode dontAsk`, no MCP servers, only the tools above, and your own settings,
+  hooks and plugins are ignored (`--setting-sources project`). There is no web tool.
+- **Running third-party code is risky even after a clean scan.** The candidate's files and the verification
+  command execute on your machine, and the scan is a heuristic. Nothing here blocks the network at the operating
+  system level. Run trials in a container or a disposable VM whenever you can, and never point a trial at a
+  folder with real data.
+
+**Cost.** Each run is billed to your Claude account. The estimate is a planning number (about $0.02 per run for
+haiku on a small task, more for larger models); the real cost is measured and printed afterwards. The example
+above, 4 runs, cost about $0.017 in total. Set `CT_CLAUDE_BIN` to use another command instead of `claude`; the
+tests use it to run a simulated Claude with no network.
+
 ## Privacy
 
 - The journal is written **only on your machine**, in `~/.critical-thinking/` (folder `0700`, files `0600`).
@@ -177,6 +251,7 @@ example with invented data are documented in [`docs/integration.md`](docs/integr
 ```bash
 python3 -m unittest            # all tests, standard library only, no network
 python3 scripts/scan_skill.py skills/   # the plugin scans its own skills
+python3 scripts/scan_skill.py examples/
 claude plugin validate .       # validate the manifests with Claude Code itself
 ```
 
@@ -189,9 +264,11 @@ and 3.12.
 .claude-plugin/   plugin.json, marketplace.json
 hooks/            hooks.json
 skills/           critical-thinking, ct-profile
-scripts/          journal.py, search_github.py, scan_skill.py, report.py
-tests/            unittest suite and fixtures
-docs/             integration.md
+commands/         ct.md
+scripts/          journal.py, search_github.py, scan_skill.py, report.py, compare.py, stats.py, report_html.py
+examples/         utils-fix trial, its results and report-example.html
+tests/            unittest suite and fixtures (a simulated Claude, no network)
+docs/             integration.md, images/
 ```
 
 ## Roadmap
