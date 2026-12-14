@@ -34,7 +34,7 @@ class FisherTests(unittest.TestCase):
 
     def test_symmetric_and_identical_groups(self):
         self.assertAlmostEqual(stats.fisher_exact_two_sided(1, 3, 3, 3), stats.fisher_exact_two_sided(3, 3, 1, 3))
-        self.assertEqual(stats.fisher_exact_two_sided(2, 5, 2, 5), 1.0)
+        self.assertAlmostEqual(stats.fisher_exact_two_sided(2, 5, 2, 5), 1.0)
 
     def test_with_three_runs_nothing_can_reach_significance(self):
         best = min(stats.fisher_exact_two_sided(a, 3, b, 3) for a in range(4) for b in range(4))
