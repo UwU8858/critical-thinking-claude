@@ -8,7 +8,7 @@
     {
       "name": "critical-thinking",
       "source": "./",
-      "description": "Searches installed skills, plugin marketplaces and GitHub before you build something, scans candidates for risky patterns, and keeps a local journal that learns which skills you use.",
+      "description": "Searches installed skills, plugin marketplaces and GitHub before you build something, scans candidates for risky patterns, can test them against using nothing, and keeps a local journal that learns which skills you use.",
       "category": "productivity",
       "keywords": ["skills", "plugins", "discovery", "security", "journal"]
     }
