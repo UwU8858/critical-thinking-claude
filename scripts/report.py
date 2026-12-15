@@ -7,7 +7,9 @@ The report merges three things, all read from ``~/.critical-thinking/`` (overrid
 * ``profile``         the journal summary (same payload as ``journal.py summary``)
 * ``recommendations`` the latest recommendations stored by the critical-thinking skill
 * ``scans``           the latest results recorded by ``scan_skill.py --record``
-* ``comparisons``     the latest trials run by ``compare.py`` (compact summaries, no diffs)
+* ``comparisons``     the latest trials run by ``compare.py`` (compact summaries, no diffs); each one carries
+                      ``results_path`` and ``progress_path`` so a viewer can open the full detail
+* ``offers``          the latest comparison offers (since 0.3.0), newest first, one record per offer
 
 The schema is versioned: see ``docs/integration.md``. Read-only; nothing is written or sent.
 
@@ -35,6 +37,10 @@ def build_report(limit: int = 10, days: int | None = None, top: int = 10) -> dic
     recommendations = journal.read_jsonl(journal.RECOMMENDATIONS_FILE)
     scans = journal.read_jsonl(journal.SCANS_FILE)
     comparisons = journal.read_jsonl(journal.COMPARISONS_FILE)
+    for entry in comparisons:  # entries written before 0.3.0 have no stored results
+        entry.setdefault("results_path", None)
+        entry.setdefault("progress_path", None)
+    offers = journal.read_offers()
     return {
         "schema_version": SCHEMA_VERSION,
         "kind": "critical-thinking-report",
@@ -45,6 +51,8 @@ def build_report(limit: int = 10, days: int | None = None, top: int = 10) -> dic
         "recommendations": {"total": len(recommendations), "latest": newest(recommendations, limit)},
         "scans": {"total": len(scans), "latest": newest(scans, limit)},
         "comparisons": {"total": len(comparisons), "latest": newest(comparisons, limit)},
+        "offers": {"total": len(offers), "pending": sum(1 for o in offers if o.get("status") == "pending"),
+                   "latest": sorted(offers, key=lambda o: (str(o.get("created_at") or ""), o["id"]), reverse=True)[:limit]},
     }
 
 
@@ -56,7 +64,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Data lives in ~/.critical-thinking/ (override: CT_JOURNAL_DIR). Read-only.",
     )
     parser.add_argument("--json", action="store_true", help="accepted for symmetry; output is always JSON")
-    parser.add_argument("--limit", type=int, default=10, help="recommendations, scans and comparisons to include (default 10)")
+    parser.add_argument("--limit", type=int, default=10, help="recommendations, scans, comparisons and offers to include (default 10)")
     parser.add_argument("--days", type=int, default=None, help="limit the profile to the last N days")
     parser.add_argument("--top", type=int, default=10, help="items per profile list (default 10)")
     return parser

@@ -52,7 +52,8 @@ flowchart LR
 | `scripts/search_github.py` | Searches GitHub repositories and ranks them with a transparent score. |
 | `scripts/scan_skill.py` | Static risk scanner for a skill or plugin folder. |
 | `scripts/report.py` | One JSON document with the profile, latest recommendations, latest scans and latest comparisons. |
-| `scripts/compare.py` | Runs a baseline-versus-candidate trial in isolated copies and records the results. |
+| `scripts/compare.py` | Runs a baseline-versus-candidate trial in isolated copies and records the results, including what each option produced (diff, files, tests, design pages). |
+| `scripts/offer.py` | "Found X; want to see the difference?" offers: creates a ready-to-run trial, lists, dismisses and runs it (only with `--yes`). |
 | `scripts/stats.py` | Wilson, bootstrap and Fisher statistics and the verdicts. |
 | `scripts/report_html.py` | The self-contained HTML report. |
 | `commands/ct.md` | `/critical-thinking:ct <task>`: the whole flow in one go, asking before it spends anything. |
@@ -171,6 +172,14 @@ cheapest that can solve a small task). Each run copies the seed to a temporary f
 skill goes into `.claude/skills/`, a plugin is loaded with `--plugin-dir`), runs `claude -p --output-format json`
 with only Read, Edit, Write, Skill and Bash limited to the verification command, then runs the verification.
 Recorded per run: success, duration, cost and tokens, files and lines changed, and the diff.
+
+**Offers (since 0.3.0).** When the skill recommends a skill or plugin, it creates an *offer* instead of running
+anything: `python3 scripts/offer.py create` (JSON on stdin) writes a ready-to-run trial (3 runs per option, `haiku`) in
+`~/.critical-thinking/offers/<id>/`, drops high-risk candidates, and prints "Found X for this. Want to see the
+difference? It costs about $Y". `offer.py run <id>` only prints the estimate; `offer.py run <id> --yes` runs it;
+`offer.py dismiss <id>` declines it. Each run stores its diff, changed files, test counts and, for design tasks
+(`"kind": "design"`), the web files it produced, and `progress.json` can be read while it runs. The report has a
+"What each option produced" section. The formats are in [`docs/integration.md`](docs/integration.md).
 
 **How to read the report.**
 

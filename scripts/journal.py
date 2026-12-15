@@ -33,6 +33,10 @@ JOURNAL_FILE = "journal.jsonl"
 RECOMMENDATIONS_FILE = "recommendations.jsonl"
 SCANS_FILE = "scans.jsonl"
 COMPARISONS_FILE = "comparisons.jsonl"
+OFFERS_FILE = "offers.jsonl"
+OFFERS_DIR = "offers"
+OFFER_STATUSES = ("pending", "running", "done", "dismissed", "failed")
+OFFER_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 
 MAX_TEXT = 300  # characters of a prompt that are kept
 MAX_STDIN = 1_000_000  # bytes read from a hook payload
@@ -161,6 +165,47 @@ def display_path(path: Path) -> str:
         return "~/" + path.relative_to(Path.home()).as_posix()
     except (ValueError, RuntimeError):
         return str(path)
+
+
+def data_ref(path: Path) -> str:
+    """How a stored path is written: relative to the data folder when inside it, else ``~/...`` or absolute."""
+    try:
+        return Path(path).resolve().relative_to(journal_dir().resolve()).as_posix()
+    except (ValueError, OSError):
+        return display_path(Path(path))
+
+
+# --------------------------------------------------------------------------- offers
+
+
+def valid_offer_id(value: object) -> bool:
+    return isinstance(value, str) and bool(OFFER_ID.match(value))
+
+
+def read_offers() -> list[dict]:
+    """Latest state of every offer, oldest created first. ``offers.jsonl`` is an event log: each change
+    appends the whole record again, and the last line for an id wins."""
+    latest: dict[str, dict] = {}
+    for entry in read_jsonl(OFFERS_FILE):
+        if entry.get("type") == "offer" and valid_offer_id(entry.get("id")):
+            latest[entry["id"]] = entry
+    return sorted(latest.values(), key=lambda e: (str(e.get("created_at") or ""), e["id"]))
+
+
+def get_offer(offer_id: str) -> dict | None:
+    return next((o for o in read_offers() if o["id"] == offer_id), None)
+
+
+def update_offer(offer_id: str, **fields: object) -> dict | None:
+    """Append a new state of an offer. Returns the new record, or None when the offer is unknown."""
+    current = get_offer(offer_id)
+    if current is None:
+        return None
+    if fields.get("status") is not None and fields["status"] not in OFFER_STATUSES:
+        raise ValueError(f"unknown offer status: {fields['status']}")
+    entry = {**current, **fields, "ts": now_iso(), "updated_at": now_iso()}
+    append_jsonl(OFFERS_FILE, entry)
+    return entry
 
 
 # --------------------------------------------------------------------------- logging

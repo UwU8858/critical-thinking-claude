@@ -13,6 +13,9 @@ script. This page documents the stable parts.
 | `~/.critical-thinking/scans.jsonl` | `scan_skill.py --record` | one compact scan result per line |
 | `~/.critical-thinking/comparisons.jsonl` | `compare.py` (since 0.2.0) | one compact trial summary per line, no diffs |
 
+| `~/.critical-thinking/offers.jsonl` | `offer.py` (since 0.3.0) | event log of comparison offers: each change appends the whole record again, the last line per `id` wins |
+| `~/.critical-thinking/offers/<id>/` | `offer.py`, `compare.py` (since 0.3.0) | `trial.json`, `seed/`, `candidates/` and, after a run, `results/` (see "Results folder") |
+
 Set `CT_JOURNAL_DIR` to use another folder. Set `CT_JOURNAL=off` to stop all writing. Files are created
 with owner-only permissions (`0700` folder, `0600` files).
 
@@ -27,6 +30,9 @@ python3 scripts/report.py [--limit N] [--days N] [--top N] # profile + recommend
 python3 scripts/scan_skill.py PATH [--record]              # --record appends to scans.jsonl
 python3 scripts/search_github.py "query" [--limit N]       # calls the GitHub search API
 python3 scripts/compare.py TRIAL.json [--yes] [--out DIR]  # without --yes: prints the estimate, exit 3
+python3 scripts/offer.py create [--model M] [--repetitions N]  # JSON on stdin; writes an offer, runs nothing
+python3 scripts/offer.py list [--status S] | show ID | dismiss ID
+python3 scripts/offer.py run ID [--yes]                    # without --yes: prints the estimate, exit 3
 python3 scripts/stats.py RESULTS.json [--lang en|es]       # statistics of a result file
 python3 scripts/report_html.py RESULTS.json -o report.html # self-contained HTML report
 ```
@@ -49,9 +55,21 @@ fields and refuse (or warn on) a higher `schema_version` than they know. The cur
 | `github-search` | `search_github.py` |
 | `comparison-estimate` | `compare.py` without `--yes` (since 0.2.0) |
 | `comparison-result` | `results.json` written by `compare.py` (since 0.2.0) |
+| `comparison-progress` | `progress.json` written by `compare.py` while it runs (since 0.3.0) |
+| `comparison-offer` | printed by `offer.py create` (since 0.3.0); the record itself is the `offer` object |
+| `offer-list` | `offer.py list` (since 0.3.0) |
 
 Lines in the `.jsonl` files carry `"v": 1` and a `"type"` (`prompt`, `skill`, `recommendation`, `scan`,
-`comparison`).
+`comparison`, `offer`).
+
+**Paths.** Every stored path is a string. A path that does not start with `/` or `~` is relative to the data folder
+(`data_dir`, usually `~/.critical-thinking`); paths inside `results.json` are relative to the folder that holds
+`results.json`. A consumer must resolve them under that folder and reject anything that leaves it (`..`, absolute
+paths, symbolic links): `compare.py` and `report_html.py` do the same.
+
+Version 0.3.0 also only **added** things (the `offers` key and the comparison fields `results_path`,
+`progress_path`, `offer_id` and `task_kind`, the per-run `outputs`, `progress.json`, `offers.jsonl` and
+`offer.py`), so `schema_version` stays **1**.
 
 Version 0.2.0 only **added** things (the `comparisons` key of the report, the `evidence` option field and the two
 new kinds), so `schema_version` stays **1**.
@@ -149,6 +167,7 @@ Example with invented data (lists shortened):
 | `recommendations.latest` | array | newest first, at most `--limit` |
 | `scans.total` / `scans.latest` | integer / array | same convention |
 | `comparisons.total` / `comparisons.latest` | integer / array | same convention; entries are described under "Comparison entries" (since 0.2.0) |
+| `offers.total` / `offers.pending` / `offers.latest` | integer / integer / array | one record per offer (latest state), newest first, at most `--limit`; see "Offers" (since 0.3.0) |
 
 ### `journal-summary`
 
@@ -206,9 +225,17 @@ Compact summary saved by `compare.py` after a trial. Diffs and run output are no
   ],
   "verdicts": { "test-first-fixer": "insufficient" },
   "recommendation": "Recommendation: do not install anything for this task; ...",
-  "report": "report.html"
+  "report": "report.html",
+  "task_kind": "code",
+  "offer_id": null,
+  "results_path": "offers/20261215-101500-a1b2c3/results/results.json",
+  "progress_path": "offers/20261215-101500-a1b2c3/results/progress.json"
 }
 ```
+
+Since 0.3.0 each entry also has `task_kind` (`code` or `design`), `offer_id` (string or null), and `results_path` /
+`progress_path` (see "Paths"; `null` in entries written before 0.3.0, and in `report.py` output they are always
+present). Open `results_path` for the full detail of that comparison.
 
 `verdicts` values: `clear_improvement`, `worse`, `insufficient`, `blocked` (high-risk candidate, not run) or
 `no_runs`. `mean_*` are `null` when Claude did not report them. `simulated` is `true` for trials that used a
@@ -298,6 +325,157 @@ The `results.json` file. Example with invented data (one run per arm, diffs shor
 
 Intervals are 95 %: Wilson for rates, percentile bootstrap (4000 resamples, fixed seed) for means and differences.
 The statistics are recomputed from `arms[].runs` by `stats.py`, so a consumer may ignore `analysis`.
+
+### What each option produced (since 0.3.0)
+
+Every run in `results.json` has an extra `outputs` object, and the document has `task_kind`
+(`code` or `design`), `entry` (string or null) and `offer_id` (string or null). Every arm has `dir`, the
+folder-safe name used under `runs/` and `artifacts/` (the arm `name` with anything but letters, digits, `.`, `_`
+and `-` replaced; made unique).
+
+```json
+"outputs": {
+  "dir": "runs/test-first-fixer/1",
+  "diff_path": "runs/test-first-fixer/1/diff.patch",
+  "diff_truncated": false,
+  "diff_bytes": 1432,
+  "changed_files": [{ "path": "utils.py", "status": "modified" }],
+  "changed_files_truncated": false,
+  "tests": { "command": "python3 -m unittest", "passed": 4, "failed": 0, "total": 4 },
+  "artifacts": [
+    { "path": "artifacts/test-first-fixer/1/index.html", "name": "index.html", "bytes": 2210,
+      "type": "text/html", "changed": true, "scripts": false }
+  ],
+  "entry": "artifacts/test-first-fixer/1/index.html",
+  "artifacts_skipped": 0
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `dir` | string or null | folder of this run under the results folder; `null` when no results folder was used |
+| `diff_path` | string or null | unified diff of the project against its start, UTF-8 text; `null` if it could not be stored |
+| `diff_truncated`, `diff_bytes` | boolean, integer | the stored diff is cut at 200 KB (`diff_truncated` is then `true`, and the file ends with `... patch truncated at 200 KB ...`); `diff_bytes` is the stored size |
+| `changed_files[]` | `{path, status}` | `status` is `added`, `modified` or `deleted`; at most 500 (`changed_files_truncated`) |
+| `tests` | object | `command` is the verification command; `passed`, `failed`, `total` are integers, or `null` when the output of the command is not unittest or pytest. The command's exit code (`success`) is what decides success. |
+| `artifacts[]` | array | only in design trials. `path` is relative to the results folder, `name` is the path inside the project, `type` a MIME type, `changed` whether the run changed or created it, `scripts` whether an html or svg file contains script or event handlers (they are never executed by the report) |
+| `entry` | string or null | the trial's `entry` page as stored under `artifacts/`; `null` if the run did not produce it |
+| `artifacts_skipped` | integer | web files left out because of the caps |
+| `storage_error` | string (optional) | present only when something could not be stored |
+
+Artifacts are limited to `.html`, `.htm`, `.css`, `.svg`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.ico` and
+`.avif`; at most 1 MB per file, 3 MB and 60 files per run. Symbolic links are never copied. No screenshots are taken:
+a viewer shows the html itself, ideally in an `<iframe sandbox>` with no `allow-scripts` and a CSP such as
+`default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:`.
+
+A design trial is a normal `trial.json` with two more keys: `"kind": "design"` and `"entry": "index.html"` (a
+relative `.html`, `.htm` or `.svg` path). `verify` is still required; for design it can be a cheap check.
+
+**Results folder** (default `<trial folder>/results`, or `offers/<id>/results`):
+
+```text
+results.json                      comparison-result
+progress.json                     comparison-progress (final state: done or failed)
+report.html                       self-contained report
+runs/<arm.dir>/<rep>/diff.patch   one per run
+artifacts/<arm.dir>/<rep>/...     design trials only
+```
+
+### `comparison-progress`
+
+`progress.json`, rewritten atomically after every run (so a reader never sees half a file). `results.json` is
+written before `state` becomes `done`.
+
+```json
+{
+  "schema_version": 1,
+  "kind": "comparison-progress",
+  "state": "running",
+  "offer_id": "20261215-101500-a1b2c3",
+  "name": "Fix slugify so the tests pass.",
+  "started_at": "2026-12-15T10:16:00Z",
+  "updated_at": "2026-12-15T10:16:21Z",
+  "elapsed_s": 21.4,
+  "runs_total": 6,
+  "runs_done": 2,
+  "current": { "arm": "helper-skill", "rep": 1, "status": "running" },
+  "cost_usd_so_far": 0.0092,
+  "runs": [
+    { "arm": "baseline", "rep": 1, "status": "done", "success": false, "duration_s": 9.8, "cost_usd": 0.0044 },
+    { "arm": "helper-skill", "rep": 1, "status": "done", "success": true, "duration_s": 11.1, "cost_usd": 0.0048 }
+  ]
+}
+```
+
+`state` is `running`, `done` or `failed`. `current` is `null` between runs and at the end. `runs[].status` is
+`done` or `error` (Claude failed or timed out). `cost_usd_so_far` adds the costs Claude reported (a missing cost
+counts as 0). Blocked (high-risk) arms are not counted in `runs_total`.
+
+## Offers (since 0.3.0)
+
+When the skill finds a skill or plugin worth testing it creates an *offer*: a ready-to-run trial plus one record in
+`offers.jsonl`. **Nothing runs until `offer.py run <id> --yes`.** The trial lives in
+`~/.critical-thinking/offers/<id>/trial.json` (3 runs per option, `haiku`, `budget_usd` set to twice the estimate,
+`offer_id` set). Candidates with a `high` scan risk never enter the trial.
+
+`offers.jsonl` is an event log: creating, running, finishing or dismissing appends the **whole record** again with a
+new `ts`/`updated_at`; the last line per `id` is the current state. `report.py` and `offer.py list` already return
+only the current state.
+
+```json
+{
+  "v": 1,
+  "ts": "2026-12-15T10:15:00Z",
+  "type": "offer",
+  "id": "20261215-101500-a1b2c3",
+  "status": "pending",
+  "created_at": "2026-12-15T10:15:00Z",
+  "updated_at": "2026-12-15T10:15:00Z",
+  "project": "demo-shop",
+  "task": "Fix slugify so the tests pass.",
+  "task_kind": "code",
+  "model": "haiku",
+  "repetitions": 3,
+  "candidates": [
+    { "name": "helper-skill", "kind": "skill", "source": "example-marketplace",
+      "url": "https://github.com/example-org/helper-skill", "risk": "none", "score": 0 }
+  ],
+  "excluded": [
+    { "name": "evil", "kind": "skill", "source": "", "url": "", "risk": "high", "score": 90,
+      "reason": "scan_skill.py reported high risk; it never enters an offer" }
+  ],
+  "estimate": { "runs": 6, "approx_cost_per_run_usd": 0.02, "approx_total_usd": 0.12 },
+  "trial_path": "offers/20261215-101500-a1b2c3/trial.json",
+  "results_path": null,
+  "progress_path": null,
+  "report_path": null,
+  "measured_cost_usd": null,
+  "error": null
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string | `YYYYMMDD-HHMMSS-<6 hex>`; anything else is not an offer id |
+| `status` | string | `pending` (waiting for a yes), `running`, `done`, `dismissed` (declined), `failed` |
+| `task` | string | the task in one sentence, secret-scrubbed, at most 200 characters |
+| `task_kind` | `code` / `design` | |
+| `candidates[]` | array | what is in the trial: `name` (also the folder name under `candidates/`), `kind` (`skill`, `plugin`), `source`, `url`, `risk` (`none`, `low`, `medium`), `score` |
+| `excluded[]` | array | candidates left out (high risk, not found, not a skill or plugin) with a `reason` |
+| `estimate` | object | the same calculation as `compare.py` without `--yes`: `runs`, `approx_cost_per_run_usd`, `approx_total_usd` (a planning number) |
+| `trial_path` | string | relative to the data folder |
+| `results_path`, `progress_path`, `report_path` | string or null | set when the run starts (`progress_path`) and ends; relative to the data folder |
+| `measured_cost_usd` | number or null | the real cost reported by Claude, when done |
+| `error` | string or null | why it is `failed` (an exception, or every run ended in an error) |
+
+Status changes: `pending` to `running` when `--yes` starts the run, then `done` or `failed`; `pending` or
+`failed` to `dismissed` with `offer.py dismiss`. A `failed` offer can be run again. `done`, `running` and
+`dismissed` offers cannot be run.
+
+`offer.py create` prints `{"ok": true, "kind": "comparison-offer", "offer": {...}, "message": "Found X for this.
+Want to see the difference? It costs about $Y", "run_command": "offer.py run <id> --yes", "dismiss_command": ...}`.
+Its exit codes: `0` ok, `1` could not write (or `CT_JOURNAL=off`), `2` bad input or state, `4` no candidate left
+after the safety scan; `offer.py run` also returns the exit codes of `compare.py` (`3` without `--yes`).
 
 `compare.py` exit codes: `0` done, `2` bad trial file, `3` needs `--yes`, `4` nothing to compare (every candidate
 blocked), `5` estimate above the budget, `6` Claude binary not found. The Claude command is read from

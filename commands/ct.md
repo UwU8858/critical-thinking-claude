@@ -9,10 +9,12 @@ Use the `critical-thinking` skill and follow it from start to finish in one go:
 
 1. Summarize the task and its key capabilities (step 1), and check what is already installed (step 2).
 2. If nothing installed covers it, search outside (step 3) and vet every candidate with the scanner (step 4).
-3. If at least one safe candidate is a skill or plugin, build a small trial and run
-   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/compare.py"` **without `--yes`** to show the estimate (number of
-   runs and approximate cost). Ask me for permission. Only if I say yes, run it with `--yes`, then give me the
-   path of `report.html` and summarize it honestly, including the sample size (step 5).
+3. If at least one safe candidate is a skill or plugin, create an offer with
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" create` (a small trial: baseline plus the candidates) and tell
+   me in one line: "Found X for this. Want to see the difference? It costs about $Y", with the command to run it
+   (`offer.py run <id> --yes`). It runs `compare.py` under the hood, which without `--yes` only prints the
+   estimate. Ask me for permission. Only if I say yes, run it with `--yes`, then give me the path of
+   `report.html` ("What each option produced") and summarize it honestly, including the sample size (step 5).
 4. Finish with one direct recommendation, save it with `journal.py log-recommendation` (including the
    `evidence` field when a trial ran), and say what you could not verify (step 6).
 

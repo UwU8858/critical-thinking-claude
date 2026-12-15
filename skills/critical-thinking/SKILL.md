@@ -63,29 +63,44 @@ finding is not proof of bad intent. Say this plainly to the user whenever you pr
 ## 5. Compare against doing nothing (optional)
 
 Only when at least one candidate is a skill or plugin that passed step 4 with `none` or `low` risk, and the
-user would otherwise have to guess. Offer it in one line ("I can test whether it really helps: about N runs,
-roughly $X"); skip it if they decline or the choice is obvious.
+user would otherwise have to guess. Do not run anything yet: **create an offer** and let the user decide.
 
-1. **Build a small trial** in a temporary folder outside the user's project, never in it. Write a `trial.json`
-   and a `seed/` folder with a tiny, invented version of the user's task (a few files, no real data, no
-   secrets). It needs a verification command that **fails on the seed** and exits 0 when the task is solved,
-   for example `python3 -m unittest`. Format and an example: `examples/utils-fix/trial.json` in this plugin.
-   Arms: `{"name": "baseline"}` first, then each candidate (`"kind": "skill"` or `"plugin"`, with a local `path`
-   you already downloaded in step 4). Use the cheapest model that can solve it (`"model": "haiku"`) and 3
-   repetitions, or 2 if the budget is tight. Add `"budget_usd"` so the run refuses to exceed it.
-2. **Show the estimate and ask permission.** Run
-   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/compare.py" <trial.json>` without `--yes`. It scans every candidate
-   (a `high` risk one is never run), prints runs and the approximate cost, and exits with code 3 without running
-   anything. Show that to the user in plain words.
-3. **Run only after an explicit yes.** Then repeat the command with `--yes --out <folder>`. This spends
-   the user's API credit and runs the candidate's files on their machine: say that a clean scan is not a
-   guarantee and suggest a container for anything they do not fully trust.
-4. **Open or link the report**: `<folder>/report.html` (one file, no internet needed). Summarize it honestly:
-   per candidate the success counts, the cost and time change, and the verdict. With 3 runs only a huge
-   difference can be shown; if the verdict says "not enough evidence", say exactly that and do not oversell it.
+1. **Create the offer.** Write a tiny, invented seed project (a few files, no real data, no secrets) and a
+   verification command that **fails on the seed** and exits 0 when the task is solved (for example
+   `python3 -m unittest`). For a design task add `"kind": "design"` and `"entry": "index.html"`. Then, using the
+   candidates you already downloaded and scanned in step 4 (at most 3):
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" create <<'JSON'
+   {"task": "<the user's task in one sentence>", "verify": "python3 -m unittest",
+    "seed_files": {"app.py": "<tiny starting code>", "test_app.py": "<tests that fail on the seed>"},
+    "candidates": [{"name": "<name>", "kind": "skill", "path": "<local folder>", "source": "<where from>", "url": "<link>"}]}
+   JSON
+   ```
+
+   It builds a ready-to-run `trial.json` (3 runs per option, `haiku`) in `~/.critical-thinking/offers/<id>/`,
+   drops any high-risk candidate, and prints a `message` and the estimate. Nothing runs and no credit is spent.
+2. **Tell the user, in one line**, using the printed message: "Found X for this. Want to see the difference? It
+   costs about $Y". Add the command that runs it:
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" run <id> --yes`, and the one that declines it:
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" dismiss <id>`. If they say no, run `dismiss` and move on.
+   Running `offer.py run <id>` without `--yes` only prints the estimate again.
+3. **Run only after an explicit yes.** Then run `offer.py run <id> --yes`. This spends the user's API credit and
+   runs the candidate's files on their machine: say that a clean scan is not a guarantee and suggest a container
+   for anything they do not fully trust. The command keeps `progress.json` up to date in the offer's `results/`
+   folder while it runs and updates the offer's status (`running`, `done` or `failed`).
+4. **Show what each option produced.** Open or link `~/.critical-thinking/offers/<id>/results/report.html` (one
+   file, no internet needed; the section "What each option produced" shows the diff, files and tests of baseline
+   and each candidate, and a preview of the page for design tasks). Summarize it honestly: per candidate the
+   success counts, the cost and time change, and the verdict. With 3 runs only a huge difference can be shown;
+   if the verdict says "not enough evidence", say exactly that and do not oversell it.
 5. **Keep the evidence** for the recommendation: pass it in the option's `evidence` field in step 6
    (for example `"trial 1/3 -> 3/3, 20 % cheaper, weak evidence, N=3"`). The trial itself is already saved in the
-   local journal by `compare.py`.
+   local journal.
+
+Never pass `--yes` on your own. For a hand-made trial (your own `trial.json`) the format is in
+`examples/utils-fix/trial.json`, and `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/compare.py" <trial.json>` without
+`--yes` prints the estimate and exits with code 3 without running anything.
 
 If Claude is not installed on `PATH`, or the user says no, skip this step and recommend from steps 1 to 4.
 
@@ -140,6 +155,6 @@ If the user agrees, create it in the project's `.claude/skills/` folder (or in a
 
 - Be honest about uncertainty: say what you could not verify (offline, rate limits, no `npx`).
 - Never install anything on your own. Recommend, then let the user decide.
-- Never run a comparison without the user's explicit yes, and never pass `--yes` on your own.
+- Never run a comparison without the user's explicit yes, and never pass `--yes` on your own. An offer is only an offer.
 - Prefer reusing something small and well maintained over building from scratch, and building from
   scratch over adopting something you could not vet.

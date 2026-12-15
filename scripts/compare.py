@@ -30,6 +30,7 @@ import argparse
 import difflib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -41,6 +42,7 @@ from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journal  # noqa: E402
+import safepath  # noqa: E402
 import scan_skill  # noqa: E402
 import stats  # noqa: E402
 
@@ -52,6 +54,16 @@ CLAUDE_TOOLS = ("Read", "Edit", "Write", "Skill")  # Bash is added, limited to t
 IGNORED_NAMES = {".git", ".claude", "__pycache__", ".pytest_cache", ".mypy_cache", "node_modules", ".venv"}
 MAX_DIFF_CHARS = 30_000
 MAX_SEED_FILE_BYTES = 1_000_000
+MAX_PATCH_BYTES = 200 * 1024            # the stored diff of one run; longer ones are cut and marked truncated
+MAX_CHANGED_FILES_LISTED = 500
+ARTIFACT_EXTENSIONS = {".html": "text/html", ".htm": "text/html", ".css": "text/css", ".svg": "image/svg+xml",
+                       ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+                       ".webp": "image/webp", ".ico": "image/x-icon", ".avif": "image/avif"}
+ENTRY_EXTENSIONS = (".html", ".htm", ".svg")
+MAX_ARTIFACT_FILE_BYTES = 1_000_000
+MAX_ARTIFACT_TOTAL_BYTES = 3_000_000
+MAX_ARTIFACT_FILES = 60
+TASK_KINDS = ("code", "design")
 
 # Rough dollars per run for a small task (about 5 to 10 turns, a few small files). A planning number, not a
 # quote: the haiku figure is rounded up from measured runs (about 0.004 each), the others are scaled by price
@@ -91,6 +103,20 @@ def load_trial(path: str | Path) -> dict:
         raise TrialError(f"'verify' cannot be parsed: {exc}") from exc
     if not verify_argv:
         raise TrialError("'verify' is empty")
+
+    task_kind = data.get("kind") or "code"
+    if task_kind not in TASK_KINDS:
+        raise TrialError("'kind' must be \"code\" or \"design\"")
+    entry = data.get("entry")
+    if task_kind == "design":
+        if not isinstance(entry, str) or not safepath.is_safe(base, entry) \
+                or not entry.lower().endswith(ENTRY_EXTENSIONS):
+            raise TrialError("a design trial needs 'entry': a relative .html, .htm or .svg path such as index.html")
+    else:
+        entry = None
+    offer_id = data.get("offer_id")
+    if offer_id is not None and not journal.valid_offer_id(offer_id):
+        raise TrialError("'offer_id' is not a valid offer id")
 
     seed = (base / str(data.get("seed_dir", ""))).resolve()
     if not data.get("seed_dir") or not seed.is_dir():
@@ -150,6 +176,9 @@ def load_trial(path: str | Path) -> dict:
         "budget_usd": float(budget) if budget is not None else None,
         "arms": arms,
         "simulated": bool(data.get("simulated", False)),
+        "task_kind": task_kind,
+        "entry": entry,
+        "offer_id": offer_id,
         "lang": data.get("lang") if data.get("lang") in stats.TEXT else "en",
     }
 
@@ -243,18 +272,26 @@ def snapshot(root: Path) -> dict[str, bytes | None]:
 
 
 def diff_snapshots(before: dict[str, bytes | None], after: dict[str, bytes | None]) -> dict:
-    """Files and lines changed between two snapshots, plus a unified diff."""
+    """Files and lines changed between two snapshots, plus unified diffs.
+
+    ``diff`` is the short version kept inside results.json (30 000 characters). ``patch`` is the stored one
+    (at most 200 KB; ``patch_truncated`` says when it was cut). ``files`` lists every changed path.
+    """
     chunks: list[str] = []
+    changed: list[dict] = []
     files = added = removed = 0
     for rel in sorted(set(before) | set(after)):
         old, new = before.get(rel, b""), after.get(rel, b"")
         if rel in before and rel in after and old == new:
             continue
         files += 1
+        status = "added" if rel not in before else "deleted" if rel not in after else "modified"
         if (old is None and rel in before) or (new is None and rel in after) or b"\x00" in (old or b"")[:4096] \
                 or b"\x00" in (new or b"")[:4096]:
+            changed.append({"path": rel, "status": status, "binary": True})
             chunks.append(f"Binary or large file changed: {rel}\n")
             continue
+        changed.append({"path": rel, "status": status, "binary": False})
         old_lines = (old or b"").decode("utf-8", errors="replace").splitlines(keepends=True)
         new_lines = (new or b"").decode("utf-8", errors="replace").splitlines(keepends=True)
         header_old = f"a/{rel}" if rel in before else "/dev/null"
@@ -268,9 +305,37 @@ def diff_snapshots(before: dict[str, bytes | None], after: dict[str, bytes | Non
         for line in diff:
             chunks.append(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n")
     text = "".join(chunks)
-    if len(text) > MAX_DIFF_CHARS:
-        text = text[:MAX_DIFF_CHARS] + "\n... diff truncated ...\n"
-    return {"files_changed": files, "lines_added": added, "lines_removed": removed, "diff": text}
+    patch, patch_truncated = text, False
+    if len(patch.encode("utf-8")) > MAX_PATCH_BYTES:
+        patch = patch.encode("utf-8")[:MAX_PATCH_BYTES].decode("utf-8", errors="ignore") \
+            + f"\n... patch truncated at {MAX_PATCH_BYTES // 1024} KB ...\n"
+        patch_truncated = True
+    short = text
+    if len(short) > MAX_DIFF_CHARS:
+        short = short[:MAX_DIFF_CHARS] + "\n... diff truncated ...\n"
+    return {"files_changed": files, "lines_added": added, "lines_removed": removed, "diff": short,
+            "patch": patch, "patch_truncated": patch_truncated, "patch_total_bytes": len(text.encode("utf-8")),
+            "files": changed}
+
+
+def parse_test_counts(output: str) -> dict:
+    """Passed and failed tests from the output of unittest or pytest. ``None`` when it cannot tell."""
+    passed = failed = total = None
+    ran = re.search(r"^Ran (\d+) tests?", output, re.M)                      # unittest
+    if ran:
+        total = int(ran.group(1))
+        bad = re.search(r"FAILED \(([^)]*)\)", output)
+        failed = sum(int(n) for n in re.findall(r"(?:failures|errors)=(\d+)", bad.group(1))) if bad else 0
+        passed = max(0, total - failed)
+    else:                                                                       # pytest summary line
+        summary = re.findall(r"(\d+) (passed|failed|errors?)\b", output.splitlines()[-1] if output.strip() else "")
+        if summary:
+            counts = {"passed": 0, "failed": 0}
+            for number, word in summary:
+                counts["passed" if word == "passed" else "failed"] += int(number)
+            passed, failed = counts["passed"], counts["failed"]
+            total = passed + failed
+    return {"passed": passed, "failed": failed, "total": total}
 
 
 def scrub(text: str, *secrets: object) -> str:
@@ -358,17 +423,63 @@ def parse_claude_output(stdout: str) -> dict:
     }
 
 
-def run_verification(trial: dict, project: Path, timeout: float = 300) -> tuple[int, str]:
+def run_verification_full(trial: dict, project: Path, timeout: float = 300) -> tuple[int, str, str]:
+    """Exit code, a short tail for results.json and the last 20 000 characters of output (for counting tests)."""
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     try:
         done = subprocess.run(trial["verify_argv"], cwd=project, env=env, capture_output=True, text=True,
                               timeout=timeout)
     except subprocess.TimeoutExpired:
-        return (-9, "verification timed out")
+        return (-9, "verification timed out", "")
     except OSError as exc:
-        return (127, f"verification command could not start: {exc.__class__.__name__}")
-    tail = "\n".join((done.stdout + done.stderr).strip().splitlines()[-15:])
-    return (done.returncode, tail[-1500:])
+        message = f"verification command could not start: {exc.__class__.__name__}"
+        return (127, message, "")
+    output = (done.stdout + done.stderr).strip()
+    tail = "\n".join(output.splitlines()[-15:])
+    return (done.returncode, tail[-1500:], output[-20_000:])
+
+
+def run_verification(trial: dict, project: Path, timeout: float = 300) -> tuple[int, str]:
+    code, tail, _ = run_verification_full(trial, project, timeout)
+    return (code, tail)
+
+
+def collect_artifacts(project: Path, before: dict[str, bytes | None], entry: str | None,
+                      dest_root: Path, dest_rel: str) -> dict:
+    """Copy the web files a design run produced into ``<dest_root>/<dest_rel>/``.
+
+    Only html, css, svg and images; regular files only (no symbolic links); size caps per file, in total and
+    in count. Nothing executable is copied. Returns the ``artifacts`` list and the ``entry`` reference.
+    """
+    found: list[dict] = []
+    total = 0
+    skipped = 0
+    for rel, full in _visible_files(project).items():
+        ext = Path(rel).suffix.lower()
+        if ext not in ARTIFACT_EXTENSIONS:
+            continue
+        try:
+            resolved = full.resolve()
+            resolved.relative_to(project.resolve())
+            size = full.stat().st_size
+            if size > MAX_ARTIFACT_FILE_BYTES or total + size > MAX_ARTIFACT_TOTAL_BYTES \
+                    or len(found) >= MAX_ARTIFACT_FILES:
+                skipped += 1
+                continue
+            data = full.read_bytes()
+            target = f"{dest_rel}/{rel}"
+            safepath.write_inside(dest_root, target, data)
+        except (OSError, ValueError):
+            skipped += 1
+            continue
+        total += len(data)
+        low = data[:200_000].lower()
+        found.append({"path": target, "name": rel, "bytes": len(data), "type": ARTIFACT_EXTENSIONS[ext],
+                      "changed": before.get(rel, b"\0") != data,
+                      "scripts": ext in (".html", ".htm", ".svg") and (b"<script" in low or b"javascript:" in low
+                                                                          or re.search(rb"\bon[a-z]+\s*=", low) is not None)})
+    entry_path = next((a["path"] for a in found if entry and a["name"] == entry), None)
+    return {"artifacts": found, "entry": entry_path, "artifacts_skipped": skipped}
 
 
 def install_arm(arm: dict, project: Path) -> None:
@@ -378,8 +489,8 @@ def install_arm(arm: dict, project: Path) -> None:
 
 
 def run_one(trial: dict, arm: dict, rep: int, scratch: Path, claude_cmd: list[str], runner: Runner,
-            budget_cap: float, journal_dir: Path) -> dict:
-    project = scratch / f"{arm['name']}-{rep}" / "project"
+            budget_cap: float, journal_dir: Path, out_dir: Path | None = None) -> dict:
+    project = scratch / f"{arm['slug']}-{rep}" / "project"
     copy_tree(trial["seed_dir"], project, skip={".git"})
     install_arm(arm, project)
     before = snapshot(project)
@@ -392,8 +503,9 @@ def run_one(trial: dict, arm: dict, rep: int, scratch: Path, claude_cmd: list[st
     duration = time.monotonic() - started
 
     metrics = parse_claude_output(out)
-    changes = diff_snapshots(before, snapshot(project))
-    verify_code, verify_tail = run_verification(trial, project)
+    after = snapshot(project)
+    changes = diff_snapshots(before, after)
+    verify_code, verify_tail, verify_full = run_verification_full(trial, project)
 
     error = None
     if err == "timeout" and code == -9:
@@ -402,6 +514,16 @@ def run_one(trial: dict, arm: dict, rep: int, scratch: Path, claude_cmd: list[st
         error = f"claude exited with code {code}: {scrub(err.strip()[-300:], scratch)}"
     elif metrics.get("is_error"):
         error = f"claude reported an error ({metrics.get('subtype') or 'unknown'})"
+
+    outputs = {"dir": None, "diff_path": None, "diff_truncated": changes["patch_truncated"], "diff_bytes": 0,
+               "changed_files": [{"path": f["path"], "status": f["status"]}
+                                 for f in changes["files"][:MAX_CHANGED_FILES_LISTED]],
+               "changed_files_truncated": len(changes["files"]) > MAX_CHANGED_FILES_LISTED,
+               "tests": {"command": trial["verify"], **parse_test_counts(scrub(verify_full, project, scratch))},
+               "artifacts": [], "entry": None}
+    if out_dir is not None:
+        outputs.update(write_run_outputs(trial, arm, rep, out_dir, project, before, changes,
+                                         scrub(changes["patch"], project, scratch)))
 
     return {
         "rep": rep,
@@ -418,20 +540,79 @@ def run_one(trial: dict, arm: dict, rep: int, scratch: Path, claude_cmd: list[st
         "lines_added": changes["lines_added"],
         "lines_removed": changes["lines_removed"],
         "diff": scrub(changes["diff"], project, scratch),
+        "outputs": outputs,
         "claude_exit": code,
         "error": error,
     }
 
 
+def write_run_outputs(trial: dict, arm: dict, rep: int, out_dir: Path, project: Path,
+                      before: dict[str, bytes | None], changes: dict, patch: str) -> dict:
+    """Store what one run produced under the results folder. Never raises: a problem is reported instead."""
+    run_dir = f"runs/{arm['slug']}/{rep}"
+    result: dict = {"dir": run_dir}
+    try:
+        safepath.write_inside(out_dir, f"{run_dir}/diff.patch", patch.encode("utf-8"))
+        result["diff_path"] = f"{run_dir}/diff.patch"
+        result["diff_bytes"] = len(patch.encode("utf-8"))
+    except (OSError, ValueError) as exc:
+        result["storage_error"] = f"could not store the diff: {exc.__class__.__name__}"
+    if trial["task_kind"] == "design":
+        try:
+            result.update(collect_artifacts(project, before, trial["entry"], out_dir, f"artifacts/{arm['slug']}/{rep}"))
+        except (OSError, ValueError) as exc:
+            result["storage_error"] = f"could not store the files: {exc.__class__.__name__}"
+    return result
+
+
+def write_progress(out_dir: Path | None, state: dict) -> None:
+    """Atomically write progress.json so another program can poll it. Failures are ignored."""
+    if out_dir is None:
+        return
+    try:
+        out_dir.mkdir(parents=True, exist_ok=True)
+        target = out_dir / "progress.json"
+        if target.is_symlink():
+            return
+        temporary = out_dir / "progress.json.tmp"
+        temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, target)
+    except OSError:
+        pass
+
+
 def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner | None = None,
-              budget_cap: float | None = None, keep: bool = False, progress: Callable[[str], None] | None = None) -> dict:
-    """Run every non-blocked arm ``repetitions`` times (interleaved) and return a ``comparison-result``."""
+              budget_cap: float | None = None, keep: bool = False, progress: Callable[[str], None] | None = None,
+              out_dir: Path | None = None) -> dict:
+    """Run every non-blocked arm ``repetitions`` times (interleaved) and return a ``comparison-result``.
+
+    With ``out_dir`` it also stores each run's outputs there and keeps ``progress.json`` up to date.
+    """
     claude_cmd = claude_cmd or claude_command()
     runner = runner or default_runner
     note = progress or (lambda message: None)
     if budget_cap is None:
         budget_cap = max(0.25, round(5 * cost_per_run_estimate(trial["model"]), 2))
+    used_slugs: set[str] = set()
+    for arm in trial["arms"]:
+        arm["slug"] = safepath.slug(arm["name"], used_slugs, "arm")
 
+    runnable = [a for a in trial["arms"] if not a["blocked"]]
+    state = {
+        "schema_version": SCHEMA_VERSION, "kind": "comparison-progress", "state": "running",
+        "offer_id": trial.get("offer_id"), "name": trial["name"], "started_at": journal.now_iso(),
+        "updated_at": journal.now_iso(), "elapsed_s": 0.0, "runs_total": len(runnable) * trial["repetitions"],
+        "runs_done": 0, "current": None, "cost_usd_so_far": 0.0, "runs": [],
+    }
+    clock = time.monotonic()
+
+    def publish(**changes: object) -> None:
+        state.update(changes)
+        state["updated_at"] = journal.now_iso()
+        state["elapsed_s"] = round(time.monotonic() - clock, 2)
+        write_progress(out_dir, state)
+
+    publish()
     scratch = Path(tempfile.mkdtemp(prefix="ct-compare-"))
     journal_dir = scratch / "journal"
     journal_dir.mkdir()
@@ -447,8 +628,17 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
                 if arm["blocked"]:
                     continue
                 note(f"run {arm['name']} #{rep}")
-                results[arm["name"]].append(
-                    run_one(trial, arm, rep, scratch, claude_cmd, runner, budget_cap, journal_dir))
+                publish(current={"arm": arm["name"], "rep": rep, "status": "running"})
+                run = run_one(trial, arm, rep, scratch, claude_cmd, runner, budget_cap, journal_dir, out_dir)
+                results[arm["name"]].append(run)
+                state["runs"].append({"arm": arm["name"], "rep": rep, "status": "error" if run["error"] else "done",
+                                      "success": run["success"], "duration_s": run["duration_s"],
+                                      "cost_usd": run["cost_usd"]})
+                publish(runs_done=state["runs_done"] + 1, current=None,
+                        cost_usd_so_far=round(state["cost_usd_so_far"] + (run["cost_usd"] or 0), 6))
+    except BaseException:
+        publish(state="failed", current=None)
+        raise
     finally:
         if not keep:
             shutil.rmtree(scratch, ignore_errors=True)
@@ -459,6 +649,9 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
         "generated_at": journal.now_iso(),
         "name": trial["name"],
         "task": trial["task"],
+        "task_kind": trial["task_kind"],
+        "entry": trial["entry"],
+        "offer_id": trial.get("offer_id"),
         "verify": trial["verify"],
         "model": trial["model"],
         "repetitions": trial["repetitions"],
@@ -467,12 +660,23 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
         "warnings": warnings,
         "arms": [{
             "name": a["name"], "kind": a["kind"], "folder": a["path"].name if a["path"] else None,
+            "dir": a["slug"],
             "risk": a["risk"], "score": a["score"], "blocked": a["blocked"], "block_reason": a["block_reason"],
             "runs": results[a["name"]],
         } for a in trial["arms"]],
     }
     document["analysis"] = stats.analyze(document)
+    if out_dir is not None:  # results first, then "done": a reader that sees "done" can open results.json
+        write_json_atomic(out_dir / "results.json", document)
+    publish(state="done", current=None)
     return document
+
+
+def write_json_atomic(path: Path, document: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(temporary, path)
 
 
 def _fresh_copy(trial: dict, scratch: Path) -> Path:
@@ -484,7 +688,7 @@ def _fresh_copy(trial: dict, scratch: Path) -> Path:
 # --------------------------------------------------------------------------- journal record
 
 
-def journal_entry(result: dict, report_name: str | None) -> dict:
+def journal_entry(result: dict, report_name: str | None, out_dir: Path | None = None) -> dict:
     analysis = result["analysis"]
     return {
         "v": journal.SCHEMA_VERSION,
@@ -508,6 +712,10 @@ def journal_entry(result: dict, report_name: str | None) -> dict:
         "verdicts": {c["name"]: c["verdict"] for c in analysis["comparisons"]},
         "recommendation": journal.clean_text(analysis["recommendation"]["text"], 400),
         "report": report_name,
+        "task_kind": result.get("task_kind", "code"),
+        "offer_id": result.get("offer_id"),
+        "results_path": journal.data_ref(out_dir / "results.json") if out_dir else None,
+        "progress_path": journal.data_ref(out_dir / "progress.json") if out_dir else None,
     }
 
 
@@ -534,6 +742,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-record", action="store_true", help="do not save a summary in the local journal")
     parser.add_argument("--no-report", action="store_true", help="write results.json only")
     return parser
+
+
+def _ref(path: Path) -> str:
+    return journal.data_ref(path)
+
+
+def set_offer(offer_id: str | None, **fields: object) -> None:
+    """Update the offer this trial came from, if any. Never breaks a run."""
+    if not offer_id or not journal.journaling_enabled():
+        return
+    try:
+        journal.update_offer(offer_id, **fields)
+    except (OSError, ValueError):
+        pass
 
 
 def dump(obj: object, stream=None) -> None:
@@ -575,30 +797,41 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_NO_CLAUDE
 
     dump(estimate, sys.stderr)
-    result = run_trial(trial, claude_cmd=claude_cmd, budget_cap=args.budget_per_run,
-                       keep=args.keep, progress=lambda m: print(m, file=sys.stderr, flush=True))
-
     out_dir = Path(args.out).expanduser() if args.out else Path(args.trial).expanduser().resolve().parent / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "results.json").write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    offer_id = trial.get("offer_id")
+    set_offer(offer_id, status="running", started_at=journal.now_iso(), progress_path=_ref(out_dir / "progress.json"))
+    try:
+        result = run_trial(trial, claude_cmd=claude_cmd, budget_cap=args.budget_per_run, keep=args.keep,
+                           progress=lambda m: print(m, file=sys.stderr, flush=True), out_dir=out_dir)
+    except BaseException as exc:
+        set_offer(offer_id, status="failed", error=journal.clean_text(f"{exc.__class__.__name__}: {exc}", 200))
+        raise
     report_name = None
     if not args.no_report:
         import report_html
         report_name = "report.html"
-        (out_dir / report_name).write_text(report_html.render(result), encoding="utf-8")
+        (out_dir / report_name).write_text(report_html.render(result, results_dir=out_dir), encoding="utf-8")
     recorded = False
     if not args.no_record and journal.journaling_enabled():
         try:
-            journal.append_jsonl(journal.COMPARISONS_FILE, journal_entry(result, report_name))
+            journal.append_jsonl(journal.COMPARISONS_FILE, journal_entry(result, report_name, out_dir))
             recorded = True
         except OSError:
             pass
+    ran = [r for a in result["arms"] for r in a["runs"]]
+    measured = [r["cost_usd"] for r in ran if r.get("cost_usd") is not None]
+    every_run_failed = bool(ran) and all(r["error"] for r in ran)
+    set_offer(offer_id, status="failed" if every_run_failed else "done", finished_at=journal.now_iso(),
+              measured_cost_usd=round(sum(measured), 4) if measured else None, results_path=_ref(out_dir / "results.json"), report_path=_ref(out_dir / report_name) if report_name else None,
+              error="every run ended in an error" if every_run_failed else None)
 
-    measured = [r["cost_usd"] for a in result["arms"] for r in a["runs"] if r.get("cost_usd") is not None]
     dump({
         "ok": True,
         "results": str(out_dir / "results.json"),
         "report": str(out_dir / report_name) if report_name else None,
+        "progress": str(out_dir / "progress.json"),
+        "offer_id": offer_id,
         "recorded_in_journal": recorded,
         "measured_cost_usd": round(sum(measured), 4) if measured else None,
         "verdicts": {c["name"]: c["label"] for c in result["analysis"]["comparisons"]},

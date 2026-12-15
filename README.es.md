@@ -53,7 +53,8 @@ flowchart LR
 | `scripts/search_github.py` | Busca repositorios en GitHub y los ordena con una puntuación transparente. |
 | `scripts/scan_skill.py` | Escáner estático de riesgo para una carpeta de skill o plugin. |
 | `scripts/report.py` | Un solo JSON con el perfil, las últimas recomendaciones, los últimos escaneos y las últimas comparaciones. |
-| `scripts/compare.py` | Corre una prueba baseline contra candidato en copias aisladas y guarda los resultados. |
+| `scripts/compare.py` | Corre una prueba baseline contra candidato en copias aisladas y guarda los resultados, incluido lo que produjo cada opción (diff, archivos, pruebas, páginas de diseño). |
+| `scripts/offer.py` | Ofertas «encontré esto, ¿quieres ver la diferencia?»: crea una prueba lista para correr, la lista, la descarta o la corre (solo con `--yes`). |
 | `scripts/stats.py` | Estadística de Wilson, bootstrap y Fisher, y los veredictos. |
 | `scripts/report_html.py` | El reporte HTML autocontenido. |
 | `commands/ct.md` | `/critical-thinking:ct <tarea>`: todo el flujo de una vez, preguntando antes de gastar. |
@@ -173,6 +174,14 @@ candidato (una skill va a `.claude/skills/`, un plugin se carga con `--plugin-di
 `claude -p --output-format json` solo con Read, Edit, Write, Skill y Bash limitado al comando de verificación, y
 luego corre la verificación. Por corrida se guarda: éxito, duración, costo y tokens, archivos y líneas cambiados, y
 el diff.
+
+**Ofertas (desde 0.3.0).** Cuando la skill recomienda una skill o un plugin, crea una *oferta* en lugar de correr algo:
+`python3 scripts/offer.py create` (JSON por stdin) escribe una prueba lista (3 corridas por opción, `haiku`) en
+`~/.critical-thinking/offers/<id>/`, deja fuera a los candidatos de riesgo alto y dice «Found X for this. Want to see
+the difference? It costs about $Y». `offer.py run <id>` solo muestra la estimación; `offer.py run <id> --yes` la corre;
+`offer.py dismiss <id>` la descarta. Cada corrida guarda su diff, los archivos cambiados, el conteo de pruebas y, en
+tareas de diseño (`"kind": "design"`), los archivos web que produjo; `progress.json` se puede leer mientras corre. El
+reporte tiene la sección «What each option produced». Los formatos están en [`docs/integration.md`](docs/integration.md).
 
 **Cómo leer el reporte.**
 

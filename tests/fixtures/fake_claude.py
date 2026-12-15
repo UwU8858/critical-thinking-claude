@@ -24,6 +24,22 @@ if solves:
         'def slugify(text):\n    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")\n',
         encoding="utf-8")
 
+
+def write_files(variable):
+    """FAKE_CLAUDE_FILES / FAKE_CLAUDE_FILES_IF_SOLVES: JSON {path: text | [text, repeat]}; FAKE_CLAUDE_SYMLINK:
+    JSON {name: target} creates symbolic links (to test that they are never followed)."""
+    for name, content in json.loads(os.environ.get(variable, "{}")).items():
+        target = Path(name)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content[0] * content[1] if isinstance(content, list) else content, encoding="utf-8")
+
+
+write_files("FAKE_CLAUDE_FILES")
+if solves:
+    write_files("FAKE_CLAUDE_FILES_IF_SOLVES")
+for link, target in json.loads(os.environ.get("FAKE_CLAUDE_SYMLINK", "{}")).items():
+    os.symlink(target, link)
+
 print(json.dumps({
     "type": "result", "subtype": "success", "is_error": False, "result": "done",
     "total_cost_usd": 0.06 if solves else 0.10, "duration_api_ms": 1200, "num_turns": 3,

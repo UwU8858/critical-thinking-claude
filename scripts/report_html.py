@@ -11,10 +11,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import os
 from html import escape
+from urllib.parse import quote
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import safepath  # noqa: E402
 import stats  # noqa: E402
 
 UI = {
@@ -49,6 +52,13 @@ UI = {
         "n_note": "N", "diff_baseline": "baseline", "show_runs": "Show the individual runs",
         "chart_success": "Success rate by arm", "chart_duration": "Mean duration by arm in seconds",
         "chart_cost": "Mean cost by arm in US dollars",
+        "options_h": "What each option produced",
+        "options_sub": "What each option left in the project: diff, changed files, tests and, for design tasks, the "
+        "resulting page (scripts disabled).",
+        "tests": "Tests", "tests_na": "no count", "tests_passed": "passed", "tests_failed": "failed",
+        "changed_files": "Changed files", "attempt": "Attempt", "preview": "Preview (no scripts)",
+        "patch_truncated": "The diff was cut when stored (200 KB cap).",
+        "has_scripts": "Contains scripts: they do not run here.", "no_preview": "No preview",
     },
     "es": {
         "title": "Reporte de comparación", "lang": "es",
@@ -82,6 +92,13 @@ UI = {
         "n_note": "N", "diff_baseline": "baseline", "show_runs": "Mostrar cada corrida",
         "chart_success": "Tasa de éxito por brazo", "chart_duration": "Duración promedio por brazo en segundos",
         "chart_cost": "Costo promedio por brazo en dólares",
+        "options_h": "Qué produjo cada opción",
+        "options_sub": "Lo que cada opción dejó en el proyecto: diff, archivos cambiados, pruebas y, en tareas de diseño, "
+        "la página resultante (sin scripts).",
+        "tests": "Pruebas", "tests_na": "sin conteo", "tests_passed": "pasaron", "tests_failed": "fallaron",
+        "changed_files": "Archivos cambiados", "attempt": "Intento", "preview": "Vista previa (sin scripts)",
+        "patch_truncated": "El diff se cortó al guardarlo (tope de 200 KB).", "has_scripts": "Contiene scripts: no se ejecutan aquí.",
+        "no_preview": "Sin vista previa",
     },
 }
 
@@ -139,6 +156,10 @@ td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:0 0 22px}
 .pair h3{font-size:14px;margin:0 0 4px}
 .pair .caption{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+.option{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:14px 16px;margin:0 0 16px}
+.option h3{font-size:15px;margin:0 0 4px}.option .facts{font-size:13px;color:var(--muted);margin:0 0 8px}
+.option ul.files{margin:0 0 10px;padding-left:18px;font-size:13px}.option details{margin:10px 0 0}
+iframe.preview{display:block;width:100%;height:420px;border:1px solid var(--line);border-radius:10px;background:#fff;margin:8px 0}
 pre.diff{margin:0;background:var(--code);border:1px solid var(--line);border-radius:10px;padding:10px 0;overflow-x:auto;
 font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:56px}
 pre.diff span{display:block;padding:0 12px;white-space:pre}
@@ -272,10 +293,99 @@ def render_diff(diff: str, empty: str) -> str:
     return '<pre class="diff">' + "".join(lines) + "</pre>"
 
 
+IFRAME_CSP = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self' file:"
+
+
+def read_patch(run: dict, results_dir: Path | None) -> tuple[str, bool]:
+    """The stored diff of a run (from its patch file when readable), else the short one kept in results.json."""
+    outputs = run.get("outputs") or {}
+    truncated = bool(outputs.get("diff_truncated"))
+    if results_dir is not None and outputs.get("diff_path"):
+        try:
+            path = safepath.resolve_inside(results_dir, outputs["diff_path"])
+            if path.is_file() and path.stat().st_size <= 300_000:
+                return path.read_text(encoding="utf-8", errors="replace"), truncated
+        except (safepath.UnsafePath, OSError):
+            pass
+    return run.get("diff") or "", truncated
+
+
+def preview_frame(run: dict, results_dir: Path | None, prefix: str, ui: dict) -> str:
+    """An ``<iframe sandbox>`` (no scripts, no forms, no same-origin) for the entry page of a design run."""
+    outputs = run.get("outputs") or {}
+    entry = outputs.get("entry")
+    if results_dir is None or not entry:
+        return ""
+    try:
+        path = safepath.resolve_inside(results_dir, entry)
+    except (safepath.UnsafePath, OSError):
+        return ""
+    if not path.is_file() or not any(a.get("path") == entry for a in outputs.get("artifacts") or []):
+        return ""
+    src = quote((prefix + "/" if prefix else "") + entry, safe="/")
+    return (f'<iframe class="preview" sandbox="" csp="{escape(IFRAME_CSP)}" referrerpolicy="no-referrer" '
+            f'loading="lazy" title="{escape(ui["preview"])}" src="{escape(src)}"></iframe>')
+
+
+def render_option_run(arm: dict, run: dict, ui: dict, na: str, results_dir: Path | None, prefix: str) -> str:
+    outputs = run.get("outputs") or {}
+    tests = outputs.get("tests") or {}
+    if tests.get("passed") is None and tests.get("failed") is None:
+        tests_text = f"{ui['tests']}: {ui['tests_na']}"
+    else:
+        tests_text = (f"{ui['tests']}: {tests.get('passed') or 0} {ui['tests_passed']}, "
+                      f"{tests.get('failed') or 0} {ui['tests_failed']}")
+    outcome = ui["passed"] if run["success"] else ui["failed"]
+    facts = f"{ui['attempt']} #{run['rep']} · {outcome} · {tests_text} · +{run['lines_added']} −{run['lines_removed']}"
+    files = outputs.get("changed_files") or []
+    files_html = ""
+    if files:
+        files_html = (f'<p class="facts">{escape(ui["changed_files"])} ({len(files)})</p><ul class="files">'
+                      + "".join(f"<li><code>{escape(str(f.get('path')))}</code> ({escape(str(f.get('status')))})</li>"
+                                for f in files[:40]) + "</ul>")
+    patch, truncated = read_patch(run, results_dir)
+    note = f'<p class="facts">{escape(ui["patch_truncated"])}</p>' if truncated else ""
+    frame = ""
+    if arm_is_design(outputs):
+        frame = preview_frame(run, results_dir, prefix, ui) or f'<p class="facts">{escape(ui["no_preview"])}</p>'
+        if any(a.get("scripts") for a in outputs.get("artifacts") or []):
+            frame += f'<p class="facts">{escape(ui["has_scripts"])}</p>'
+    return (f'<p class="facts">{escape(facts)}</p>{frame}{files_html}{note}'
+            f'{render_diff(patch, ui["no_changes"])}')
+
+
+def arm_is_design(outputs: dict) -> bool:
+    return bool(outputs.get("entry") or outputs.get("artifacts"))
+
+
+def render_options(result: dict, ui: dict, na: str, results_dir: Path | None, prefix: str) -> tuple[str, bool]:
+    """The "What each option produced" section. Second value: whether it contains an iframe."""
+    cards = []
+    for arm in result["arms"]:
+        runs = arm["runs"]
+        label = ui["baseline"] if arm["name"] == "baseline" else arm["name"]
+        if arm.get("blocked") or not runs:
+            cards.append(f'<div class="option"><h3>{escape(label)}</h3><p class="facts">{escape(ui["not_run"])}</p></div>')
+            continue
+        main = representative(runs)
+        others = [r for r in runs if r is not main]
+        body = render_option_run(arm, main, ui, na, results_dir, prefix)
+        more = "".join(f'<details><summary>{escape(ui["attempt"])} #{r["rep"]}</summary>'
+                       f'{render_option_run(arm, r, ui, na, results_dir, prefix)}</details>' for r in others)
+        cards.append(f'<div class="option"><h3>{escape(label)}</h3>{body}{more}</div>')
+    html = "".join(cards)
+    return html, "<iframe" in html
+
+
 # --------------------------------------------------------------------------- page
 
 
-def render(result: dict, lang: str | None = None) -> str:
+def render(result: dict, lang: str | None = None, results_dir: Path | str | None = None,
+           asset_prefix: str = "") -> str:
+    """``results_dir`` is the folder holding results.json; with it the page can show stored diffs and design
+    previews. ``asset_prefix`` is the path from the report file to that folder (empty when they are the same)."""
+    results_dir = Path(results_dir) if results_dir is not None else None
     lang = lang if lang in UI else (result.get("lang") if result.get("lang") in UI else "en")
     ui = UI[lang]
     analysis = stats.analyze(result, lang)
@@ -359,6 +469,9 @@ def render(result: dict, lang: str | None = None) -> str:
             f'<div><h3>{escape(arm["name"])}</h3><p class="caption">{escape(run_caption(cand_run))}</p>'
             f'{render_diff(cand_run["diff"] if cand_run else "", ui["no_changes"])}</div></div>')
 
+    options_html, has_frame = render_options(result, ui, na, results_dir, asset_prefix)
+    csp = f'<meta http-equiv="Content-Security-Policy" content="{escape(PAGE_CSP)}">\n' if has_frame else ""
+
     # every run
     run_rows = []
     for arm in arms:
@@ -398,7 +511,7 @@ def render(result: dict, lang: str | None = None) -> str:
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{escape(ui['title'])}: {escape(result['name'])}</title>
+{csp}<title>{escape(ui['title'])}: {escape(result['name'])}</title>
 <style>{CSS}</style>
 </head>
 <body>
@@ -430,6 +543,11 @@ def render(result: dict, lang: str | None = None) -> str:
 <p class="sub">{escape(ui['diffs_sub'])}</p>
 {''.join(pairs)}
 </section>
+<section aria-labelledby="h-options">
+<h2 id="h-options">{escape(ui['options_h'])}</h2>
+<p class="sub">{escape(ui['options_sub'])}</p>
+{options_html}
+</section>
 <section aria-labelledby="h-runs">
 <details><summary id="h-runs">{escape(ui['show_runs'])}</summary>
 {runs_table}
@@ -452,8 +570,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-o", "--output", default="report.html")
     parser.add_argument("--lang", choices=sorted(UI), default=None)
     args = parser.parse_args(argv)
-    result = json.loads(Path(args.results).read_text(encoding="utf-8"))
-    Path(args.output).write_text(render(result, args.lang), encoding="utf-8")
+    results_path = Path(args.results)
+    result = json.loads(results_path.read_text(encoding="utf-8"))
+    prefix = os.path.relpath(results_path.resolve().parent, Path(args.output).resolve().parent).replace(os.sep, "/")
+    page = render(result, args.lang, results_dir=results_path.resolve().parent, asset_prefix="" if prefix == "." else prefix)
+    Path(args.output).write_text(page, encoding="utf-8")
     print(json.dumps({"ok": True, "report": args.output}))
     return 0
 

@@ -4,6 +4,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-15
+
+Offers and visible results. Everything here only **adds** fields, files and commands: `schema_version` stays 1.
+
+### Added
+- `scripts/offer.py`: comparison offers. `create` (JSON on stdin) builds a ready-to-run `trial.json` (3 runs, `haiku`
+  by default) in `~/.critical-thinking/offers/<id>/` from the current task, the baseline and up to 3 scanned
+  candidates (high-risk ones never enter), appends a `"type":"offer"` record to `offers.jsonl` and prints "Found X
+  for this. Want to see the difference? It costs about $Y". `list`, `show`, `dismiss` and `run <id> [--yes]`
+  (without `--yes` it only prints the estimate). Statuses: `pending`, `running`, `done`, `dismissed`, `failed`.
+- `compare.py` stores what each option produced, per run, under the results folder: the diff against the start
+  (`runs/<option>/<run>/diff.patch`, 200 KB cap, marked truncated), the list of changed files and the tests that
+  passed and failed. Design trials (`"kind": "design"` with an `entry` such as `index.html`) also keep a copy of the
+  html, css, svg and image files the run produced in `artifacts/<option>/<run>/` (size caps; nothing executable).
+  All paths in `results.json` are relative and validated against `..` and symbolic links (`scripts/safepath.py`).
+- `compare.py` writes `progress.json` while it runs (option, run, state, elapsed time and accumulated cost) and
+  updates the status of the offer it came from.
+- `report.py` adds `offers` and, in each comparison, `results_path` and `progress_path`.
+- `report_html.py` adds the section "What each option produced": diff, files and tests per option and, for design
+  tasks, the page in an `<iframe sandbox>` without scripts, with a restrictive CSP.
+- The `critical-thinking` skill and `/ct` create an offer when they recommend something and never run it without a yes.
+
+### Fixed
+- Temporary run folders are named after a safe version of the option name.
+
 ## [0.2.0] - 2026-12-14
 
 Comparison mode: measure what a candidate changes against using nothing.
