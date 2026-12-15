@@ -164,6 +164,7 @@ def create(data: dict, model: str, repetitions: int) -> dict:
         raise OfferError("'kind' must be code or design")
 
     offer_id = new_id()
+    journal.ensure_root()
     offer_dir = journal.journal_dir() / journal.OFFERS_DIR / offer_id
     offer_dir.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     offer_dir.mkdir(mode=0o700)
@@ -247,6 +248,8 @@ def build_parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run", help="run the offer's trial: without --yes only prints the estimate")
     run.add_argument("id")
     run.add_argument("--yes", action="store_true", help="confirm and run (spends API credit)")
+    run.add_argument("--budget-per-run", type=float, default=None,
+                     help="hard cap per run, passed to claude --max-budget-usd (default: as compare.py)")
     return parser
 
 
@@ -281,7 +284,10 @@ def main(argv: list[str] | None = None) -> int:
                 raise OfferError(f"an offer that is {entry['status']} cannot be run")
             trial = trial_file(entry)
             out = trial.parent / "results"
-            return compare.main([str(trial), "--out", str(out)] + (["--yes"] if args.yes else []))
+            extra = ["--yes"] if args.yes else []
+            if args.budget_per_run is not None:
+                extra += ["--budget-per-run", str(args.budget_per_run)]
+            return compare.main([str(trial), "--out", str(out)] + extra)
     except NoCandidate as exc:
         dump({"ok": False, "error": "no candidate left after the safety scan", "excluded": exc.excluded})
         return 4

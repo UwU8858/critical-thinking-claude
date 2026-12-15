@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-15
+
+### Fixed
+- `~/.critical-thinking` is now created with mode 700 whatever the umask (before, a first run left it at 755 while
+  its subfolders were 700). A folder that already exists with looser permissions is left unchanged and a single
+  warning goes to stderr.
+- `offer.py run ID --yes` accepts `--budget-per-run`, like `compare.py`, and passes it to `--max-budget-usd`.
+
 ## [0.3.0] - 2026-12-15
 
 Offers and visible results. Everything here only **adds** fields, files and commands: `schema_version` stays 1.

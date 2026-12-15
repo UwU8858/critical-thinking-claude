@@ -100,6 +100,32 @@ def journal_dir() -> Path:
     return Path(override).expanduser() if override else Path.home() / ".critical-thinking"
 
 
+def ensure_root() -> Path:
+    """Create the journal folder with mode 700 (whatever the umask) and return it.
+
+    A folder that already exists with looser permissions is left alone; we only say so once on stderr."""
+    root = journal_dir()
+    if root.exists():
+        try:
+            mode = root.stat().st_mode & 0o777
+        except OSError:
+            return root
+        if mode & 0o077 and root not in _WARNED:
+            _WARNED.add(root)
+            print(f"critical-thinking: {root} is readable by other users (mode {mode:o}); "
+                  "consider: chmod 700 on it. Left unchanged.", file=sys.stderr)
+        return root
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        root.chmod(0o700)
+    except OSError:
+        pass
+    return root
+
+
+_WARNED: set = set()
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -130,8 +156,7 @@ def project_name(cwd: object) -> str:
 
 
 def append_jsonl(filename: str, entry: dict) -> Path:
-    directory = journal_dir()
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    directory = ensure_root()
     path = directory / filename
     line = json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n"
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)

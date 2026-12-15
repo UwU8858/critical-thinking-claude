@@ -108,7 +108,48 @@ class CreateTests(OfferBase):
         self.assertFalse(self.data.exists())
 
 
+class RootPermissionTests(OfferBase):
+    def mode(self, path):
+        return path.stat().st_mode & 0o777
+
+    def test_new_root_is_private_even_with_a_loose_umask(self):
+        old = os.umask(0o022)
+        self.addCleanup(os.umask, old)
+        self.create()
+        self.assertEqual(self.mode(self.data), 0o700)
+        self.assertEqual(self.mode(self.data / "offers"), 0o700)
+
+    def test_new_root_is_private_when_the_journal_writes_first(self):
+        old = os.umask(0o022)
+        self.addCleanup(os.umask, old)
+        nested = self.tmp / "a" / "root"
+        with mock.patch.dict(os.environ, {"CT_JOURNAL_DIR": str(nested)}):
+            journal.append_jsonl("x.jsonl", {"a": 1})
+        self.assertEqual(self.mode(nested), 0o700)
+
+    def test_existing_loose_root_is_kept_and_warned_once(self):
+        self.data.mkdir()
+        self.data.chmod(0o755)
+        journal._WARNED.clear()
+        err = io.StringIO()
+        with redirect_stderr(err):
+            journal.append_jsonl("x.jsonl", {"a": 1})
+            journal.append_jsonl("x.jsonl", {"a": 2})
+        self.assertEqual(self.mode(self.data), 0o755)
+        self.assertEqual(err.getvalue().count("readable by other users"), 1)
+
+
 class LifecycleTests(OfferBase):
+    def test_run_passes_the_budget_per_run(self):
+        entry = self.create()["offer"]
+        code, data, _ = self.run_cli(["run", entry["id"], "--yes", "--budget-per-run", "0.4"])
+        self.assertEqual(code, 0, data)
+        calls = self.calls()
+        self.assertTrue(calls)
+        for call in calls:
+            args = call["args"]
+            self.assertEqual(args[args.index("--max-budget-usd") + 1], "0.4")
+
     def test_dismiss(self):
         entry = self.create()["offer"]
         code, data, _ = self.run_cli(["dismiss", entry["id"]])
