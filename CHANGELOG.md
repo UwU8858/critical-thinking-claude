@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-15
+
+### Fixed
+- The evaluation dataset `tests/data/prompts_eval.jsonl` was missing from the 0.4.0 commit and tag (the `*.jsonl`
+  ignore rule hid it), so CI failed on the classifier tests. It is tracked now, with an exception in `.gitignore`.
+  No code changed; use 0.4.1 rather than the 0.4.0 tag.
+
 ## [0.4.0] - 2026-12-15
 
 Better task detection and a trust check on everything that gets offered. Everything here only **adds** fields, files

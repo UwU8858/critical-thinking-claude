@@ -1,0 +1,525 @@
+{"id": 1, "text": "escribe pruebas unitarias para la función de descuento", "categories": ["testing"], "split": "test"}
+{"id": 2, "text": "necesito tests para el módulo de pagos", "categories": ["testing"], "split": "test"}
+{"id": 3, "text": "add unit tests for the date parser", "categories": ["testing"], "split": "dev"}
+{"id": 4, "text": "agrega pruebas con pytest al servicio de usuarios", "categories": ["testing"], "split": "test"}
+{"id": 5, "text": "corre los tests y dime cuáles fallan", "categories": ["testing"], "split": "test"}
+{"id": 6, "text": "aumenta la cobertura de pruebas del paquete utils", "categories": ["testing"], "split": "test"}
+{"id": 7, "text": "write jest tests for the Button component", "categories": ["frontend", "testing"], "split": "dev"}
+{"id": 8, "text": "hazme un mock del cliente http para las pruebas", "categories": ["testing"], "split": "test"}
+{"id": 9, "text": "quiero pruebas de integración para el flujo de registro", "categories": ["testing"], "split": "test"}
+{"id": 10, "text": "add e2e tests with playwright for the checkout page", "categories": ["frontend", "testing"], "split": "test"}
+{"id": 11, "text": "escribe un test que reproduzca el bug de redondeo", "categories": ["debugging", "testing"], "split": "dev"}
+{"id": 12, "text": "pytest fixtures for the database layer", "categories": ["backend-api", "testing"], "split": "test"}
+{"id": 13, "text": "genera casos de prueba para validar el formato de teléfono", "categories": ["testing"], "split": "dev"}
+{"id": 14, "text": "TDD: escribe primero las pruebas del carrito", "categories": ["testing"], "split": "dev"}
+{"id": 15, "text": "snapshot tests con vitest", "categories": ["testing"], "split": "dev"}
+{"id": 16, "text": "make the flaky test stable", "categories": ["testing"], "split": "dev"}
+{"id": 17, "text": "como pruebo esta función con unittest", "categories": ["testing"], "split": "dev"}
+{"id": 18, "text": "anade tests de regresion para el calculo de impuestos", "categories": ["testing"], "split": "dev"}
+{"id": 19, "text": "prueva unitaria para la clase Cuenta", "categories": ["testing"], "split": "dev"}
+{"id": 20, "text": "can you show me the test coverage report", "categories": ["testing"], "split": "test"}
+{"id": 21, "text": "mockea la llamada a la red en los tests", "categories": ["testing"], "split": "dev"}
+{"id": 22, "text": "quiero que cada endpoint tenga su prueba", "categories": ["backend-api", "testing"], "split": "dev"}
+{"id": 23, "text": "cypress tests for the signup form", "categories": ["frontend", "testing"], "split": "dev"}
+{"id": 24, "text": "haz pruebas de carga con locust", "categories": ["testing"], "split": "dev"}
+{"id": 25, "text": "unittest para el modulo de fechas", "categories": ["testing"], "split": "dev"}
+{"id": 26, "text": "agrega un test parametrizado con varios casos", "categories": ["testing"], "split": "dev"}
+{"id": 27, "text": "pruebas de humo despues del deploy", "categories": ["devops", "testing"], "split": "test"}
+{"id": 28, "text": "escribe specs para el servicio de notificaciones", "categories": ["testing"], "split": "test"}
+{"id": 29, "text": "necesito un conjunto de pruebas automáticas antes de refactorizar", "categories": ["testing"], "split": "test"}
+{"id": 30, "text": "add regression tests around the tax calculation", "categories": ["testing"], "split": "dev"}
+{"id": 31, "text": "corre pytest -x y arregla lo que salga", "categories": ["testing"], "split": "test"}
+{"id": 32, "text": "haz tests de la API con supertest", "categories": ["testing"], "split": "dev"}
+{"id": 33, "text": "cuántas pruebas faltan para llegar a 90% de cobertura", "categories": ["testing"], "split": "test"}
+{"id": 34, "text": "test unitario para validar el email del usuario", "categories": ["testing"], "split": "dev"}
+{"id": 35, "text": "write a failing test first, then implement", "categories": ["testing"], "split": "test"}
+{"id": 36, "text": "las pruebas se tardan mucho, ¿cómo las acelero?", "categories": ["testing"], "split": "dev"}
+{"id": 37, "text": "agrega pruebas de aceptacion al formulario de contacto", "categories": ["testing"], "split": "dev"}
+{"id": 38, "text": "mock the stripe client in the unit tests", "categories": ["testing"], "split": "dev"}
+{"id": 39, "text": "prueba unitaria del endpoint /ordenes", "categories": ["testing"], "split": "dev"}
+{"id": 40, "text": "setup jest config with coverage threshold", "categories": ["testing"], "split": "test"}
+{"id": 41, "text": "armame un set de pruebas automatizadas para el backend", "categories": ["testing"], "split": "dev"}
+{"id": 42, "text": "arréglame el error 500 en el login", "categories": ["debugging"], "split": "dev"}
+{"id": 43, "text": "tengo un bug: el carrito no suma bien", "categories": ["debugging"], "split": "dev"}
+{"id": 44, "text": "why does this crash with a null pointer exception?", "categories": ["debugging"], "split": "test"}
+{"id": 45, "text": "me sale un traceback al importar pandas", "categories": ["data", "debugging"], "split": "test"}
+{"id": 46, "text": "no funciona el botón de guardar", "categories": ["debugging"], "split": "dev"}
+{"id": 47, "text": "ya jala?", "categories": ["debugging"], "split": "test"}
+{"id": 48, "text": "ya funciona?", "categories": ["debugging"], "split": "dev"}
+{"id": 49, "text": "no jala el script de respaldo", "categories": ["debugging"], "split": "dev"}
+{"id": 50, "text": "se cae la app al abrir la cámara", "categories": ["debugging"], "split": "test"}
+{"id": 51, "text": "fix the failing build", "categories": ["debugging"], "split": "dev"}
+{"id": 52, "text": "investiga por qué falla el script de importación", "categories": ["debugging"], "split": "dev"}
+{"id": 53, "text": "app crashes on startup, logs attached", "categories": ["debugging"], "split": "test"}
+{"id": 54, "text": "error: cannot read property 'map' of undefined", "categories": ["debugging"], "split": "dev"}
+{"id": 55, "text": "el servidor responde lento y a veces da timeout", "categories": ["backend-api", "debugging"], "split": "test"}
+{"id": 56, "text": "se me traba la pagina al cargar", "categories": ["debugging", "frontend"], "split": "dev"}
+{"id": 57, "text": "depura este código por favor", "categories": ["debugging"], "split": "dev"}
+{"id": 58, "text": "hay una fuga de memoria en el worker", "categories": ["debugging"], "split": "dev"}
+{"id": 59, "text": "exception en la linea 42 no se que pasa", "categories": ["debugging"], "split": "test"}
+{"id": 60, "text": "arregla el bug de la zona horaria", "categories": ["debugging"], "split": "test"}
+{"id": 61, "text": "esto marca undefined, ayudame", "categories": ["debugging"], "split": "test"}
+{"id": 62, "text": "corrige el error de sintaxis", "categories": ["debugging"], "split": "test"}
+{"id": 63, "text": "there is a race condition somewhere in the queue", "categories": ["debugging"], "split": "dev"}
+{"id": 64, "text": "por que me sale permission denied", "categories": ["debugging"], "split": "test"}
+{"id": 65, "text": "stack trace adjunto, que significa", "categories": ["debugging"], "split": "dev"}
+{"id": 66, "text": "no compila, dice missing semicolon", "categories": ["debugging"], "split": "dev"}
+{"id": 67, "text": "sigue fallando despues del cambio", "categories": ["debugging"], "split": "dev"}
+{"id": 68, "text": "el formulario no envia los datos", "categories": ["debugging", "frontend"], "split": "test"}
+{"id": 69, "text": "resuelve el error 404 en la ruta /clientes", "categories": ["backend-api", "debugging"], "split": "dev"}
+{"id": 70, "text": "el programa se congela cuando hay muchos archivos", "categories": ["debugging"], "split": "test"}
+{"id": 71, "text": "why is my loop running forever", "categories": ["debugging"], "split": "test"}
+{"id": 72, "text": "ayuda, me marca error al ejecutar", "categories": ["debugging"], "split": "dev"}
+{"id": 73, "text": "el script truena en la linea 12", "categories": ["debugging"], "split": "test"}
+{"id": 74, "text": "find the root cause of the intermittent failure", "categories": ["debugging"], "split": "dev"}
+{"id": 75, "text": "algo se rompió con la última actualización", "categories": ["debugging"], "split": "test"}
+{"id": 76, "text": "it works on my machine but not in production", "categories": ["debugging"], "split": "dev"}
+{"id": 77, "text": "me da segmentation fault al correr el binario", "categories": ["debugging"], "split": "dev"}
+{"id": 78, "text": "arreglame este error de typescript", "categories": ["debugging"], "split": "dev"}
+{"id": 79, "text": "no entiendo por qué regresa None", "categories": ["debugging"], "split": "dev"}
+{"id": 80, "text": "la función devuelve el valor equivocado", "categories": ["debugging"], "split": "test"}
+{"id": 81, "text": "NullPointerException in the checkout service, help", "categories": ["debugging"], "split": "dev"}
+{"id": 82, "text": "hay un error raro en los logs, revísalo", "categories": ["debugging"], "split": "dev"}
+{"id": 83, "text": "ya no arranca el proyecto después del merge", "categories": ["debugging"], "split": "test"}
+{"id": 84, "text": "se rompe cuando el nombre tiene acentos", "categories": ["debugging"], "split": "dev"}
+{"id": 85, "text": "reproduce y corrige el bug del reporte #214", "categories": ["debugging"], "split": "dev"}
+{"id": 86, "text": "mi codigo no corre, que hago mal", "categories": ["debugging"], "split": "dev"}
+{"id": 87, "text": "troubleshoot why the cron job never fires", "categories": ["debugging"], "split": "dev"}
+{"id": 88, "text": "falla de forma aleatoria, creo que es un deadlock", "categories": ["debugging"], "split": "dev"}
+{"id": 89, "text": "arregla el problema de que se duplican los registros", "categories": ["debugging"], "split": "dev"}
+{"id": 90, "text": "arréglame la página de inicio", "categories": ["frontend"], "split": "dev"}
+{"id": 91, "text": "diseña una landing page para mi cafetería", "categories": ["frontend"], "split": "dev"}
+{"id": 92, "text": "haz un componente de React para la tabla de clientes", "categories": ["frontend"], "split": "test"}
+{"id": 93, "text": "center the div, css is driving me crazy", "categories": ["frontend"], "split": "dev"}
+{"id": 94, "text": "agrega modo oscuro al sitio", "categories": ["frontend"], "split": "test"}
+{"id": 95, "text": "el layout se ve mal en el celular", "categories": ["frontend"], "split": "dev"}
+{"id": 96, "text": "crea un formulario de contacto con validación en el navegador", "categories": ["frontend"], "split": "test"}
+{"id": 97, "text": "migra los estilos a tailwind", "categories": ["frontend"], "split": "test"}
+{"id": 98, "text": "build a responsive navbar", "categories": ["frontend"], "split": "test"}
+{"id": 99, "text": "quiero una pagina web sencilla con html y css", "categories": ["frontend"], "split": "test"}
+{"id": 100, "text": "haz que el menú se colapse en pantallas chicas", "categories": ["frontend"], "split": "dev"}
+{"id": 101, "text": "vue component for a date picker", "categories": ["frontend"], "split": "dev"}
+{"id": 102, "text": "dame un diseño bonito para el dashboard", "categories": ["frontend"], "split": "test"}
+{"id": 103, "text": "mejora la interfaz de la app, está muy fea", "categories": ["frontend"], "split": "dev"}
+{"id": 104, "text": "add a loading spinner while the data loads", "categories": ["frontend"], "split": "dev"}
+{"id": 105, "text": "arregla el estilo del boton", "categories": ["frontend"], "split": "dev"}
+{"id": 106, "text": "hazme el front de la tienda con svelte", "categories": ["frontend"], "split": "dev"}
+{"id": 107, "text": "animate the hero section on scroll", "categories": ["frontend"], "split": "dev"}
+{"id": 108, "text": "cambia los colores y la tipografía del sitio", "categories": ["frontend"], "split": "dev"}
+{"id": 109, "text": "create a modal component with focus trap", "categories": ["frontend"], "split": "test"}
+{"id": 110, "text": "haz el sitio accesible, con contraste y lectores de pantalla", "categories": ["frontend"], "split": "dev"}
+{"id": 111, "text": "disenia el logo en el header y alinealo a la derecha", "categories": ["frontend"], "split": "dev"}
+{"id": 112, "text": "quiero una página de precios con tres planes", "categories": ["frontend"], "split": "dev"}
+{"id": 113, "text": "convierte este mockup en html", "categories": ["frontend"], "split": "dev"}
+{"id": 114, "text": "el boton de comprar no se alinea", "categories": ["frontend"], "split": "test"}
+{"id": 115, "text": "build a landing page with a signup section", "categories": ["frontend"], "split": "test"}
+{"id": 116, "text": "haz una app web con next.js para mis recetas", "categories": ["frontend"], "split": "test"}
+{"id": 117, "text": "ajusta el responsive de la galería de fotos", "categories": ["frontend"], "split": "dev"}
+{"id": 118, "text": "add a sticky header and smooth scrolling", "categories": ["frontend"], "split": "test"}
+{"id": 119, "text": "rediseña la pantalla de login", "categories": ["frontend"], "split": "dev"}
+{"id": 120, "text": "el sitio se ve distinto en safari", "categories": ["frontend"], "split": "dev"}
+{"id": 121, "text": "make the card grid look good on tablets", "categories": ["frontend"], "split": "dev"}
+{"id": 122, "text": "crea un endpoint REST para registrar clientes", "categories": ["backend-api"], "split": "dev"}
+{"id": 123, "text": "add a GraphQL resolver for the orders query", "categories": ["backend-api"], "split": "dev"}
+{"id": 124, "text": "diseña el esquema de la base de datos para una tienda", "categories": ["backend-api"], "split": "test"}
+{"id": 125, "text": "escribe una migración para agregar la columna telefono", "categories": ["backend-api"], "split": "dev"}
+{"id": 126, "text": "set up JWT authentication in the express server", "categories": ["backend-api"], "split": "test"}
+{"id": 127, "text": "necesito una api en fastapi que reciba un json", "categories": ["backend-api"], "split": "dev"}
+{"id": 128, "text": "agrega paginación al endpoint de productos", "categories": ["backend-api"], "split": "dev"}
+{"id": 129, "text": "conecta el servidor con postgres", "categories": ["backend-api"], "split": "test"}
+{"id": 130, "text": "optimize this slow SQL query", "categories": ["backend-api"], "split": "test"}
+{"id": 131, "text": "haz un backend con django y un modelo de usuarios", "categories": ["backend-api"], "split": "dev"}
+{"id": 132, "text": "implementa el login con oauth", "categories": ["backend-api"], "split": "dev"}
+{"id": 133, "text": "quiero una consulta sql que junte pedidos y clientes", "categories": ["backend-api"], "split": "dev"}
+{"id": 134, "text": "add rate limiting to the public endpoints", "categories": ["backend-api"], "split": "dev"}
+{"id": 135, "text": "create a webhook receiver for payment events", "categories": ["backend-api"], "split": "dev"}
+{"id": 136, "text": "agrega un índice a la tabla de ventas", "categories": ["backend-api"], "split": "dev"}
+{"id": 137, "text": "how do I model many-to-many in sqlalchemy", "categories": ["backend-api"], "split": "dev"}
+{"id": 138, "text": "el servicio debe exponer una ruta /salud", "categories": ["backend-api"], "split": "dev"}
+{"id": 139, "text": "haz el crud de productos con prisma", "categories": ["backend-api"], "split": "test"}
+{"id": 140, "text": "diseña la api para la app de citas", "categories": ["backend-api"], "split": "dev"}
+{"id": 141, "text": "add caching with redis to the product lookup", "categories": ["backend-api"], "split": "dev"}
+{"id": 142, "text": "escribe el middleware de autenticación", "categories": ["backend-api"], "split": "test"}
+{"id": 143, "text": "agrega validación de datos a la ruta POST", "categories": ["backend-api"], "split": "test"}
+{"id": 144, "text": "write a stored procedure that archives old orders", "categories": ["backend-api"], "split": "test"}
+{"id": 145, "text": "cambia el orm de sequelize a drizzle", "categories": ["backend-api"], "split": "dev"}
+{"id": 146, "text": "monta un servidor node que sirva archivos estáticos y una api", "categories": ["backend-api"], "split": "test"}
+{"id": 147, "text": "pon autenticacion con tokens en el backend", "categories": ["backend-api"], "split": "test"}
+{"id": 148, "text": "quiero un endpoint que devuelva las ventas por mes", "categories": ["backend-api"], "split": "dev"}
+{"id": 149, "text": "upgrade the schema without downtime", "categories": ["backend-api"], "split": "dev"}
+{"id": 150, "text": "haz una query para traer los ultimos 10 pedidos", "categories": ["backend-api"], "split": "dev"}
+{"id": 151, "text": "implement a REST api with pagination and filtering", "categories": ["backend-api"], "split": "dev"}
+{"id": 152, "text": "analiza este csv de ventas y dame un resumen", "categories": ["data"], "split": "dev"}
+{"id": 153, "text": "haz una gráfica de barras con matplotlib", "categories": ["data"], "split": "dev"}
+{"id": 154, "text": "clean the dataset and remove duplicates with pandas", "categories": ["data"], "split": "test"}
+{"id": 155, "text": "necesito un dataframe con las ventas por región", "categories": ["data"], "split": "dev"}
+{"id": 156, "text": "limpia las columnas de este excel", "categories": ["data"], "split": "test"}
+{"id": 157, "text": "build an ETL job that loads the daily files", "categories": ["data"], "split": "dev"}
+{"id": 158, "text": "haz un notebook para explorar los datos", "categories": ["data"], "split": "dev"}
+{"id": 159, "text": "calcula la media y la desviación estándar por grupo", "categories": ["data"], "split": "test"}
+{"id": 160, "text": "make a heatmap of the correlation matrix", "categories": ["data"], "split": "dev"}
+{"id": 161, "text": "entrena un modelo de regresión con scikit-learn", "categories": ["data"], "split": "dev"}
+{"id": 162, "text": "une dos tablas de excel por la columna id", "categories": ["data"], "split": "dev"}
+{"id": 163, "text": "visualiza la tendencia mensual en un plot", "categories": ["data"], "split": "test"}
+{"id": 164, "text": "quiero un dashboard con los indicadores clave", "categories": ["data"], "split": "test"}
+{"id": 165, "text": "dame estadísticas descriptivas del dataset", "categories": ["data"], "split": "test"}
+{"id": 166, "text": "pivot table by month and category", "categories": ["data"], "split": "test"}
+{"id": 167, "text": "convierte este json a csv", "categories": ["data"], "split": "dev"}
+{"id": 168, "text": "detecta valores atípicos en la columna de precios", "categories": ["data"], "split": "dev"}
+{"id": 169, "text": "crea un análisis de cohortes con los datos de usuarios", "categories": ["data"], "split": "test"}
+{"id": 170, "text": "forecast the next six months from this time series", "categories": ["data"], "split": "test"}
+{"id": 171, "text": "haz una tabla dinamica con los gastos", "categories": ["data"], "split": "dev"}
+{"id": 172, "text": "los datos tienen valores nulos, imputalos", "categories": ["data"], "split": "dev"}
+{"id": 173, "text": "plot the distribution of response times", "categories": ["data"], "split": "test"}
+{"id": 174, "text": "segmenta clientes con k-means", "categories": ["data"], "split": "test"}
+{"id": 175, "text": "comparar dos datasets y mostrar las diferencias", "categories": ["data"], "split": "dev"}
+{"id": 176, "text": "calculate churn rate from this spreadsheet", "categories": ["data"], "split": "dev"}
+{"id": 177, "text": "haz un modelo de machine learning para predecir cancelaciones", "categories": ["data"], "split": "dev"}
+{"id": 178, "text": "despliega el servicio en producción", "categories": ["devops"], "split": "test"}
+{"id": 179, "text": "escribe un Dockerfile para la app de node", "categories": ["devops"], "split": "dev"}
+{"id": 180, "text": "set up a github actions workflow to run the tests", "categories": ["devops"], "split": "dev"}
+{"id": 181, "text": "configura el pipeline de ci para que haga build y lint", "categories": ["devops"], "split": "dev"}
+{"id": 182, "text": "monta un cluster de kubernetes para el proyecto", "categories": ["devops"], "split": "test"}
+{"id": 183, "text": "haz un docker compose con la base de datos y la api", "categories": ["devops"], "split": "dev"}
+{"id": 184, "text": "write terraform for an s3 bucket and a cdn", "categories": ["devops"], "split": "dev"}
+{"id": 185, "text": "automatiza el release con etiquetas de versión", "categories": ["devops"], "split": "dev"}
+{"id": 186, "text": "configure nginx as a reverse proxy", "categories": ["devops"], "split": "test"}
+{"id": 187, "text": "sube la app a render y configura las variables de entorno", "categories": ["devops"], "split": "dev"}
+{"id": 188, "text": "rollback the last deployment", "categories": ["devops"], "split": "dev"}
+{"id": 189, "text": "despliega a produccion y avisame cuando termine", "categories": ["devops"], "split": "test"}
+{"id": 190, "text": "add a staging environment to the pipeline", "categories": ["devops"], "split": "test"}
+{"id": 191, "text": "crea un script de respaldo automático para el servidor", "categories": ["devops"], "split": "dev"}
+{"id": 192, "text": "monitoring and alerts with prometheus", "categories": ["devops"], "split": "dev"}
+{"id": 193, "text": "publica la imagen en el registro de contenedores", "categories": ["devops"], "split": "dev"}
+{"id": 194, "text": "cómo hago deploy de una app en un vps", "categories": ["devops"], "split": "dev"}
+{"id": 195, "text": "configure the ci/cd to deploy on merge to main", "categories": ["devops"], "split": "test"}
+{"id": 196, "text": "pon el sitio en un dominio con https", "categories": ["devops"], "split": "test"}
+{"id": 197, "text": "automatiza el despliegue con un workflow", "categories": ["devops"], "split": "test"}
+{"id": 198, "text": "setup a cron on the server to rotate logs", "categories": ["devops"], "split": "dev"}
+{"id": 199, "text": "dockeriza esta aplicación", "categories": ["devops"], "split": "dev"}
+{"id": 200, "text": "escribe un helm chart para el servicio", "categories": ["devops"], "split": "dev"}
+{"id": 201, "text": "migra el hosting a cloudflare", "categories": ["devops"], "split": "test"}
+{"id": 202, "text": "build fails in the pipeline because of the cache", "categories": ["devops"], "split": "dev"}
+{"id": 203, "text": "escribe el readme del proyecto", "categories": ["docs"], "split": "test"}
+{"id": 204, "text": "documenta las funciones de este módulo con docstrings", "categories": ["docs"], "split": "dev"}
+{"id": 205, "text": "update the changelog for the new release", "categories": ["docs"], "split": "test"}
+{"id": 206, "text": "agrega comentarios que expliquen esta función", "categories": ["docs"], "split": "dev"}
+{"id": 207, "text": "write API documentation for the public endpoints", "categories": ["docs"], "split": "dev"}
+{"id": 208, "text": "haz una guía de instalación paso a paso", "categories": ["docs"], "split": "dev"}
+{"id": 209, "text": "fix typo in the readme", "categories": ["docs"], "split": "dev"}
+{"id": 210, "text": "redacta la documentación técnica del sistema", "categories": ["docs"], "split": "test"}
+{"id": 211, "text": "add a contributing guide", "categories": ["docs"], "split": "test"}
+{"id": 212, "text": "explica en la documentacion como correr el proyecto", "categories": ["docs"], "split": "dev"}
+{"id": 213, "text": "generate docs from the type annotations", "categories": ["docs"], "split": "dev"}
+{"id": 214, "text": "escribe un tutorial para nuevos desarrolladores", "categories": ["docs"], "split": "test"}
+{"id": 215, "text": "necesito un manual de usuario para la app", "categories": ["docs"], "split": "test"}
+{"id": 216, "text": "improve the docstrings in utils.py", "categories": ["docs"], "split": "dev"}
+{"id": 217, "text": "crea un archivo CONTRIBUTING y un código de conducta", "categories": ["docs"], "split": "test"}
+{"id": 218, "text": "document the environment variables", "categories": ["docs"], "split": "test"}
+{"id": 219, "text": "actualiza la wiki con la arquitectura", "categories": ["docs"], "split": "test"}
+{"id": 220, "text": "traduce el readme al español", "categories": ["docs"], "split": "test"}
+{"id": 221, "text": "escribe los comentarios de cada clase", "categories": ["docs"], "split": "dev"}
+{"id": 222, "text": "add usage examples to the documentation", "categories": ["docs"], "split": "dev"}
+{"id": 223, "text": "refactoriza esta función, está muy larga", "categories": ["refactor"], "split": "dev"}
+{"id": 224, "text": "clean up the duplicated code in the services folder", "categories": ["refactor"], "split": "test"}
+{"id": 225, "text": "renombra las variables para que sean más claras", "categories": ["refactor"], "split": "dev"}
+{"id": 226, "text": "simplify this class hierarchy", "categories": ["refactor"], "split": "test"}
+{"id": 227, "text": "reorganiza las carpetas del proyecto", "categories": ["refactor"], "split": "test"}
+{"id": 228, "text": "extract the validation logic into its own module", "categories": ["refactor"], "split": "dev"}
+{"id": 229, "text": "limpia el código y quita lo que no se usa", "categories": ["refactor"], "split": "test"}
+{"id": 230, "text": "run the linter and fix the warnings", "categories": ["refactor"], "split": "dev"}
+{"id": 231, "text": "divide este archivo gigante en módulos pequeños", "categories": ["refactor"], "split": "test"}
+{"id": 232, "text": "convert the callbacks to async/await", "categories": ["refactor"], "split": "dev"}
+{"id": 233, "text": "reestructura el proyecto para que sea más mantenible", "categories": ["refactor"], "split": "dev"}
+{"id": 234, "text": "migrate from javascript to typescript", "categories": ["refactor"], "split": "dev"}
+{"id": 235, "text": "remove dead code and unused imports", "categories": ["refactor"], "split": "dev"}
+{"id": 236, "text": "aplica el formato de black a todo el repo", "categories": ["refactor"], "split": "test"}
+{"id": 237, "text": "rename the module and update all imports", "categories": ["refactor"], "split": "dev"}
+{"id": 238, "text": "haz el código más legible sin cambiar lo que hace", "categories": ["refactor"], "split": "test"}
+{"id": 239, "text": "revisa si hay vulnerabilidades en las dependencias", "categories": ["security"], "split": "dev"}
+{"id": 240, "text": "audit the app for xss and sql injection", "categories": ["security"], "split": "dev"}
+{"id": 241, "text": "encuentra secretos expuestos en el repositorio", "categories": ["security"], "split": "dev"}
+{"id": 242, "text": "hardening de la configuración del servidor", "categories": ["security"], "split": "dev"}
+{"id": 243, "text": "check this code for security issues", "categories": ["security"], "split": "dev"}
+{"id": 244, "text": "quita las llaves que quedaron en el commit", "categories": ["security"], "split": "test"}
+{"id": 245, "text": "haz una revisión de seguridad del login", "categories": ["security"], "split": "test"}
+{"id": 246, "text": "is this endpoint vulnerable to CSRF", "categories": ["security"], "split": "dev"}
+{"id": 247, "text": "rota las credenciales que se filtraron", "categories": ["security"], "split": "dev"}
+{"id": 248, "text": "escanea el proyecto en busca de cves", "categories": ["security"], "split": "dev"}
+{"id": 249, "text": "add content security policy headers", "categories": ["security"], "split": "test"}
+{"id": 250, "text": "protege la api contra inyección", "categories": ["security"], "split": "dev"}
+{"id": 251, "text": "review permissions and secrets handling", "categories": ["security"], "split": "test"}
+{"id": 252, "text": "cifra los datos sensibles en la base", "categories": ["security"], "split": "test"}
+{"id": 253, "text": "threat model for the file upload feature", "categories": ["security"], "split": "test"}
+{"id": 254, "text": "crea un commit con estos cambios", "categories": ["git"], "split": "dev"}
+{"id": 255, "text": "open a pull request with a good description", "categories": ["git"], "split": "test"}
+{"id": 256, "text": "haz rebase de mi rama sobre main", "categories": ["git"], "split": "test"}
+{"id": 257, "text": "resuelve los conflictos del merge", "categories": ["git"], "split": "test"}
+{"id": 258, "text": "squash the last three commits", "categories": ["git"], "split": "dev"}
+{"id": 259, "text": "sube la rama y abre un pr", "categories": ["git"], "split": "dev"}
+{"id": 260, "text": "deshaz el último commit sin perder los cambios", "categories": ["git"], "split": "test"}
+{"id": 261, "text": "write a clear commit message for this diff", "categories": ["git"], "split": "test"}
+{"id": 262, "text": "crea una rama nueva para la funcionalidad de pagos", "categories": ["git"], "split": "dev"}
+{"id": 263, "text": "cherry-pick that fix into the release branch", "categories": ["git"], "split": "dev"}
+{"id": 264, "text": "como cambio el nombre de una rama en git", "categories": ["git"], "split": "dev"}
+{"id": 265, "text": "haz push a origin y etiqueta la version", "categories": ["git"], "split": "dev"}
+{"id": 266, "text": "revert the merge commit", "categories": ["git"], "split": "dev"}
+{"id": 267, "text": "fusiona la rama de desarrollo a main", "categories": ["git"], "split": "test"}
+{"id": 268, "text": "prepare the pull request description from the commits", "categories": ["git"], "split": "test"}
+{"id": 269, "text": "investiga qué librerías hay para generar pdfs en python", "categories": ["research"], "split": "test"}
+{"id": 270, "text": "compare redis and memcached for session storage", "categories": ["research"], "split": "test"}
+{"id": 271, "text": "dame alternativas a firebase", "categories": ["research"], "split": "test"}
+{"id": 272, "text": "investigate options for a job queue in node", "categories": ["research"], "split": "dev"}
+{"id": 273, "text": "compara postgres contra mongodb para mi caso", "categories": ["research"], "split": "test"}
+{"id": 274, "text": "qué alternativas existen para autenticación sin contraseña", "categories": ["research"], "split": "dev"}
+{"id": 275, "text": "research the pros and cons of microservices", "categories": ["research"], "split": "test"}
+{"id": 276, "text": "busca librerías de código abierto para reconocer voz", "categories": ["research"], "split": "dev"}
+{"id": 277, "text": "cuál framework conviene más para una app móvil, compáralos", "categories": ["research"], "split": "dev"}
+{"id": 278, "text": "find the best library to parse markdown", "categories": ["research"], "split": "dev"}
+{"id": 279, "text": "investiga cómo lo hacen otras apps de agenda", "categories": ["research"], "split": "test"}
+{"id": 280, "text": "evaluate three alternatives for the search feature", "categories": ["research"], "split": "test"}
+{"id": 281, "text": "haz un estudio comparativo de herramientas de monitoreo", "categories": ["research"], "split": "dev"}
+{"id": 282, "text": "existe alguna biblioteca que haga esto ya", "categories": ["research"], "split": "dev"}
+{"id": 283, "text": "which one should I pick: celery or rq", "categories": ["research"], "split": "test"}
+{"id": 284, "text": "averigua qué hay en el mercado para facturación electrónica", "categories": ["research"], "split": "dev"}
+{"id": 285, "text": "state of the art for text summarization", "categories": ["research"], "split": "dev"}
+{"id": 286, "text": "revisa qué paquetes hay para manejar fechas y zonas horarias", "categories": ["research"], "split": "test"}
+{"id": 287, "text": "looking for existing tools before I build my own", "categories": ["research"], "split": "dev"}
+{"id": 288, "text": "resume este pdf de 40 páginas", "categories": ["documents"], "split": "dev"}
+{"id": 289, "text": "extrae las tablas de este PDF", "categories": ["documents"], "split": "dev"}
+{"id": 290, "text": "crea una presentación de powerpoint sobre el proyecto", "categories": ["documents"], "split": "test"}
+{"id": 291, "text": "genera un documento de word con el contrato modelo", "categories": ["documents"], "split": "dev"}
+{"id": 292, "text": "make a slide deck for the quarterly review", "categories": ["documents"], "split": "dev"}
+{"id": 293, "text": "llena este formulario en pdf", "categories": ["documents"], "split": "dev"}
+{"id": 294, "text": "convert this docx to pdf", "categories": ["documents"], "split": "test"}
+{"id": 295, "text": "haz una hoja de cálculo con el presupuesto", "categories": ["documents"], "split": "dev"}
+{"id": 296, "text": "merge these three PDFs into one", "categories": ["documents"], "split": "dev"}
+{"id": 297, "text": "edita la plantilla de word y cambia el encabezado", "categories": ["documents"], "split": "test"}
+{"id": 298, "text": "extract text from scanned pdf with ocr", "categories": ["documents"], "split": "test"}
+{"id": 299, "text": "dame las diapositivas para una charla de 10 minutos", "categories": ["documents"], "split": "test"}
+{"id": 300, "text": "create an excel file with formulas for expenses", "categories": ["documents"], "split": "test"}
+{"id": 301, "text": "une los pdf y ponles numeración de páginas", "categories": ["documents"], "split": "dev"}
+{"id": 302, "text": "escribe una carta en formato word lista para imprimir", "categories": ["documents"], "split": "test"}
+{"id": 303, "text": "resumen del documento adjunto en tres puntos", "categories": ["documents"], "split": "dev"}
+{"id": 304, "text": "build a one-page pdf resume", "categories": ["documents"], "split": "test"}
+{"id": 305, "text": "haz un pptx con las ventas del año", "categories": ["documents"], "split": "dev"}
+{"id": 306, "text": "rellena la plantilla del reporte mensual en word", "categories": ["documents"], "split": "dev"}
+{"id": 307, "text": "pasa esta hoja de excel a pdf", "categories": ["documents"], "split": "test"}
+{"id": 308, "text": "pdf to text please", "categories": ["documents"], "split": "dev"}
+{"id": 309, "text": "arregla la presentación, las diapositivas se ven desordenadas", "categories": ["documents"], "split": "test"}
+{"id": 310, "text": "extrae la página 3 del PDF y guárdala aparte", "categories": ["documents"], "split": "dev"}
+{"id": 311, "text": "la página 3 del PDF tiene una tabla, pásala a excel", "categories": ["documents"], "split": "dev"}
+{"id": 312, "text": "rotate the pages of this pdf", "categories": ["documents"], "split": "dev"}
+{"id": 313, "text": "acomoda la diapositiva final con el resumen", "categories": ["documents"], "split": "dev"}
+{"id": 314, "text": "redacta un correo para pedir una prórroga", "categories": ["email"], "split": "dev"}
+{"id": 315, "text": "write a polite follow-up email to a client", "categories": ["email"], "split": "dev"}
+{"id": 316, "text": "respóndele este mail diciendo que sí acepto", "categories": ["email"], "split": "test"}
+{"id": 317, "text": "draft an email announcing the new schedule", "categories": ["email"], "split": "test"}
+{"id": 318, "text": "contesta el correo del proveedor, firme pero amable", "categories": ["email"], "split": "dev"}
+{"id": 319, "text": "escribe un email de bienvenida para nuevos usuarios", "categories": ["email"], "split": "test"}
+{"id": 320, "text": "reply to this message, I can't make the meeting", "categories": ["email"], "split": "dev"}
+{"id": 321, "text": "ayúdame a escribir un correo formal a mi profesor", "categories": ["email"], "split": "dev"}
+{"id": 322, "text": "compose a cold email to a potential partner", "categories": ["email"], "split": "dev"}
+{"id": 323, "text": "arregla el correo para que suene más formal", "categories": ["email"], "split": "test"}
+{"id": 324, "text": "resume mi bandeja de entrada y dime qué es urgente", "categories": ["email"], "split": "dev"}
+{"id": 325, "text": "mándale un mail a recursos humanos para pedir vacaciones", "categories": ["email"], "split": "test"}
+{"id": 326, "text": "write a thank-you email after the interview", "categories": ["email"], "split": "dev"}
+{"id": 327, "text": "escribe el asunto y el cuerpo del correo de recordatorio", "categories": ["email"], "split": "dev"}
+{"id": 328, "text": "help me answer this e-mail from my landlord", "categories": ["email"], "split": "test"}
+{"id": 329, "text": "redacta un mensaje de seguimiento para el cliente", "categories": ["email"], "split": "dev"}
+{"id": 330, "text": "configura las plantillas de correo transaccional", "categories": ["email"], "split": "test"}
+{"id": 331, "text": "correo de disculpa por el retraso en la entrega", "categories": ["email"], "split": "dev"}
+{"id": 332, "text": "corrige la ortografía de este mail antes de mandarlo", "categories": ["email"], "split": "dev"}
+{"id": 333, "text": "set up an email sequence for onboarding", "categories": ["email"], "split": "dev"}
+{"id": 334, "text": "escribe el texto para un anuncio de facebook de mi panadería", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 335, "text": "write catchy slogans for a coffee brand", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 336, "text": "dame ideas de hashtags para instagram", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 337, "text": "redacta el copy de la página de ventas", "categories": ["marketing-copy"], "split": "test"}
+{"id": 338, "text": "write ad copy for a google ads campaign", "categories": ["marketing-copy"], "split": "test"}
+{"id": 339, "text": "crea un calendario de contenido para redes sociales", "categories": ["marketing-copy"], "split": "test"}
+{"id": 340, "text": "escribe una descripción atractiva para mi producto", "categories": ["marketing-copy"], "split": "test"}
+{"id": 341, "text": "draft a tweet thread announcing the launch", "categories": ["marketing-copy"], "split": "test"}
+{"id": 342, "text": "haz un eslogan para mi negocio de tacos", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 343, "text": "create a product description for the online shop", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 344, "text": "escribe un post para linkedin sobre mi nuevo servicio", "categories": ["marketing-copy"], "split": "test"}
+{"id": 345, "text": "mejora los titulares de mi blog para que atraigan más clics", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 346, "text": "copywriting for a landing page headline", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 347, "text": "dame un texto persuasivo para la campaña de navidad", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 348, "text": "write a newsletter promoting our discount", "categories": ["marketing-copy"], "split": "test"}
+{"id": 349, "text": "plan de marketing de contenidos para tres meses", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 350, "text": "ideas de promociones para atraer clientes nuevos", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 351, "text": "escribe una historia de marca para el sitio", "categories": ["marketing-copy"], "split": "test"}
+{"id": 352, "text": "optimize the seo meta descriptions", "categories": ["marketing-copy"], "split": "test"}
+{"id": 353, "text": "redacta el guion de un anuncio de radio de 20 segundos", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 354, "text": "haz un scraper que baje los precios de una tienda", "categories": ["scraping"], "split": "test"}
+{"id": 355, "text": "extract all links from this website with beautifulsoup", "categories": ["scraping"], "split": "test"}
+{"id": 356, "text": "scrape the product listings and save them to csv", "categories": ["scraping"], "split": "test"}
+{"id": 357, "text": "raspa los datos de esta página y guárdalos en una tabla", "categories": ["scraping"], "split": "dev"}
+{"id": 358, "text": "automatiza el navegador con selenium para descargar reportes", "categories": ["scraping"], "split": "test"}
+{"id": 359, "text": "build a crawler that follows pagination", "categories": ["scraping"], "split": "dev"}
+{"id": 360, "text": "baja todas las imágenes del sitio con un script", "categories": ["scraping"], "split": "dev"}
+{"id": 361, "text": "use playwright to log in and fetch the table", "categories": ["scraping"], "split": "test"}
+{"id": 362, "text": "web scraping de una lista de restaurantes", "categories": ["scraping"], "split": "test"}
+{"id": 363, "text": "parse the html and pull out the headlines", "categories": ["scraping"], "split": "dev"}
+{"id": 364, "text": "haz un crawler de noticias con requests y bs4", "categories": ["scraping"], "split": "test"}
+{"id": 365, "text": "descarga automáticamente los pdfs publicados en el portal", "categories": ["scraping"], "split": "dev"}
+{"id": 366, "text": "extract data from the html table on this page", "categories": ["scraping"], "split": "test"}
+{"id": 367, "text": "respeta el robots.txt y scrapea el catálogo", "categories": ["scraping"], "split": "dev"}
+{"id": 368, "text": "obtén los títulos de los artículos de este blog con python", "categories": ["scraping"], "split": "dev"}
+{"id": 369, "text": "prueba esta idea con mi socio y dime qué piensa", "categories": ["other"], "split": "dev"}
+{"id": 370, "text": "hazme una prueba de inglés de nivel intermedio", "categories": ["other"], "split": "test"}
+{"id": 371, "text": "quiero una prueba gratis de la suscripción", "categories": ["other"], "split": "test"}
+{"id": 372, "text": "haz una prueba de concepto sobre abrir una tienda de café", "categories": ["other"], "split": "dev"}
+{"id": 373, "text": "prueba de sonido, ¿me escuchas?", "categories": ["other"], "split": "test"}
+{"id": 374, "text": "ponme a prueba con preguntas de historia", "categories": ["other"], "split": "dev"}
+{"id": 375, "text": "test my knowledge of world capitals", "categories": ["other"], "split": "dev"}
+{"id": 376, "text": "let's brainstorm ideas for my birthday party", "categories": ["other"], "split": "test"}
+{"id": 377, "text": "dame una receta de pozole fácil", "categories": ["other"], "split": "test"}
+{"id": 378, "text": "explícame qué es la inflación con un ejemplo", "categories": ["other"], "split": "dev"}
+{"id": 379, "text": "traduce esta frase al inglés: buenos días a todos", "categories": ["other"], "split": "test"}
+{"id": 380, "text": "what is the capital of Australia", "categories": ["other"], "split": "dev"}
+{"id": 381, "text": "cuánto es el 15% de 2300", "categories": ["other"], "split": "dev"}
+{"id": 382, "text": "recomiéndame una película de ciencia ficción", "categories": ["other"], "split": "test"}
+{"id": 383, "text": "ayúdame a organizar mi semana de estudio", "categories": ["other"], "split": "test"}
+{"id": 384, "text": "how do I start running as a beginner", "categories": ["other"], "split": "dev"}
+{"id": 385, "text": "gracias", "categories": ["other"], "split": "dev"}
+{"id": 386, "text": "ok", "categories": ["other"], "split": "test"}
+{"id": 387, "text": "hola, ¿estás ahí?", "categories": ["other"], "split": "test"}
+{"id": 388, "text": "continúa", "categories": ["other"], "split": "dev"}
+{"id": 389, "text": "sí, adelante", "categories": ["other"], "split": "dev"}
+{"id": 390, "text": "dame un consejo para dormir mejor", "categories": ["other"], "split": "dev"}
+{"id": 391, "text": "cuéntame un chiste", "categories": ["other"], "split": "dev"}
+{"id": 392, "text": "write a short poem about the sea", "categories": ["other"], "split": "dev"}
+{"id": 393, "text": "explain how photosynthesis works", "categories": ["other"], "split": "test"}
+{"id": 394, "text": "necesito ideas para el nombre de mi gato", "categories": ["other"], "split": "dev"}
+{"id": 395, "text": "plan a three day trip to a beach town", "categories": ["other"], "split": "dev"}
+{"id": 396, "text": "compara el clima de dos ciudades de España", "categories": ["other"], "split": "dev"}
+{"id": 397, "text": "dime la diferencia entre ser y estar", "categories": ["other"], "split": "dev"}
+{"id": 398, "text": "how many days until christmas", "categories": ["other"], "split": "test"}
+{"id": 399, "text": "resuelve esta ecuación: 2x + 3 = 11", "categories": ["other"], "split": "dev"}
+{"id": 400, "text": "quiero aprender a tocar guitarra, por dónde empiezo", "categories": ["other"], "split": "dev"}
+{"id": 401, "text": "ayúdame a decidir entre dos ofertas de trabajo", "categories": ["other"], "split": "dev"}
+{"id": 402, "text": "what should I cook with rice and beans", "categories": ["other"], "split": "test"}
+{"id": 403, "text": "piensa conmigo cómo ahorrar para un viaje", "categories": ["other"], "split": "test"}
+{"id": 404, "text": "escribe un cuento corto para niños sobre un dragón", "categories": ["other"], "split": "dev"}
+{"id": 405, "text": "tell me about the history of the roman empire", "categories": ["other"], "split": "dev"}
+{"id": 406, "text": "estoy cansado, dame ánimos", "categories": ["other"], "split": "dev"}
+{"id": 407, "text": "qué significa la palabra efímero", "categories": ["other"], "split": "dev"}
+{"id": 408, "text": "help me pick a name for my podcast", "categories": ["other"], "split": "dev"}
+{"id": 409, "text": "haz un resumen de la revolución industrial", "categories": ["other"], "split": "test"}
+{"id": 410, "text": "cuál es la mejor hora para hacer ejercicio", "categories": ["other"], "split": "dev"}
+{"id": 411, "text": "summarize the plot of don quixote", "categories": ["other"], "split": "test"}
+{"id": 412, "text": "organiza mi lista de pendientes por prioridad", "categories": ["other"], "split": "dev"}
+{"id": 413, "text": "dame una rutina de estiramientos de diez minutos", "categories": ["other"], "split": "dev"}
+{"id": 414, "text": "ayúdame a preparar una entrevista de trabajo", "categories": ["other"], "split": "test"}
+{"id": 415, "text": "dime 5 datos curiosos del espacio", "categories": ["other"], "split": "test"}
+{"id": 416, "text": "are you able to remember what we talked about yesterday", "categories": ["other"], "split": "test"}
+{"id": 417, "text": "no sé qué hacer hoy, sugiéreme algo", "categories": ["other"], "split": "dev"}
+{"id": 418, "text": "explícame cómo funciona el interés compuesto", "categories": ["other"], "split": "test"}
+{"id": 419, "text": "me puedes ayudar con mi tarea de biología", "categories": ["other"], "split": "dev"}
+{"id": 420, "text": "how do vaccines work in general terms", "categories": ["other"], "split": "dev"}
+{"id": 421, "text": "¿qué hago si se me olvidó el cumpleaños de un amigo?", "categories": ["other"], "split": "dev"}
+{"id": 422, "text": "ve a la página 3 del libro y dime qué dice el primer párrafo", "categories": ["other"], "split": "test"}
+{"id": 423, "text": "pásame la liga del tutorial que me mandaste", "categories": ["other"], "split": "test"}
+{"id": 424, "text": "cámbiale el tono a lo que dijiste, más amable", "categories": ["other"], "split": "dev"}
+{"id": 425, "text": "escribe una felicitación de cumpleaños para mi mamá", "categories": ["other"], "split": "dev"}
+{"id": 426, "text": "dime cómo cambiar una llanta", "categories": ["other"], "split": "test"}
+{"id": 427, "text": "la prueba de embarazo salió negativa, ¿qué sigue?", "categories": ["other"], "split": "dev"}
+{"id": 428, "text": "make a packing list for a week in the mountains", "categories": ["other"], "split": "dev"}
+{"id": 429, "text": "prueba de que 1+1=2 por inducción", "categories": ["other"], "split": "test"}
+{"id": 430, "text": "hazme un horario de estudio para el examen", "categories": ["other"], "split": "dev"}
+{"id": 431, "text": "translate this paragraph to french", "categories": ["other"], "split": "test"}
+{"id": 432, "text": "explícame el teorema de pitágoras", "categories": ["other"], "split": "dev"}
+{"id": 433, "text": "lets practice a job interview in english", "categories": ["other"], "split": "dev"}
+{"id": 434, "text": "dónde queda el mejor lugar para comer tacos en la ciudad", "categories": ["other"], "split": "test"}
+{"id": 435, "text": "check my grammar in this sentence", "categories": ["other"], "split": "dev"}
+{"id": 436, "text": "el examen de matemáticas es mañana, dame ejercicios", "categories": ["other"], "split": "test"}
+{"id": 437, "text": "dame consejos para hablar en público", "categories": ["other"], "split": "dev"}
+{"id": 438, "text": "despliega la landing page en producción", "categories": ["devops", "frontend"], "split": "dev"}
+{"id": 439, "text": "revisa la seguridad de la api de pagos", "categories": ["backend-api", "security"], "split": "test"}
+{"id": 440, "text": "documenta el análisis de ventas con gráficas", "categories": ["data", "docs"], "split": "dev"}
+{"id": 441, "text": "corre las pruebas antes de hacer el commit", "categories": ["git", "testing"], "split": "dev"}
+{"id": 442, "text": "el deploy falla con error de permisos", "categories": ["debugging", "devops"], "split": "test"}
+{"id": 443, "text": "refactoriza el módulo, pero primero escribe pruebas que cubran lo actual", "categories": ["refactor", "testing"], "split": "test"}
+{"id": 444, "text": "compara opciones de hosting para una app pequeña y despliega la mejor", "categories": ["devops", "research"], "split": "dev"}
+{"id": 445, "text": "baja los precios de la tienda y analízalos en un excel", "categories": ["data", "scraping"], "split": "dev"}
+{"id": 446, "text": "redacta un correo y adjunta el pdf resumido", "categories": ["documents", "email"], "split": "dev"}
+{"id": 447, "text": "escribe el texto del hero y diséñalo en html", "categories": ["frontend", "marketing-copy"], "split": "dev"}
+{"id": 448, "text": "convierte el readme en un pdf bonito", "categories": ["docs", "documents"], "split": "dev"}
+{"id": 449, "text": "actualiza el changelog y haz el commit", "categories": ["docs", "git"], "split": "test"}
+{"id": 450, "text": "prueba la página de login en el navegador con playwright", "categories": ["frontend", "testing"], "split": "test"}
+{"id": 451, "text": "busca datasets públicos sobre transporte y compáralos", "categories": ["data", "research"], "split": "dev"}
+{"id": 452, "text": "el css no se aplica y la página sale en blanco", "categories": ["debugging", "frontend"], "split": "test"}
+{"id": 453, "text": "cierra los puertos abiertos del servidor y rota las llaves", "categories": ["devops", "security"], "split": "test"}
+{"id": 454, "text": "exporta los pedidos de la base de datos a csv", "categories": ["backend-api", "data"], "split": "test"}
+{"id": 455, "text": "redacta un correo promocional para clientes con un descuento", "categories": ["email", "marketing-copy"], "split": "test"}
+{"id": 456, "text": "guarda lo que raspes en una base de datos postgres", "categories": ["backend-api", "scraping"], "split": "dev"}
+{"id": 457, "text": "Write comprehensive unit tests for the following module, covering edge cases such as empty input, very large numbers and invalid types, and make sure each test has a clear name that describes the behaviour. Use pytest and keep the fixtures small.", "categories": ["testing"], "split": "test"}
+{"id": 458, "text": "Tengo un problema complicado: la aplicación funciona bien en mi laptop pero en el servidor de pruebas se cae cada vez que dos personas suben archivos al mismo tiempo. En los logs aparece un error de bloqueo y un traceback largo. Necesito encontrar la causa y corregirla.", "categories": ["debugging"], "split": "dev"}
+{"id": 459, "text": "Quiero rediseñar por completo la página de inicio de mi sitio: encabezado fijo, una sección con tres tarjetas, un carrusel de testimonios y un pie de página con enlaces. Debe verse bien en celular y en escritorio, con css limpio y sin librerías pesadas.", "categories": ["frontend"], "split": "test"}
+{"id": 460, "text": "Please set up a complete deployment pipeline for this project: build the docker image, run the linter and tests, push the image to the registry and deploy to the staging environment automatically on every merge to main, with a manual approval for production.", "categories": ["devops"], "split": "dev"}
+{"id": 461, "text": "Tengo tres archivos excel con ventas de distintas sucursales, con columnas que no coinciden. Necesito unirlos en un solo dataframe, limpiar los nulos y las fechas, calcular el total por mes y generar una gráfica de líneas por sucursal.", "categories": ["data"], "split": "dev"}
+{"id": 462, "text": "Necesito que leas el pdf adjunto, extraigas los puntos principales de cada capítulo y me armes una presentación de diez diapositivas con un título y tres viñetas por diapositiva, lista para exponer mañana.", "categories": ["documents"], "split": "test"}
+{"id": 463, "text": "Hola, necesito escribirle un correo a un cliente que lleva dos semanas sin responder. Quiero que sea amable pero que deje claro que necesito su confirmación antes del viernes, y que ofrezca una llamada corta como alternativa.", "categories": ["email"], "split": "test"}
+{"id": 464, "text": "Before I build anything, I want to know whether an open source library already exists that can convert handwritten notes into text with good accuracy in Spanish. Compare at least three options by maturity, license and activity.", "categories": ["research"], "split": "dev"}
+{"id": 465, "text": "Necesito diseñar la base de datos y la api para un sistema de reservas: tablas de usuarios, mesas y reservaciones, endpoints para crear, cancelar y listar, validación de que no se traslapen horarios y autenticación con tokens.", "categories": ["backend-api"], "split": "test"}
+{"id": 466, "text": "This module has grown to 2000 lines with deeply nested conditionals and copy pasted blocks. Please restructure it into smaller functions and classes, rename unclear variables and keep the public behaviour exactly the same.", "categories": ["refactor"], "split": "dev"}
+{"id": 467, "text": "Estoy lanzando una tienda de velas aromáticas hechas a mano. Necesito el texto de la página principal, tres descripciones de producto con un tono cálido y cuatro ideas de publicaciones para instagram durante la semana del lanzamiento.", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 468, "text": "Please review this login flow for security weaknesses: how passwords are stored, whether tokens expire, protection against brute force and csrf, and whether any secret is hard coded in the repository.", "categories": ["security"], "split": "dev"}
+{"id": 469, "text": "Quiero un script en python que entre a un portal de noticias, recorra las páginas de resultados, saque título, fecha y enlace de cada artículo y los guarde en un csv sin saturar el servidor, respetando robots.txt.", "categories": ["scraping"], "split": "dev"}
+{"id": 470, "text": "Tengo mi rama de trabajo con doce commits desordenados y quiero dejarla limpia: combinar los commits pequeños, escribir mensajes claros y abrir el pull request hacia main con una descripción de los cambios.", "categories": ["git"], "split": "dev"}
+{"id": 471, "text": "Escribe la documentación completa del paquete: un readme con instalación y ejemplos, una guía de contribución y docstrings en cada función pública, todo en español.", "categories": ["docs"], "split": "dev"}
+{"id": 472, "text": "Voy a hacer un viaje largo en carretera con mi familia y quiero planear las paradas, la comida y entretenimiento para los niños. ¿Me ayudas a armar un itinerario de dos días con tiempos aproximados?", "categories": ["other"], "split": "test"}
+{"id": 473, "text": "Ayúdame a entender cómo funciona una hipoteca: qué es el enganche, la tasa de interés, el plazo y cómo se calcula la mensualidad, con un ejemplo con números inventados.", "categories": ["other"], "split": "test"}
+{"id": 474, "text": "el boton de registrarse no hace nada cuando le doy click", "categories": ["debugging", "frontend"], "split": "test"}
+{"id": 475, "text": "haz que la pagina cargue mas rapido, optimiza imagenes y css", "categories": ["frontend"], "split": "dev"}
+{"id": 476, "text": "crea una tabla de usuarios y su endpoint", "categories": ["backend-api"], "split": "dev"}
+{"id": 477, "text": "why did my script exit with code 1?", "categories": ["debugging"], "split": "dev"}
+{"id": 478, "text": "necesito un test para esto", "categories": ["testing"], "split": "dev"}
+{"id": 479, "text": "clean this up", "categories": ["refactor"], "split": "dev"}
+{"id": 480, "text": "redeploy", "categories": ["devops"], "split": "dev"}
+{"id": 481, "text": "pr listo?", "categories": ["git"], "split": "dev"}
+{"id": 482, "text": "actualiza el readme", "categories": ["docs"], "split": "dev"}
+{"id": 483, "text": "ya", "categories": ["other"], "split": "dev"}
+{"id": 484, "text": "dale", "categories": ["other"], "split": "dev"}
+{"id": 485, "text": "no gracias", "categories": ["other"], "split": "test"}
+{"id": 486, "text": "buenos días, ¿cómo amaneciste?", "categories": ["other"], "split": "dev"}
+{"id": 487, "text": "hello there", "categories": ["other"], "split": "test"}
+{"id": 488, "text": "fix the layout on mobile", "categories": ["frontend"], "split": "test"}
+{"id": 489, "text": "fix typo in the docs", "categories": ["docs"], "split": "dev"}
+{"id": 490, "text": "add tests for the new endpoint", "categories": ["backend-api", "testing"], "split": "dev"}
+{"id": 491, "text": "merge to main and deploy", "categories": ["devops", "git"], "split": "dev"}
+{"id": 492, "text": "alternativas a notion para mis notas?", "categories": ["research"], "split": "dev"}
+{"id": 493, "text": "arreglar la presentación para el lunes", "categories": ["documents"], "split": "dev"}
+{"id": 494, "text": "manda el mail", "categories": ["email"], "split": "test"}
+{"id": 495, "text": "hazme unos unit tests para el service", "categories": ["testing"], "split": "dev"}
+{"id": 496, "text": "necesito mockear el api en los tests, how?", "categories": ["testing"], "split": "dev"}
+{"id": 497, "text": "el app se crashea cuando abro el modal", "categories": ["debugging"], "split": "dev"}
+{"id": 498, "text": "mi codigo da error y no se porque", "categories": ["debugging"], "split": "test"}
+{"id": 499, "text": "hay un bug en el login, me puedes ayudar a debuggear", "categories": ["debugging"], "split": "test"}
+{"id": 500, "text": "ponle un hover bonito a las cards del sitio", "categories": ["frontend"], "split": "dev"}
+{"id": 501, "text": "haz un landing con hero y un call to action", "categories": ["frontend"], "split": "dev"}
+{"id": 502, "text": "haz el deploy del backend a render", "categories": ["devops"], "split": "test"}
+{"id": 503, "text": "configura el pipeline de ci en github", "categories": ["devops"], "split": "test"}
+{"id": 504, "text": "haz commit y push de los cambios", "categories": ["git"], "split": "dev"}
+{"id": 505, "text": "abre un pull request hacia main", "categories": ["git"], "split": "dev"}
+{"id": 506, "text": "crea un endpoint para subir fotos", "categories": ["backend-api"], "split": "test"}
+{"id": 507, "text": "necesito el schema de la base de datos en postgres", "categories": ["backend-api"], "split": "dev"}
+{"id": 508, "text": "haz un analisis de este csv con pandas", "categories": ["data"], "split": "test"}
+{"id": 509, "text": "plotea las ventas por mes", "categories": ["data"], "split": "dev"}
+{"id": 510, "text": "escribe el readme en spanglish para el equipo", "categories": ["docs"], "split": "dev"}
+{"id": 511, "text": "revisa que no haya passwords en el repo", "categories": ["security"], "split": "dev"}
+{"id": 512, "text": "haz refactor del archivo utils", "categories": ["refactor"], "split": "dev"}
+{"id": 513, "text": "busca tools para hacer ocr en español", "categories": ["research"], "split": "dev"}
+{"id": 514, "text": "hazme un ppt de 5 slides", "categories": ["documents"], "split": "test"}
+{"id": 515, "text": "escríbele un mail a mi jefe para pedir el día", "categories": ["email"], "split": "dev"}
+{"id": 516, "text": "dame un copy para un post de instagram de mi tienda", "categories": ["marketing-copy"], "split": "dev"}
+{"id": 517, "text": "haz un scrapper de precios con python", "categories": ["scraping"], "split": "dev"}
+{"id": 518, "text": "prueba esto: hola mundo", "categories": ["other"], "split": "dev"}
+{"id": 519, "text": "¿puedes ayudarme con una duda?", "categories": ["other"], "split": "test"}
+{"id": 520, "text": "dame un resumen de mi día", "categories": ["other"], "split": "dev"}
+{"id": 521, "text": "corrige la ortografia de este word", "categories": ["documents"], "split": "dev"}
+{"id": 522, "text": "ayuda no me corre el programa", "categories": ["debugging"], "split": "dev"}
+{"id": 523, "text": "pruevas para el modulo de login", "categories": ["testing"], "split": "test"}
+{"id": 524, "text": "disenia una pagina de inicio", "categories": ["frontend"], "split": "dev"}
+{"id": 525, "text": "despliega la api", "categories": ["devops"], "split": "test"}
