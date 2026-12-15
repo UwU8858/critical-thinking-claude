@@ -7,7 +7,7 @@ says yes: ``offer.py run <id>`` only prints the estimate; ``offer.py run <id> --
 
 Subcommands (all print JSON)::
 
-    offer.py create [--model haiku] [--repetitions 3]   JSON on stdin (see below)
+    offer.py create [--model haiku] [--repetitions 3] [--min-trust emerging]   JSON on stdin (see below)
     offer.py list [--status S] [--limit N]
     offer.py show ID
     offer.py dismiss ID
@@ -19,9 +19,14 @@ Subcommands (all print JSON)::
      "verify": "python3 -m unittest", "seed_dir": "/path/to/small/seed"  (or "seed_files": {"a.py": "..."}),
      "kind": "code" | "design", "entry": "index.html" (design only),
      "candidates": [{"name": "...", "kind": "skill" | "plugin", "path": "/path/already/downloaded",
-                     "source": "...", "url": "..."}]}
+                     "source": "...", "url": "...", "repo": "owner/name" (optional, else taken from url/source),
+                     "installed": true (already installed on this machine)}]}
 
-Candidates are scanned with ``scan_skill.py``; a high-risk one never enters the offer. Statuses: ``pending``,
+Candidates are scanned with ``scan_skill.py``; a high-risk one never enters the offer. Since 0.4.0 each candidate also
+gets its reputation (``reputation.py``): ``stars``, ``pushed_at``, ``license``, ``owner_type`` and ``trust``
+(official, established, emerging, unknown, stale). Candidates below the minimum trust (``--min-trust``, ``CT_MIN_TRUST``
+or ``config.json``; default ``emerging``) go to ``excluded`` with their reason and are never offered, unless they are
+already installed on the machine (``"installed": true``) or come from the official marketplace. Statuses: ``pending``,
 ``running``, ``done``, ``dismissed``, ``failed``. ``offers.jsonl`` is an event log: every change appends the full
 record again and the last line for an id wins.
 
@@ -44,6 +49,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compare  # noqa: E402
 import journal  # noqa: E402
+import reputation  # noqa: E402
 import safepath  # noqa: E402
 import scan_skill  # noqa: E402
 
@@ -101,7 +107,27 @@ def write_seed(offer_dir: Path, data: dict) -> None:
     compare.copy_tree(source_path, seed, skip={".git"})
 
 
-def prepare_candidates(raw: object, offer_dir: Path) -> tuple[list[dict], list[dict], list[dict]]:
+REPUTATION_FIELDS = ("stars", "pushed_at", "license", "owner_type", "trust")
+
+
+def reputation_record(item: dict, min_trust: str) -> tuple[dict, str | None]:
+    """Reputation fields for a candidate plus the reason to exclude it (None when it may be offered)."""
+    installed = item.get("installed") is True
+    ref = item.get("repo") or item.get("url") or item.get("source")
+    source = item.get("marketplace") or item.get("source")
+    info = reputation.lookup(ref, source)
+    record = {"repo": info.get("repo"), "stars": info.get("stars"), "pushed_at": info.get("pushed_at"),
+              "license": info.get("license"), "owner_type": info.get("owner_type"),
+              "trust": info.get("trust", "unknown"), "trust_reason": info.get("trust_reason"),
+              "installed": installed}
+    if installed or reputation.meets_minimum(record["trust"], min_trust):
+        return record, None
+    return record, (f"trust is {record['trust']} ({record['trust_reason']}); the minimum to offer is {min_trust}. "
+                    "Ask for it explicitly to see it")
+
+
+def prepare_candidates(raw: object, offer_dir: Path, min_trust: str = reputation.DEFAULT_MIN_TRUST
+                       ) -> tuple[list[dict], list[dict], list[dict]]:
     """Returns (arms for trial.json, candidate records for the offer, excluded records)."""
     if not isinstance(raw, list) or not raw:
         raise OfferError("'candidates' must be a non-empty list")
@@ -115,7 +141,12 @@ def prepare_candidates(raw: object, offer_dir: Path) -> tuple[list[dict], list[d
         name = journal.clean_text(item.get("name"), 80) or "candidate"
         record = {"name": name, "kind": "", "source": journal.clean_text(item.get("source"), 200),
                   "url": journal.clean_text(item.get("url"), 300), "risk": "none", "score": 0}
+        rep_fields, rep_reason = reputation_record(item, min_trust)
+        record.update(rep_fields)
         path = Path(str(item.get("path", ""))).expanduser()
+        if rep_reason:
+            excluded.append({**record, "reason": rep_reason})
+            continue
         if not path.is_dir():
             excluded.append({**record, "reason": "its folder was not found"})
             continue
@@ -151,7 +182,8 @@ class NoCandidate(Exception):
         self.excluded = excluded
 
 
-def create(data: dict, model: str, repetitions: int) -> dict:
+def create(data: dict, model: str, repetitions: int, min_trust: str | None = None) -> dict:
+    min_trust = min_trust or reputation.min_trust_setting()
     task = journal.clean_text(data.get("task"), 200)
     if not task:
         raise OfferError("'task' (one sentence) is required")
@@ -170,7 +202,7 @@ def create(data: dict, model: str, repetitions: int) -> dict:
     offer_dir.mkdir(mode=0o700)
     try:
         write_seed(offer_dir, data)
-        arms, records, excluded = prepare_candidates(data.get("candidates"), offer_dir)
+        arms, records, excluded = prepare_candidates(data.get("candidates"), offer_dir, min_trust)
         trial = {"name": task[:80], "offer_id": offer_id, "task": prompt.strip(), "kind": kind, "seed_dir": "seed",
                  "verify": verify.strip(), "repetitions": repetitions, "model": model,
                  "arms": [{"name": "baseline"}] + arms}
@@ -193,7 +225,7 @@ def create(data: dict, model: str, repetitions: int) -> dict:
         "v": journal.SCHEMA_VERSION, "ts": now, "type": "offer", "id": offer_id, "status": "pending",
         "created_at": now, "updated_at": now,
         "project": journal.project_name(data.get("project") or data.get("cwd")),
-        "task": task, "task_kind": kind, "model": model, "repetitions": repetitions,
+        "task": task, "task_kind": kind, "model": model, "repetitions": repetitions, "min_trust": min_trust,
         "candidates": records, "excluded": excluded,
         "estimate": {"runs": estimate["runs"], "approx_cost_per_run_usd": estimate["approx_cost_per_run_usd"],
                      "approx_total_usd": estimate["approx_total_usd"]},
@@ -204,8 +236,15 @@ def create(data: dict, model: str, repetitions: int) -> dict:
     return entry
 
 
+def candidate_label(candidate: dict) -> str:
+    """``name (★ 1.2k, updated 2 weeks ago, MIT)``; offers written before 0.4.0 have no reputation: name only."""
+    if "stars" not in candidate and "trust" not in candidate:
+        return candidate["name"]
+    return f"{candidate['name']} ({reputation.summary_line(candidate)})"
+
+
 def offer_message(entry: dict) -> str:
-    names = ", ".join(c["name"] for c in entry["candidates"])
+    names = ", ".join(candidate_label(c) for c in entry["candidates"])
     return (f"Found {names} for this. Want to see the difference? "
             f"It costs about ${entry['estimate']['approx_total_usd']:.2f}")
 
@@ -237,6 +276,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     create_p = sub.add_parser("create", help="create an offer from JSON on stdin")
     create_p.add_argument("--model", default=compare.DEFAULT_MODEL, help="model for the trial (default: haiku)")
+    create_p.add_argument("--min-trust", choices=reputation.TRUST_LEVELS, default=None,
+                          help="lowest trust level that may be offered (default: CT_MIN_TRUST, config.json or 'emerging'); "
+                               "use 'stale' to offer everything")
     create_p.add_argument("--repetitions", type=int, default=compare.DEFAULT_REPETITIONS, help="runs per option (default 3)")
     list_p = sub.add_parser("list", help="latest state of every offer, newest first")
     list_p.add_argument("--status", choices=journal.OFFER_STATUSES)
@@ -262,7 +304,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             if not 1 <= args.repetitions <= 50:
                 raise OfferError("--repetitions must be between 1 and 50")
-            entry = create(journal.read_stdin_json(), args.model, args.repetitions)
+            entry = create(journal.read_stdin_json(), args.model, args.repetitions, args.min_trust)
             dump({"ok": True, "kind": "comparison-offer", "offer": entry, "message": offer_message(entry),
                   "run_command": f"offer.py run {entry['id']} --yes", "dismiss_command": f"offer.py dismiss {entry['id']}"})
             return 0
@@ -289,7 +331,7 @@ def main(argv: list[str] | None = None) -> int:
                 extra += ["--budget-per-run", str(args.budget_per_run)]
             return compare.main([str(trial), "--out", str(out)] + extra)
     except NoCandidate as exc:
-        dump({"ok": False, "error": "no candidate left after the safety scan", "excluded": exc.excluded})
+        dump({"ok": False, "error": "no candidate left after the safety scan and the trust check", "excluded": exc.excluded})
         return 4
     except (OfferError, safepath.UnsafePath, compare.TrialError, ValueError) as exc:
         dump({"ok": False, "error": str(exc)})

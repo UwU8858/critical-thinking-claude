@@ -49,8 +49,11 @@ flowchart LR
 | `skills/critical-thinking` | El flujo principal, para cuando vas a construir algo no trivial. |
 | `skills/ct-profile` | Lee la bitácora y muestra tipos de tarea frecuentes, skills más usadas, huecos y sugerencias. |
 | `hooks/hooks.json` | `UserPromptSubmit` anota la tarea; `PostToolUse` (matcher `Skill`) anota qué skill se usó. |
-| `scripts/journal.py` | Escribe y resume la bitácora: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `export`. |
-| `scripts/search_github.py` | Busca repositorios en GitHub y los ordena con una puntuación transparente. |
+| `scripts/journal.py` | Escribe y resume la bitácora: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `classify`, `export`. |
+| `scripts/classify.py` | Detecta la categoría de una tarea (español, inglés o mezcla) y da sus términos de búsqueda en inglés. |
+| `scripts/eval_categorize.py` | Mide el clasificador con `tests/data/prompts_eval.jsonl` (precisión, exhaustividad, F1). |
+| `scripts/search_github.py` | Busca repositorios en GitHub con los términos de la categoría, los ordena con una puntuación transparente, etiqueta su confianza y guarda las respuestas 24 h. |
+| `scripts/reputation.py` | Estrellas, último push, licencia y dueño de un repositorio, y un nivel de confianza: official, established, emerging, unknown, stale. |
 | `scripts/scan_skill.py` | Escáner estático de riesgo para una carpeta de skill o plugin. |
 | `scripts/report.py` | Un solo JSON con el perfil, las últimas recomendaciones, los últimos escaneos y las últimas comparaciones. |
 | `scripts/compare.py` | Corre una prueba baseline contra candidato en copias aisladas y guarda los resultados, incluido lo que produjo cada opción (diff, archivos, pruebas, páginas de diseño). |
@@ -114,10 +117,48 @@ o desde una terminal:
 
 ```bash
 python3 scripts/journal.py summary --days 30
-python3 scripts/search_github.py "pdf table extraction" --limit 5
+python3 scripts/journal.py classify "arréglame la página y despliega el servicio"
+python3 scripts/search_github.py --task "necesito extraer tablas de un PDF" --limit 5
+python3 scripts/reputation.py anthropics/claude-code
 python3 scripts/scan_skill.py ruta/a/una-skill
 python3 scripts/report.py
 ```
+
+### Detección de la tarea
+
+`journal.categorize` (el motor es `scripts/classify.py`, sin dependencias) pasa la petición a minúsculas, quita los
+acentos y puntúa cada categoría con reglas con peso: raíces de palabra (`prueb*`, `despleg*`), frases de dos palabras
+(`base de datos`, `pull request`) y listas de exclusión para las trampas (`prueba esta idea` no es testing, `la
+página 3 del PDF` no es frontend). Basta una palabra fuerte o dos débiles; si no sale nada, es `other`. Las categorías
+son testing, debugging, frontend, backend-api, data, devops, docs, refactor, security, git, research, documents,
+email, marketing-copy y scraping. Cada una trae términos de búsqueda en inglés, porque los repositorios están en
+inglés aunque escribas en español: `search_github.py --task "<tu petición>"` los usa.
+
+Se mide con `python3 scripts/eval_categorize.py` sobre 525 pedidos inventados (60 % dev para ajustar, 40 % test para
+la cifra final; español, inglés, spanglish, faltas de ortografía, muy cortos y muy largos, con trampas). En el test
+la F1 macro pasó de 0.430 (0.3.1) a **0.934** y ninguna categoría empeoró. El conjunto y las reglas los escribió la
+misma persona, así que con pedidos reales espera algo menos; agrega tus fallos al conjunto.
+
+### Confianza: estrellas y reputación
+
+Por omisión no se te ofrece nada desconocido, abandonado o inestable. `reputation.py` lee estrellas, forks, último
+push, si está archivado, licencia, tipo de dueño (organización o persona), fecha de creación e issues abiertos de un
+repositorio (con `gh api` si la CLI de GitHub tiene sesión; si no, la API pública sin token; límite de 5 s; caché de
+24 h en `~/.critical-thinking/cache/`; sin internet da `unknown`) y asigna un nivel:
+
+| `trust` | Regla (los números son constantes al inicio de `scripts/reputation.py`) |
+| --- | --- |
+| `official` | el marketplace oficial de Anthropic (`claude-plugins-official`) o un repositorio de `anthropics/*` |
+| `established` | 100 estrellas o más, push en los últimos 12 meses, no archivado y con licencia |
+| `emerging` | de 20 a 99 estrellas y activo (también 100+ sin licencia) |
+| `unknown` | menos de 20 estrellas, sin datos, o inactivo de 12 a 18 meses |
+| `stale` | archivado, o sin push en más de 18 meses |
+
+Las ofertas (`offer.py create`) dejan fuera a los `unknown` y `stale` (van a `excluded`, con su razón), salvo que ya
+estén instalados en tu máquina. Cambia el mínimo con `--min-trust emerging|established`, la variable `CT_MIN_TRUST` o
+`{"min_trust": "established"}` en `~/.critical-thinking/config.json`. Cada candidato de una oferta, y el mensaje que
+lees, muestra las estrellas: «Found X (★ 1.2k, updated 2 weeks ago, MIT) for this.» Las estrellas miden popularidad,
+no seguridad: primero van el escáner y leer los archivos.
 
 ### Cómo se ordenan los resultados de GitHub
 
@@ -233,6 +274,9 @@ ejemplo de arriba, 4 corridas, costó unos $0.017 en total. Con `CT_CLAUDE_BIN` 
   Claude Code). Los hooks entonces no hacen nada. **Bórrala** eliminando la carpeta `~/.critical-thinking/`.
 - Los hooks nunca rompen una sesión: cualquier error sale en silencio con código 0, y no imprimen nada, así que
   no se agrega nada al contexto del modelo.
+- El único tráfico de red es hacia GitHub, cuando corre una búsqueda o una consulta de reputación: envía las palabras
+  de búsqueda (términos de la categoría en inglés, no tu frase, salvo que la escribas tú) y el `owner/name` de los
+  candidatos, nunca la bitácora. Las respuestas se guardan 24 horas en `~/.critical-thinking/cache/`.
 - `journal.py export --anonymize` quita el texto de las tareas y convierte los nombres de proyecto en hashes, para
   poder compartirla.
 
@@ -263,7 +307,8 @@ datos, el esquema y un ejemplo con datos inventados están en [`docs/integration
 ## Desarrollo
 
 ```bash
-python3 -m unittest            # todas las pruebas, solo librería estándar, sin red
+python3 -m unittest            # todas las pruebas, solo librería estándar (una prueba de red real es opcional y se salta sin internet)
+python3 scripts/eval_categorize.py   # calidad del clasificador: partes dev y test
 python3 scripts/scan_skill.py skills/   # el plugin escanea sus propias skills
 python3 scripts/scan_skill.py examples/
 claude plugin validate .       # valida los manifiestos con el propio Claude Code

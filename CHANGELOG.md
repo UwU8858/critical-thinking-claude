@@ -4,6 +4,50 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-15
+
+Better task detection and a trust check on everything that gets offered. Everything here only **adds** fields, files
+and commands: `schema_version` stays 1 and records written by older versions still read and display fine.
+
+### Added
+- `scripts/classify.py`: the task classifier, rewritten. It lower-cases and strips accents (`diseño` = `diseno`), matches
+  word stems (`prueb*`), two-word phrases (`base de datos`, `pull request`), gives each rule a weight (one strong word,
+  or two weak ones, to fire) and has exclusion lists for traps (`prueba esta idea` is not testing, `la página 3 del PDF`
+  is not front-end). Spanish, English, spanglish, typos and very short requests (`ya jala?`) are covered.
+  `journal.categorize` now calls it, so old journal entries are re-read with the better rules.
+- Four new categories: `documents` (PDF, Word, Excel, slides), `email`, `marketing-copy` and `scraping`.
+- Each category has English search terms (`classify.SEARCH_TERMS`), because repositories are in English. `journal.py
+  classify "<request>"` prints the categories and the terms; `gaps` in the profile summary carry `search_terms`.
+- `tests/data/prompts_eval.jsonl`: 525 invented requests with their correct categories, split 60 % dev / 40 % test with
+  a fixed seed (20261215), and `scripts/eval_categorize.py` (precision, recall and F1 per category, macro average,
+  `--json`, `--split`, `--errors` for dev only, `--journal` to measure an older `journal.py`).
+  Test split, macro F1: 0.430 (0.3.1) to 0.934.
+- `scripts/reputation.py`: stars, forks, last push, archived, license, owner type, creation date and open issues of a
+  GitHub repository, from `gh api` when the GitHub CLI is logged in and from the public API (no token) otherwise;
+  5 second limit, 24 hour cache in `~/.critical-thinking/cache/`, `unknown` instead of an error when offline, rate
+  limited (403/429) or the answer is broken. A `trust` level: `official` (official Anthropic marketplace or
+  `anthropics/*`), `established` (100+ stars, pushed in the last 12 months, not archived, licensed), `emerging` (20 to
+  99 stars and active), `unknown` (under 20 stars or no data) and `stale` (archived or no push for 18 months).
+  The thresholds are constants at the top of the file.
+- `search_github.py`: `--task "<request>"` and `--category` search with the category's English terms (the query becomes
+  optional), every result has `trust` and `trust_reason`, `--min-trust` hides weaker results (default `emerging`,
+  `hidden_by_trust` says how many), and answers are cached for 24 hours (`--refresh`, `--no-cache`).
+- Offers: every candidate carries `stars`, `pushed_at`, `license`, `owner_type` and `trust` (plus `repo`, `installed` and
+  `trust_reason`). `unknown` and `stale` candidates are not offered: they go to `excluded` with the reason, unless they
+  are already installed (`"installed": true`) or official. `offer.py create --min-trust`, `CT_MIN_TRUST` and
+  `"min_trust"` in `~/.critical-thinking/config.json` change the bar. The offer message shows the stars: "Found X
+  (★ 1.2k, updated 2 weeks ago, MIT) for this." `report.py --json` carries the same fields and a `trust_policy` block.
+- Recommendations (`journal.py log-recommendation`) accept the optional `stars`, `pushed_at`, `license`, `owner_type`
+  and `trust`.
+- The skill tells Claude to search with the detected category and its terms, to state stars, last update and trust for
+  every option and not to recommend `unknown` or `stale` ones unless the user asks.
+- Tests: 289 in total, including the classifier, the evaluation thresholds, the reputation logic with simulated network
+  failures, and an optional live check against three public repositories (skipped without internet).
+
+### Changed
+- `search_github.py` hides results below `emerging` by default (use `--min-trust stale` for the old behaviour).
+- The `no candidate left` error of `offer.py create` (exit 4) now also covers the trust check.
+
 ## [0.3.1] - 2026-12-15
 
 ### Fixed

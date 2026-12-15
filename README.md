@@ -48,8 +48,11 @@ flowchart LR
 | `skills/critical-thinking` | The main flow, used before building something non-trivial. |
 | `skills/ct-profile` | Reads the journal and shows frequent task types, most-used skills, gaps and suggestions. |
 | `hooks/hooks.json` | `UserPromptSubmit` records the task; `PostToolUse` (matcher `Skill`) records which skill was used. |
-| `scripts/journal.py` | Writes and summarizes the journal. Subcommands: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `export`. |
-| `scripts/search_github.py` | Searches GitHub repositories and ranks them with a transparent score. |
+| `scripts/journal.py` | Writes and summarizes the journal. Subcommands: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `classify`, `export`. |
+| `scripts/classify.py` | Detects the task category of a request (Spanish, English or both) and gives its English search terms. |
+| `scripts/eval_categorize.py` | Measures the classifier against `tests/data/prompts_eval.jsonl` (precision, recall, F1). |
+| `scripts/search_github.py` | Searches GitHub repositories with the task's category terms, ranks them with a transparent score, labels their trust and caches answers for 24 h. |
+| `scripts/reputation.py` | Stars, last push, license and owner of a repository, and a trust level: official, established, emerging, unknown, stale. |
 | `scripts/scan_skill.py` | Static risk scanner for a skill or plugin folder. |
 | `scripts/report.py` | One JSON document with the profile, latest recommendations, latest scans and latest comparisons. |
 | `scripts/compare.py` | Runs a baseline-versus-candidate trial in isolated copies and records the results, including what each option produced (diff, files, tests, design pages). |
@@ -113,10 +116,48 @@ or from a terminal:
 
 ```bash
 python3 scripts/journal.py summary --days 30
-python3 scripts/search_github.py "pdf table extraction" --limit 5
+python3 scripts/journal.py classify "arréglame la página y despliega el servicio"
+python3 scripts/search_github.py --task "necesito extraer tablas de un PDF" --limit 5
+python3 scripts/reputation.py anthropics/claude-code
 python3 scripts/scan_skill.py path/to/some-skill
 python3 scripts/report.py
 ```
+
+### Task detection
+
+`journal.categorize` (the engine is `scripts/classify.py`, no dependencies) lower-cases the request, strips accents,
+and scores each category with weighted rules: word stems (`prueb*`, `despleg*`), two-word phrases (`base de datos`,
+`pull request`) and exclusion lists for traps (`prueba esta idea` is not testing, `la página 3 del PDF` is not
+front-end). One strong word, or two weak ones, are enough; nothing found means `other`. The categories are testing,
+debugging, frontend, backend-api, data, devops, docs, refactor, security, git, research, documents, email,
+marketing-copy and scraping. Each one has English search terms, because repositories are in English even when you
+write in Spanish: `search_github.py --task "<your request>"` uses them.
+
+It is measured with `python3 scripts/eval_categorize.py` on 525 invented requests (60 % dev for tuning, 40 % test for
+the final number; Spanish, English, spanglish, typos, very short and very long, with traps). On the test split the
+macro F1 went from 0.430 (0.3.1) to **0.934**, and no category got worse. The dataset and the rules were written by the
+same author, so expect a little less on real prompts; add your own misses to the dataset.
+
+### Trust: stars and reputation
+
+Nothing unknown, abandoned or unstable is offered to you by default. `reputation.py` reads the stars, forks, last
+push, archived flag, license, owner type (organization or person), creation date and open issues of a repository (with
+`gh api` when the GitHub CLI is logged in, otherwise the public API without a token; 5 second limit; 24 hour cache
+in `~/.critical-thinking/cache/`; no internet gives `unknown`) and assigns a level:
+
+| `trust` | Rule (the numbers are constants at the top of `scripts/reputation.py`) |
+| --- | --- |
+| `official` | the official Anthropic marketplace (`claude-plugins-official`) or a repository of `anthropics/*` |
+| `established` | 100 stars or more, pushed in the last 12 months, not archived, with a license |
+| `emerging` | 20 to 99 stars and active (also 100+ stars without a license) |
+| `unknown` | under 20 stars, no data, or idle for 12 to 18 months |
+| `stale` | archived, or no push for more than 18 months |
+
+Offers (`offer.py create`) leave `unknown` and `stale` candidates out (`excluded`, with the reason) unless they are
+already installed on your machine. Change the bar with `--min-trust emerging|established`, the `CT_MIN_TRUST`
+variable or `{"min_trust": "established"}` in `~/.critical-thinking/config.json`. Every candidate in an offer, and
+the message you read, shows the stars: "Found X (★ 1.2k, updated 2 weeks ago, MIT) for this." Stars are a popularity
+signal, not a safety verdict: the scanner and reading the files still come first.
 
 ### How GitHub results are ranked
 
@@ -232,6 +273,9 @@ tests use it to run a simulated Claude with no network.
 - Hooks can never break a session: any error exits silently with code 0, and hooks print nothing, so
   nothing is added to the model's context.
 - `journal.py export --anonymize` drops the task text and hashes project names, for sharing.
+- The only network traffic is to GitHub, when a search or a reputation lookup runs: it sends the search words (English
+  category terms, not your sentence, unless you type them) and `owner/name` of candidate repositories, never the
+  journal. Answers are cached for 24 hours in `~/.critical-thinking/cache/`.
 
 ## Security and limits
 
@@ -258,7 +302,8 @@ example with invented data are documented in [`docs/integration.md`](docs/integr
 ## Development
 
 ```bash
-python3 -m unittest            # all tests, standard library only, no network
+python3 -m unittest            # all tests, standard library only (one optional live check skips without internet)
+python3 scripts/eval_categorize.py   # classifier quality: dev and test splits
 python3 scripts/scan_skill.py skills/   # the plugin scans its own skills
 python3 scripts/scan_skill.py examples/
 claude plugin validate .       # validate the manifests with Claude Code itself
@@ -274,9 +319,10 @@ and 3.12.
 hooks/            hooks.json
 skills/           critical-thinking, ct-profile
 commands/         ct.md
-scripts/          journal.py, search_github.py, scan_skill.py, report.py, compare.py, stats.py, report_html.py
+scripts/          journal.py, classify.py, eval_categorize.py, search_github.py, reputation.py, scan_skill.py,
+                  report.py, compare.py, offer.py, stats.py, report_html.py
 examples/         utils-fix trial, its results and report-example.html
-tests/            unittest suite and fixtures (a simulated Claude, no network)
+tests/            unittest suite and fixtures (a simulated Claude), data/prompts_eval.jsonl
 docs/             integration.md, images/
 ```
 

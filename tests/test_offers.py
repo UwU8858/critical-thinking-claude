@@ -9,12 +9,31 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from datetime import datetime, timedelta, timezone
+
 from tests.helpers import FIXTURES, load_script
 
 offer = load_script("offer")
 journal = load_script("journal")
 compare = load_script("compare")
 report = load_script("report")
+reputation = offer.reputation
+
+
+
+def rep_info(stars=1234, days=14, archived=False, license="MIT", owner_type="Organization", status="ok", repo="o/n",
+             official=False):
+    """A fixed answer for ``reputation.lookup``: no network is ever used by these tests."""
+    pushed = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    info = {"repo": repo, "status": status, "detail": "", "stars": stars, "forks": 3, "pushed_at": pushed,
+            "created_at": "2024-01-01T00:00:00Z", "archived": archived, "license": license, "owner_type": owner_type,
+            "open_issues": 2, "cached": False}
+    if stars is None:
+        info.update(stars=None, pushed_at=None, license=None, owner_type=None)
+    trust, reason = reputation.trust_level(info["stars"], info["pushed_at"], archived, info["license"], official=official)
+    info.update(trust=trust, trust_reason=reason, official=official)
+    return info
+
 
 FAKE = f"{sys.executable} {FIXTURES / 'fake_claude.py'}"
 
@@ -30,6 +49,17 @@ class OfferBase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         os.environ.pop("CT_JOURNAL", None)
+        os.environ.pop("CT_MIN_TRUST", None)
+        self.lookups = []  # (ref, source) of every reputation lookup
+        self.rep_answers = {}  # ref -> info; anything else is an established repository
+
+        def fake_lookup(ref, source=None, **_):
+            self.lookups.append((ref, source))
+            return dict(self.rep_answers.get(ref) or rep_info())
+
+        lookup_patch = mock.patch.object(reputation, "lookup", fake_lookup)
+        lookup_patch.start()
+        self.addCleanup(lookup_patch.stop)
 
     def payload(self, **extra):
         data = {"task": "Fix slugify so the tests pass.", "verify": f"{sys.executable} -m unittest",
@@ -67,7 +97,8 @@ class CreateTests(OfferBase):
         self.assertEqual([(c["name"], c["source"], c["url"], c["risk"]) for c in entry["candidates"]],
                          [("helper-skill", "example", "https://example.org/helper-skill", "none")])
         self.assertEqual(entry["trial_path"], f"offers/{entry['id']}/trial.json")
-        self.assertIn("Found helper-skill for this. Want to see the difference? It costs about $0.12", data["message"])
+        self.assertIn("Found helper-skill (★ 1.2k, updated 2 weeks ago, MIT) for this. Want to see the difference? "
+                      "It costs about $0.12", data["message"])
         trial = json.loads((self.data / entry["trial_path"]).read_text(encoding="utf-8"))
         self.assertEqual([a["name"] for a in trial["arms"]], ["baseline", "helper-skill"])
         self.assertEqual(trial["offer_id"], entry["id"])
@@ -227,6 +258,140 @@ class LifecycleTests(OfferBase):
         self.assertEqual(comparison["results_path"], f"offers/{entry['id']}/results/results.json")
         self.assertEqual(comparison["offer_id"], entry["id"])
         self.assertTrue((self.data / comparison["results_path"]).is_file())
+
+
+class TrustTests(OfferBase):
+    """Since 0.4.0: candidates carry their reputation and unknown or stale ones are not offered."""
+
+    def cand(self, name, url=None, **extra):
+        item = {"name": name, "kind": "skill", "path": str(FIXTURES / "helper-skill"), "source": "example",
+                "url": url or f"https://github.com/someone/{name}"}
+        item.update(extra)
+        return item
+
+    def test_candidates_carry_their_reputation(self):
+        self.rep_answers["https://github.com/someone/good"] = rep_info(stars=1234, license="Apache-2.0",
+                                                                      owner_type="User", repo="someone/good")
+        entry = self.create(candidates=[self.cand("good")])["offer"]
+        c = entry["candidates"][0]
+        self.assertEqual((c["stars"], c["license"], c["owner_type"], c["trust"]), (1234, "Apache-2.0", "User", "established"))
+        self.assertTrue(c["pushed_at"].endswith("Z"))
+        self.assertEqual(entry["min_trust"], "emerging")
+        self.assertEqual(self.lookups[0][0], "https://github.com/someone/good")
+
+    def test_unknown_and_stale_are_excluded_with_a_reason(self):
+        self.rep_answers["https://github.com/someone/tiny"] = rep_info(stars=3)
+        self.rep_answers["https://github.com/someone/old"] = rep_info(stars=900, days=700)
+        self.rep_answers["https://github.com/someone/archived"] = rep_info(stars=900, archived=True)
+        self.rep_answers["https://github.com/someone/mid"] = rep_info(stars=40)
+        entry = self.create(candidates=[self.cand("tiny"), self.cand("archived"), self.cand("mid")])["offer"]
+        self.assertEqual([c["name"] for c in entry["candidates"]], ["mid"])
+        entry2 = self.create(candidates=[self.cand("old"), self.cand("mid")])["offer"]
+        self.assertEqual([e["trust"] for e in entry2["excluded"]], ["stale"])
+        reasons = {e["name"]: (e["trust"], e["reason"]) for e in entry["excluded"]}
+        self.assertEqual({k: v[0] for k, v in reasons.items()}, {"tiny": "unknown", "archived": "stale"})
+        self.assertIn("minimum to offer is emerging", reasons["tiny"][1])
+        self.assertEqual(entry["excluded"][0]["stars"], 3)
+
+    def test_everything_below_the_minimum_means_no_offer(self):
+        self.rep_answers["https://github.com/someone/tiny"] = rep_info(stars=3)
+        code, data, _ = self.run_cli(["create"], json.dumps(self.payload(candidates=[self.cand("tiny")])))
+        self.assertEqual(code, 4)
+        self.assertEqual(data["excluded"][0]["trust"], "unknown")
+        self.assertFalse((self.data / "offers.jsonl").exists())
+
+    def test_no_internet_means_unknown_and_not_offered(self):
+        self.rep_answers["https://github.com/someone/x"] = rep_info(stars=None, status="unreachable")
+        code, data, _ = self.run_cli(["create"], json.dumps(self.payload(candidates=[self.cand("x")])))
+        self.assertEqual(code, 4)
+        self.assertEqual(data["excluded"][0]["trust"], "unknown")
+        self.assertIsNone(data["excluded"][0]["stars"])
+
+    def test_official_candidates_get_in_without_stars(self):
+        self.rep_answers["anthropics/skills"] = rep_info(stars=None, status="unreachable", official=True, repo="anthropics/skills")
+        entry = self.create(candidates=[self.cand("pdf", url="https://example.org/x", repo="anthropics/skills")])["offer"]
+        self.assertEqual(entry["candidates"][0]["trust"], "official")
+        self.assertEqual(entry["excluded"], [])
+
+    def test_the_marketplace_name_is_passed_so_it_can_mark_official(self):
+        self.create(candidates=[self.cand("plug", marketplace="claude-plugins-official")])
+        self.assertEqual(self.lookups[0][1], "claude-plugins-official")
+
+    def test_installed_candidates_stay_allowed_even_if_unknown(self):
+        self.rep_answers["https://github.com/someone/mine"] = rep_info(stars=1)
+        entry = self.create(candidates=[self.cand("mine", installed=True)])["offer"]
+        self.assertEqual(entry["candidates"][0]["trust"], "unknown")
+        self.assertTrue(entry["candidates"][0]["installed"])
+        self.assertEqual(entry["excluded"], [])
+
+    def test_min_trust_flag_changes_the_bar(self):
+        self.rep_answers["https://github.com/someone/mid"] = rep_info(stars=40)
+        self.rep_answers["https://github.com/someone/tiny"] = rep_info(stars=3)
+        code, data, _ = self.run_cli(["create", "--min-trust", "established"],
+                                     json.dumps(self.payload(candidates=[self.cand("mid")])))
+        self.assertEqual(code, 4)
+        code, data, _ = self.run_cli(["create", "--min-trust", "unknown"],
+                                     json.dumps(self.payload(candidates=[self.cand("tiny"), self.cand("mid")])))
+        self.assertEqual(code, 0)
+        self.assertEqual(data["offer"]["min_trust"], "unknown")
+        self.assertEqual([c["name"] for c in data["offer"]["candidates"]], ["tiny", "mid"])
+
+    def test_min_trust_setting_in_the_journal_and_the_environment(self):
+        self.rep_answers["https://github.com/someone/mid"] = rep_info(stars=40)
+        self.data.mkdir(parents=True, exist_ok=True)
+        (self.data / "config.json").write_text('{"min_trust": "established"}', encoding="utf-8")
+        code, data, _ = self.run_cli(["create"], json.dumps(self.payload(candidates=[self.cand("mid")])))
+        self.assertEqual(code, 4)
+        with mock.patch.dict(os.environ, {"CT_MIN_TRUST": "emerging"}):  # the environment wins over the file
+            code, data, _ = self.run_cli(["create"], json.dumps(self.payload(candidates=[self.cand("mid")])))
+        self.assertEqual(code, 0)
+
+    def test_message_shows_stars_age_and_license_of_each_candidate(self):
+        self.rep_answers["https://github.com/someone/a"] = rep_info(stars=1234, days=14, license="MIT")
+        self.rep_answers["https://github.com/someone/b"] = rep_info(stars=57, days=100, license=None)
+        data = self.create(candidates=[self.cand("a"), self.cand("b")])
+        self.assertIn("Found a (★ 1.2k, updated 2 weeks ago, MIT), b (★ 57, updated 3 months ago, no license) for this.",
+                      data["message"])
+
+    def test_old_offers_without_reputation_still_work(self):
+        entry = {"v": 1, "ts": "2026-12-01T00:00:00Z", "type": "offer", "id": "20261201-000000-abcdef", "status": "pending",
+                 "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T00:00:00Z", "project": "p", "task": "t",
+                 "task_kind": "code", "model": "haiku", "repetitions": 3,
+                 "candidates": [{"name": "old", "kind": "skill", "source": "s", "url": "u", "risk": "none", "score": 0}],
+                 "excluded": [], "estimate": {"runs": 6, "approx_cost_per_run_usd": 0.02, "approx_total_usd": 0.12},
+                 "trial_path": "offers/20261201-000000-abcdef/trial.json", "results_path": None, "progress_path": None,
+                 "report_path": None, "measured_cost_usd": None, "error": None}
+        journal.append_jsonl(journal.OFFERS_FILE, entry)
+        self.assertEqual(offer.offer_message(entry), "Found old for this. Want to see the difference? It costs about $0.12")
+        code, data, _ = self.run_cli(["show", entry["id"]])
+        self.assertEqual((code, data["offer"]["candidates"][0]["name"]), (0, "old"))
+        code, data, _ = self.run_cli(["dismiss", entry["id"]])
+        self.assertEqual((code, data["offer"]["status"]), (0, "dismissed"))
+        latest = report.build_report()["offers"]["latest"][0]
+        self.assertEqual(latest["candidates"][0]["trust"], None)
+        self.assertEqual(latest["candidates"][0]["stars"], None)
+        self.assertIsNone(latest["min_trust"])
+
+    def test_report_json_carries_the_new_fields_and_the_policy(self):
+        self.rep_answers["https://github.com/someone/good"] = rep_info(stars=500)
+        self.create(candidates=[self.cand("good")])
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(report.main(["--json"]), 0)
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["schema_version"], 1)
+        cand = data["offers"]["latest"][0]["candidates"][0]
+        self.assertEqual((cand["stars"], cand["trust"], cand["license"], cand["owner_type"]), (500, "established", "MIT", "Organization"))
+        self.assertIn("pushed_at", cand)
+        self.assertEqual(data["trust_policy"]["min_trust"], "emerging")
+        self.assertEqual(data["trust_policy"]["thresholds"]["established_min_stars"], 100)
+
+    def test_recommendation_log_accepts_reputation_and_old_entries(self):
+        entry = journal.build_recommendation_entry({"task": "t", "outcome": "reuse", "options": [
+            {"name": "a", "kind": "plugin", "stars": 120, "trust": "established", "license": "MIT", "pushed_at": "2026-12-01T00:00:00Z"},
+            {"name": "b", "kind": "plugin"}]})
+        self.assertEqual((entry["v"], entry["options"][0]["stars"], entry["options"][0]["trust"]), (1, 120, "established"))
+        self.assertNotIn("stars", entry["options"][1])
 
 
 if __name__ == "__main__":

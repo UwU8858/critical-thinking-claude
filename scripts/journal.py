@@ -7,6 +7,7 @@ log-prompt           Hook entry point (UserPromptSubmit). Reads the hook JSON on
 log-skill            Hook entry point (PostToolUse, matcher "Skill"). Reads the hook JSON on stdin.
 log-recommendation   Stores a recommendation made by the critical-thinking skill (JSON on stdin).
 summary              Prints a profile summary of the journal as JSON.
+classify             Detects the task category of a request (Spanish or English) and its English search terms.
 export               Prints the raw journal as JSON (or JSONL).
 
 Everything is stored on the user's machine in ``~/.critical-thinking/`` (override with
@@ -27,6 +28,9 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import classify  # noqa: E402  (sibling module)
 
 SCHEMA_VERSION = 1
 JOURNAL_FILE = "journal.jsonl"
@@ -300,6 +304,13 @@ def build_recommendation_entry(data: dict) -> dict:
             "why": clean_text(option.get("why"), 300),
             "evidence": clean_text(option.get("evidence"), 300),  # optional: result of a comparison trial
         })
+        # Since 0.4.0 (optional, added only when given): reputation of a repository, see reputation.py
+        stars = option.get("stars")
+        if isinstance(stars, int) and not isinstance(stars, bool) and stars >= 0:
+            options[-1]["stars"] = stars
+        for key, limit in (("pushed_at", 30), ("license", 60), ("owner_type", 20), ("trust", 20)):
+            if isinstance(option.get(key), str) and option[key].strip():
+                options[-1][key] = clean_text(option[key], limit)
     outcome = clean_text(data.get("outcome"), 20).lower()
     if outcome not in {"reuse", "create", "none"}:
         outcome = "none"
@@ -324,36 +335,8 @@ el la los las un una unos unas y o pero si para por de del en con sin como es so
 este estos estas mi mis tu tus nuestro quiero necesito puedes puedo hay lo le se al muy mas más
 """.split())
 
-CATEGORIES: dict[str, tuple[set[str], str]] = {
-    "testing": ({"test", "tests", "testing", "pytest", "unittest", "jest", "vitest", "coverage", "prueba", "pruebas"},
-                "a testing skill that knows your test runner, fixtures and conventions"),
-    "debugging": ({"bug", "bugs", "error", "errors", "fix", "crash", "traceback", "failing", "fails", "exception",
-                   "broken", "arregla", "falla", "debug"},
-                  "a debugging skill with your usual triage steps (reproduce, isolate, add a regression test)"),
-    "frontend": ({"react", "css", "html", "component", "components", "ui", "layout", "tailwind", "frontend",
-                  "landing", "page", "pagina", "interfaz", "vue", "svelte"},
-                 "a front-end skill that encodes your design and component conventions"),
-    "backend-api": ({"api", "endpoint", "endpoints", "server", "backend", "database", "sql", "postgres", "auth",
-                     "rest", "graphql", "orm", "migration", "migrations"},
-                    "a backend skill covering your API, database and migration conventions"),
-    "data": ({"csv", "pandas", "dataframe", "dataset", "notebook", "chart", "plot", "excel", "analysis", "etl",
-              "datos"},
-             "a data-analysis skill with your preferred libraries and plotting style"),
-    "devops": ({"docker", "deploy", "deployment", "ci", "workflow", "workflows", "kubernetes", "terraform",
-                "pipeline", "actions", "release"},
-               "a deployment/CI skill with your release checklist"),
-    "docs": ({"readme", "docs", "documentation", "docstring", "changelog", "comment", "comments", "document"},
-             "a documentation skill that matches your tone and structure"),
-    "refactor": ({"refactor", "cleanup", "rename", "simplify", "restructure", "reorganize", "lint"},
-                 "a refactoring skill with your code-style rules"),
-    "security": ({"security", "vulnerability", "vulnerabilities", "secret", "secrets", "xss", "injection", "cve",
-                  "audit"},
-                 "a security-review skill with your threat-model checklist"),
-    "git": ({"commit", "commits", "branch", "merge", "pr", "rebase", "git", "pull"},
-            "a git/PR skill that writes commits and descriptions the way you like"),
-    "research": ({"research", "compare", "investigate", "library", "libraries", "alternatives", "investiga"},
-                 "a research skill that returns comparisons in your preferred format"),
-}
+# name -> (legacy keyword set, suggestion). Detection itself lives in classify.py (accents, stems, phrases, weights).
+CATEGORIES: dict[str, tuple[set[str], str]] = {name: (set(), text) for name, text in classify.SUGGESTIONS.items()}
 
 _WORD = re.compile(r"[a-záéíóúñü][a-záéíóúñü0-9_+#-]{1,}")
 
@@ -363,9 +346,8 @@ def tokenize(text: str) -> list[str]:
 
 
 def categorize(text: str) -> list[str]:
-    words = set(tokenize(text))
-    found = [name for name, (keywords, _) in CATEGORIES.items() if words & keywords]
-    return found or ["other"]
+    """Task categories of a prompt (see classify.py), or ``["other"]``."""
+    return classify.categorize(text)
 
 
 def is_own_skill(name: str) -> bool:
@@ -402,7 +384,8 @@ def summarize(entries: list[dict], days: int | None = None, top: int = 10) -> di
 
     total = len(prompts)
     gaps = [
-        {"category": cat, "prompts_without_skill": count, "suggestion": CATEGORIES[cat][1]}
+        {"category": cat, "prompts_without_skill": count, "suggestion": CATEGORIES[cat][1],
+         "search_terms": list(classify.SEARCH_TERMS.get(cat, ())[:2])}
         for cat, count in uncovered.most_common()
         if count >= 3
     ][:top]
@@ -479,6 +462,9 @@ def build_parser() -> argparse.ArgumentParser:
     rec = sub.add_parser("log-recommendation", help="store a recommendation (JSON on stdin)")
     rec.add_argument("--json", action="store_true", help="accepted for symmetry; output is always JSON")
 
+    detect = sub.add_parser("classify", help="detect the task category of a request and its English search terms")
+    detect.add_argument("text", nargs="*", help="the request (or give it on stdin)")
+
     summary = sub.add_parser("summary", help="profile summary: task types, skills, gaps, suggestions")
     summary.add_argument("--days", type=int, default=None, help="only look at the last N days")
     summary.add_argument("--top", type=int, default=10, help="items per list (default 10)")
@@ -523,6 +509,13 @@ def main(argv: list[str] | None = None) -> int:
             dump({"ok": False, "error": str(exc)})
             return 1
         dump({"ok": True, "file": display_path(path)})
+        return 0
+    if args.command == "classify":
+        text = " ".join(args.text) if args.text else sys.stdin.read(MAX_STDIN)
+        categories = classify.categorize(text)
+        real = [c for c in categories if c != "other"]
+        dump({"schema_version": SCHEMA_VERSION, "kind": "task-category", "categories": categories,
+              "search_terms": classify.search_terms(real)})
         return 0
     if args.command == "summary":
         dump(summarize(read_jsonl(JOURNAL_FILE), days=args.days, top=max(1, args.top)))

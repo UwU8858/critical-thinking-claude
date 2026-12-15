@@ -152,7 +152,7 @@ class CliTests(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(sg, "http_get_json", fetch), mock.patch.dict(os.environ, {"GITHUB_TOKEN": "t0k"}), \
                 redirect_stdout(out):
-            code = sg.main(["pdf", "--topic", "claude-skills", "--no-text-query"])
+            code = sg.main(["pdf", "--topic", "claude-skills", "--no-text-query", "--min-trust", "stale", "--no-cache"])
         data = json.loads(out.getvalue())
         self.assertEqual(code, 0)
         self.assertTrue(data["authenticated"])
@@ -163,6 +163,180 @@ class CliTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as ctx, redirect_stdout(io.StringIO()):
             sg.main(["--help"])
         self.assertEqual(ctx.exception.code, 0)
+
+
+class CategoryAndCacheTests(unittest.TestCase):
+    """Since 0.4.0: English terms per category, trust on every result, 24 h cache."""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        from pathlib import Path
+        self.tmp = Path(tempfile.mkdtemp(prefix="ct-search-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        patcher = mock.patch.dict(os.environ, {"CT_JOURNAL_DIR": str(self.tmp / "data")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for var in ("CT_JOURNAL", "CT_MIN_TRUST", "GITHUB_TOKEN"):
+            os.environ.pop(var, None)
+        self.calls = []
+
+    def fetch(self, items=None, error=None):
+        items = [repo("big/good", 800, 400, 5), repo("tiny/new", 3, 10, 1), repo("dead/old", 900, 1500, 900),
+                 repo("anthropics/skills", 5, 100, 2)] if items is None else items
+
+        def fetch(url, headers, timeout):
+            self.calls.append(urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["q"][0])
+            if error:
+                raise error
+            return {"items": items}, {"X-RateLimit-Remaining": "55"}
+        return fetch
+
+    def queries(self, **kw):
+        fetch = self.fetch()
+        out = sg.search("", topics=["claude-skills"], fetch=fetch, now=NOW, **kw)
+        return out["queries"]
+
+    def test_category_terms_are_english_search_queries(self):
+        from tests.helpers import load_script
+        classify = load_script("classify")
+        terms = classify.search_terms(["testing"])
+        queries = self.queries(terms=terms)
+        self.assertEqual(queries[0], "testing topic:claude-skills archived:false")
+        self.assertIn("unit tests claude skill in:name,description,topics archived:false", queries)
+        for q in queries:
+            self.assertTrue(q.isascii())
+        self.assertEqual(len(queries), 3)  # topic + free text + one extra term
+
+    def test_an_explicit_query_still_leads_and_terms_add_to_it(self):
+        queries = sg.build_queries("pdf extraction", ["claude-skills"], True, ["documents", "pdf"])
+        self.assertEqual(queries[0], "pdf extraction topic:claude-skills archived:false")
+        self.assertEqual(len(queries), 4)
+        self.assertEqual(sg.build_queries("pdf", ["t"], False, None), ["pdf topic:t archived:false"])
+        self.assertLessEqual(len(sg.build_queries("q", ["a"], True, ["1", "2", "3", "4", "5"])), 4)
+
+    def test_every_result_has_a_trust_level(self):
+        out = sg.search("x", topics=["claude-skills"], fetch=self.fetch(), now=NOW, include_text_query=False)
+        trust = {r["full_name"]: r["trust"] for r in out["results"]}
+        self.assertEqual(trust, {"big/good": "established", "tiny/new": "unknown", "dead/old": "stale",
+                                 "anthropics/skills": "official"})
+        self.assertTrue(all(r["trust_reason"] for r in out["results"]))
+
+    def test_min_trust_hides_the_rest_and_counts_them(self):
+        out = sg.search("x", topics=["claude-skills"], fetch=self.fetch(), now=NOW, include_text_query=False,
+                        min_trust="emerging")
+        self.assertEqual(sorted(r["full_name"] for r in out["results"]), ["anthropics/skills", "big/good"])
+        self.assertEqual((out["hidden_by_trust"], out["min_trust"]), (2, "emerging"))
+        out = sg.search("x", topics=["claude-skills"], fetch=self.fetch(), now=NOW, include_text_query=False,
+                        min_trust="established")
+        self.assertEqual(len(out["results"]), 2)
+        out = sg.search("x", topics=["claude-skills"], fetch=self.fetch(), now=NOW, include_text_query=False)
+        self.assertEqual((len(out["results"]), out["hidden_by_trust"]), (4, 0))
+
+    def test_second_search_is_served_from_cache(self):
+        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        first = sg.search("pdf", fetch=self.fetch(), **kw)
+        self.assertEqual((first["cached"], len(self.calls)), (False, 1))
+        second = sg.search("pdf", fetch=self.fetch(error=RuntimeError("must not be called")), **kw)
+        self.assertTrue(second["cached"])
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual([r["full_name"] for r in second["results"]], [r["full_name"] for r in first["results"]])
+        self.assertEqual(second["rate_limit_remaining"], "55")
+        self.assertTrue((self.tmp / "data" / "cache").is_dir())
+
+    def test_cache_respects_limit_min_stars_and_trust_without_new_calls(self):
+        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        sg.search("pdf", fetch=self.fetch(), **kw)
+        out = sg.search("pdf", fetch=self.fetch(error=RuntimeError("no")), limit=1, min_stars=100, min_trust="emerging", **kw)
+        self.assertTrue(out["cached"])
+        self.assertEqual([r["full_name"] for r in out["results"]], ["big/good"])
+
+    def test_cache_expires_after_24_hours(self):
+        kw = dict(topics=["claude-skills"], use_cache=True, include_text_query=False)
+        sg.search("pdf", fetch=self.fetch(), now=NOW, **kw)
+        out = sg.search("pdf", fetch=self.fetch(), now=NOW + timedelta(hours=23), **kw)
+        self.assertTrue(out["cached"])
+        out = sg.search("pdf", fetch=self.fetch(), now=NOW + timedelta(hours=25), **kw)
+        self.assertFalse(out["cached"])
+        self.assertEqual(len(self.calls), 2)
+
+    def test_different_queries_do_not_share_a_cache_entry(self):
+        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        sg.search("pdf", fetch=self.fetch(), **kw)
+        sg.search("email", fetch=self.fetch(), **kw)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_refresh_asks_again(self):
+        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        sg.search("pdf", fetch=self.fetch(), **kw)
+        out = sg.search("pdf", fetch=self.fetch(), refresh=True, **kw)
+        self.assertFalse(out["cached"])
+        self.assertEqual(len(self.calls), 2)
+
+    def test_partial_or_failed_answers_are_not_cached(self):
+        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        sg.search("pdf", fetch=self.fetch(error=urllib.error.URLError("offline")), **kw)
+        out = sg.search("pdf", fetch=self.fetch(), **kw)
+        self.assertFalse(out["cached"])
+        self.assertEqual(out["count"], 4)
+
+    def test_rate_limit_is_reported_and_not_cached(self):
+        error = urllib.error.HTTPError("u", 403, "rate limit exceeded", {}, None)
+        kw = dict(topics=["a", "b"], now=NOW, use_cache=True, include_text_query=False)
+        out = sg.search("pdf", fetch=self.fetch(error=error), **kw)
+        self.assertEqual((out["errors"][0]["error"], len(self.calls)), ("HTTP 403", 1))
+        self.assertFalse(list((self.tmp / "data").glob("cache/*")) if (self.tmp / "data" / "cache").exists() else [])
+
+    def test_the_library_does_not_cache_unless_asked(self):
+        sg.search("pdf", topics=["claude-skills"], fetch=self.fetch(), now=NOW, include_text_query=False)
+        self.assertFalse((self.tmp / "data").exists())
+
+    def test_journal_off_disables_the_cache(self):
+        with mock.patch.dict(os.environ, {"CT_JOURNAL": "off"}):
+            sg.search("pdf", topics=["claude-skills"], fetch=self.fetch(), now=NOW, use_cache=True,
+                      include_text_query=False)
+        self.assertFalse((self.tmp / "data").exists())
+
+    def run_cli(self, argv):
+        out = io.StringIO()
+        with mock.patch.object(sg, "http_get_json", lambda url, headers, timeout: self.fetch()(url, headers, timeout)), \
+                redirect_stdout(out):
+            code = sg.main(argv)
+        return code, json.loads(out.getvalue())
+
+    def test_cli_task_in_spanish_searches_in_english_and_hides_unknowns(self):
+        code, data = self.run_cli(["--task", "necesito pruebas unitarias para el servicio", "--topic", "claude-skills"])
+        self.assertEqual(code, 0)
+        self.assertEqual(data["categories"], ["testing"])
+        self.assertEqual(data["terms"], ["testing", "unit tests"])
+        self.assertTrue(all(q.isascii() and "pruebas" not in q for q in data["queries"]))
+        self.assertEqual(sorted(r["full_name"] for r in data["results"]), ["anthropics/skills", "big/good"])
+        self.assertEqual((data["min_trust"], data["hidden_by_trust"], data["cached"]), ("emerging", 2, False))
+        code, again = self.run_cli(["--task", "necesito pruebas unitarias para el servicio", "--topic", "claude-skills"])
+        self.assertTrue(again["cached"])
+        self.assertEqual(len(self.calls), len(data["queries"]))  # nothing new was asked
+
+    def test_cli_min_trust_stale_shows_everything_and_no_cache_flag(self):
+        code, data = self.run_cli(["--category", "devops", "--min-trust", "stale", "--no-cache", "--topic", "claude-skills"])
+        self.assertEqual(len(data["results"]), 4)
+        self.assertFalse((self.tmp / "data").exists())
+
+    def test_cli_setting_in_the_journal_changes_the_default(self):
+        (self.tmp / "data").mkdir(mode=0o700)
+        (self.tmp / "data" / "config.json").write_text('{"min_trust": "established"}', encoding="utf-8")
+        code, data = self.run_cli(["--category", "devops", "--topic", "claude-skills", "--no-cache"])
+        self.assertEqual(sorted(r["full_name"] for r in data["results"]), ["anthropics/skills", "big/good"])
+        self.assertEqual(data["min_trust"], "established")
+
+    def test_cli_needs_a_query_or_a_known_category(self):
+        with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+            sg.main([])
+        with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+            sg.main(["--task", "gracias"])  # detects "other": nothing to search for
+
+    def test_cli_still_works_with_just_a_query(self):
+        code, data = self.run_cli(["pdf", "--topic", "claude-skills", "--no-text-query", "--no-cache", "--min-trust", "stale"])
+        self.assertEqual((code, data["categories"], data["terms"]), (0, [], []))
 
 
 if __name__ == "__main__":

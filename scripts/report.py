@@ -9,7 +9,10 @@ The report merges three things, all read from ``~/.critical-thinking/`` (overrid
 * ``scans``           the latest results recorded by ``scan_skill.py --record``
 * ``comparisons``     the latest trials run by ``compare.py`` (compact summaries, no diffs); each one carries
                       ``results_path`` and ``progress_path`` so a viewer can open the full detail
-* ``offers``          the latest comparison offers (since 0.3.0), newest first, one record per offer
+* ``offers``          the latest comparison offers (since 0.3.0), newest first, one record per offer; since 0.4.0 each
+                      candidate carries ``stars``, ``pushed_at``, ``license``, ``owner_type`` and ``trust`` (null on
+                      offers written before 0.4.0)
+* ``trust_policy``    (since 0.4.0) the minimum trust offers accept and the thresholds behind the trust levels
 
 The schema is versioned: see ``docs/integration.md``. Read-only; nothing is written or sent.
 
@@ -24,6 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journal  # noqa: E402  (sibling module)
+import reputation  # noqa: E402
 
 SCHEMA_VERSION = 1
 
@@ -31,6 +35,30 @@ SCHEMA_VERSION = 1
 def newest(entries: list[dict], limit: int) -> list[dict]:
     """Most recent first. Entries are appended chronologically, so the file order is the time order."""
     return list(reversed(entries))[:limit]
+
+
+def with_reputation(offer: dict) -> dict:
+    """Old offers have no reputation fields: show them as null instead of making them up."""
+    fixed = dict(offer)
+    for key in ("candidates", "excluded"):
+        items = []
+        for candidate in offer.get(key) or []:
+            if isinstance(candidate, dict):
+                candidate = {**{f: None for f in ("stars", "pushed_at", "license", "owner_type", "trust")}, **candidate}
+            items.append(candidate)
+        fixed[key] = items
+    fixed.setdefault("min_trust", None)
+    return fixed
+
+
+def trust_policy() -> dict:
+    return {
+        "min_trust": reputation.min_trust_setting(),
+        "levels": list(reversed(reputation.TRUST_LEVELS)),
+        "thresholds": {"established_min_stars": reputation.ESTABLISHED_MIN_STARS,
+                       "emerging_min_stars": reputation.EMERGING_MIN_STARS,
+                       "active_days": reputation.ACTIVE_DAYS, "stale_days": reputation.STALE_DAYS},
+    }
 
 
 def build_report(limit: int = 10, days: int | None = None, top: int = 10) -> dict:
@@ -52,7 +80,9 @@ def build_report(limit: int = 10, days: int | None = None, top: int = 10) -> dic
         "scans": {"total": len(scans), "latest": newest(scans, limit)},
         "comparisons": {"total": len(comparisons), "latest": newest(comparisons, limit)},
         "offers": {"total": len(offers), "pending": sum(1 for o in offers if o.get("status") == "pending"),
-                   "latest": sorted(offers, key=lambda o: (str(o.get("created_at") or ""), o["id"]), reverse=True)[:limit]},
+                   "latest": [with_reputation(o) for o in sorted(
+                       offers, key=lambda o: (str(o.get("created_at") or ""), o["id"]), reverse=True)[:limit]]},
+        "trust_policy": trust_policy(),
     }
 
 

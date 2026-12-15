@@ -12,8 +12,9 @@ script. This page documents the stable parts.
 | `~/.critical-thinking/recommendations.jsonl` | the `critical-thinking` skill (`journal.py log-recommendation`) | one recommendation per line |
 | `~/.critical-thinking/scans.jsonl` | `scan_skill.py --record` | one compact scan result per line |
 | `~/.critical-thinking/comparisons.jsonl` | `compare.py` (since 0.2.0) | one compact trial summary per line, no diffs |
-
 | `~/.critical-thinking/offers.jsonl` | `offer.py` (since 0.3.0) | event log of comparison offers: each change appends the whole record again, the last line per `id` wins |
+| `~/.critical-thinking/cache/` | `reputation.py`, `search_github.py` (since 0.4.0) | 24 hour cache of GitHub answers (`repo-*.json`, `search-*.json`); safe to delete |
+| `~/.critical-thinking/config.json` | `reputation.py --set-min-trust` (since 0.4.0) | optional settings: `{"min_trust": "emerging"}` |
 | `~/.critical-thinking/offers/<id>/` | `offer.py`, `compare.py` (since 0.3.0) | `trial.json`, `seed/`, `candidates/` and, after a run, `results/` (see "Results folder") |
 
 Set `CT_JOURNAL_DIR` to use another folder. Set `CT_JOURNAL=off` to stop all writing. Files are created
@@ -21,16 +22,20 @@ with owner-only permissions (`0700` folder, `0600` files).
 
 ## Commands
 
-All commands are read-only unless noted (`compare.py` spends API credit and runs files on the machine: see below), use only the Python standard library and always print JSON.
+All commands are read-only unless noted (`compare.py` spends API credit and runs files on the machine: see below; `reputation.py` and `search_github.py` only write their 24 hour cache), use only the Python standard library and always print JSON.
 
 ```bash
 python3 scripts/journal.py summary [--days N] [--top N]   # profile summary
+python3 scripts/journal.py classify "request"              # task categories + English search terms (since 0.4.0)
 python3 scripts/journal.py export [--anonymize] [--format json|jsonl] [--output FILE]
 python3 scripts/report.py [--limit N] [--days N] [--top N] # profile + recommendations + scans
 python3 scripts/scan_skill.py PATH [--record]              # --record appends to scans.jsonl
 python3 scripts/search_github.py "query" [--limit N]       # calls the GitHub search API
+python3 scripts/search_github.py --task "request" [--category C] [--min-trust L] [--refresh|--no-cache]  # since 0.4.0
+python3 scripts/reputation.py owner/name [...] [--refresh] [--set-min-trust L]   # since 0.4.0; calls GitHub, cached 24 h
+python3 scripts/eval_categorize.py [--split dev|test] [--json]   # classifier quality (reads tests/data only)
 python3 scripts/compare.py TRIAL.json [--yes] [--out DIR]  # without --yes: prints the estimate, exit 3
-python3 scripts/offer.py create [--model M] [--repetitions N]  # JSON on stdin; writes an offer, runs nothing
+python3 scripts/offer.py create [--model M] [--repetitions N] [--min-trust L]  # JSON on stdin; writes an offer, runs nothing
 python3 scripts/offer.py list [--status S] | show ID | dismiss ID
 python3 scripts/offer.py run ID [--yes]                    # without --yes: prints the estimate, exit 3
 python3 scripts/stats.py RESULTS.json [--lang en|es]       # statistics of a result file
@@ -460,13 +465,53 @@ only the current state.
 | `status` | string | `pending` (waiting for a yes), `running`, `done`, `dismissed` (declined), `failed` |
 | `task` | string | the task in one sentence, secret-scrubbed, at most 200 characters |
 | `task_kind` | `code` / `design` | |
-| `candidates[]` | array | what is in the trial: `name` (also the folder name under `candidates/`), `kind` (`skill`, `plugin`), `source`, `url`, `risk` (`none`, `low`, `medium`), `score` |
-| `excluded[]` | array | candidates left out (high risk, not found, not a skill or plugin) with a `reason` |
+| `candidates[]` | array | what is in the trial: `name` (also the folder name under `candidates/`), `kind` (`skill`, `plugin`), `source`, `url`, `risk` (`none`, `low`, `medium`), `score`; since 0.4.0 also the reputation fields below |
+| `excluded[]` | array | candidates left out (high risk, not found, not a skill or plugin, trust below the minimum) with a `reason`; since 0.4.0 they carry the reputation fields too |
+| `min_trust` | string | since 0.4.0: the minimum trust that was applied when the offer was created (absent on older offers) |
 | `estimate` | object | the same calculation as `compare.py` without `--yes`: `runs`, `approx_cost_per_run_usd`, `approx_total_usd` (a planning number) |
 | `trial_path` | string | relative to the data folder |
 | `results_path`, `progress_path`, `report_path` | string or null | set when the run starts (`progress_path`) and ends; relative to the data folder |
 | `measured_cost_usd` | number or null | the real cost reported by Claude, when done |
 | `error` | string or null | why it is `failed` (an exception, or every run ended in an error) |
+
+#### Reputation fields (since 0.4.0)
+
+Present on every `candidates[]` and `excluded[]` item of offers created by 0.4.0 or later; older offers simply lack them
+(`report.py` shows them as `null`). They are the only change: `schema_version` stays 1.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `stars` | integer or null | stargazers; null when it could not be checked (offline, rate limit, not a GitHub repository) |
+| `pushed_at` | string or null | ISO 8601 UTC date of the last push |
+| `license` | string or null | SPDX id (for example `MIT`); null when there is none or GitHub could not tell (`NOASSERTION`) |
+| `owner_type` | `"Organization"`, `"User"` or null | whether an organization or a person publishes it |
+| `trust` | string | `official`, `established`, `emerging`, `unknown` or `stale` (see below); `unknown` when nothing could be checked |
+| `trust_reason` | string | one line that says why |
+| `repo` | string or null | `owner/name` that was looked up |
+| `installed` | boolean | already installed on the machine: allowed whatever its trust |
+
+Trust levels, best first. The numbers are constants in `scripts/reputation.py` (`ESTABLISHED_MIN_STARS = 100`,
+`EMERGING_MIN_STARS = 20`, `ACTIVE_DAYS = 365`, `STALE_DAYS = 548`) and `report.py --json` echoes them in `trust_policy`.
+
+| `trust` | Rule |
+| --- | --- |
+| `official` | the official Anthropic marketplace (`claude-plugins-official`) or `anthropics/*` |
+| `established` | 100 stars or more, pushed within 12 months, not archived, licensed |
+| `emerging` | 20 to 99 stars and pushed within 12 months (also 100+ stars without a license) |
+| `unknown` | under 20 stars, no data, or idle 12 to 18 months |
+| `stale` | archived, or no push for more than 18 months |
+
+By default candidates below `emerging` are not offered. `offer.py create --min-trust L`, the `CT_MIN_TRUST` variable
+and `"min_trust"` in `~/.critical-thinking/config.json` (in that order of priority: flag, variable, file) change the
+bar; installed candidates and official ones always pass. The message is now
+`Found X (★ 1.2k, updated 2 weeks ago, MIT) for this. Want to see the difference? It costs about $Y`.
+
+`report.py --json` adds a top-level `trust_policy` object: `{"min_trust", "levels", "thresholds": {...}}`.
+`search_github.py` results carry `trust` and `trust_reason`, and its payload adds `categories`, `terms`, `cached`,
+`min_trust` and `hidden_by_trust`. `reputation.py` prints `{"kind": "reputation", "results": [...]}` where each result
+has the fields above plus `status` (`ok`, `not_found`, `rate_limited`, `unreachable`, `bad_response`, `no_repo`),
+`forks`, `created_at`, `archived`, `open_issues`, `cached` and `summary`. Recommendation entries accept the same
+optional `stars`, `pushed_at`, `license`, `owner_type` and `trust`.
 
 Status changes: `pending` to `running` when `--yes` starts the run, then `done` or `failed`; `pending` or
 `failed` to `dismissed` with `offer.py dismiss`. A `failed` offer can be run again. `done`, `running` and
@@ -475,7 +520,7 @@ Status changes: `pending` to `running` when `--yes` starts the run, then `done` 
 `offer.py create` prints `{"ok": true, "kind": "comparison-offer", "offer": {...}, "message": "Found X for this.
 Want to see the difference? It costs about $Y", "run_command": "offer.py run <id> --yes", "dismiss_command": ...}`.
 Its exit codes: `0` ok, `1` could not write (or `CT_JOURNAL=off`), `2` bad input or state, `4` no candidate left
-after the safety scan; `offer.py run` also returns the exit codes of `compare.py` (`3` without `--yes`).
+after the safety scan and the trust check; `offer.py run` also returns the exit codes of `compare.py` (`3` without `--yes`).
 
 `compare.py` exit codes: `0` done, `2` bad trial file, `3` needs `--yes`, `4` nothing to compare (every candidate
 blocked), `5` estimate above the budget, `6` Claude binary not found. The Claude command is read from
