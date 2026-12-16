@@ -279,6 +279,35 @@ class BehaviourTests(unittest.TestCase):
         self.assertEqual(len(set(classify.search_terms(["testing", "testing"]))), 2)
 
 
+class TerseEngineerTests(unittest.TestCase):
+    CASES = [
+        ("ValueError: invalid literal for int() en parser.py, antes andaba", "debugging"),
+        ("la pagina va lentisima con muchos datos", "debugging"),
+        ("lock down the api, add cors and rate limit per ip", "security"),
+        ("pasa el modulo de js a typescript, mismo comportamiento", "refactor"),
+        ("como se dice 'saldo disponible' en ingles", "translation"),
+        ("traduceme esta carta al frances", "translation"),
+        ("armame una encuesta para ver por que dejan la app", "user-research"),
+        ("write an interview script for nurses about shift handover", "user-research"),
+        ("add a CONTRIBUTING.md for new devs", "docs"),
+        ("dockerize this django app, multi-stage", "devops"),
+    ]
+    JOKES = ["my dog's name is Kubernetes lol, need dog park ideas", "tips to git gud at chess", "debug my life, i never sleep"]
+
+    def test_new_vocabulary(self):
+        for text, expected in self.CASES:
+            with self.subTest(text=text):
+                self.assertIn(expected, classify.categorize(text))
+
+    def test_non_software_jokes_are_other(self):
+        for text in self.JOKES:
+            with self.subTest(text=text):
+                self.assertEqual(classify.categorize(text), ["other"])
+
+    def test_weather_comparison_is_not_research(self):
+        self.assertEqual(classify.categorize("compara el clima de dos ciudades"), ["other"])
+
+
 class JournalIntegrationTests(unittest.TestCase):
     def test_journal_categorize_uses_the_new_classifier(self):
         self.assertEqual(journal.categorize("despliega el servicio"), ["devops"])

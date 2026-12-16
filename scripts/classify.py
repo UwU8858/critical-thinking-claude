@@ -97,6 +97,7 @@ STRONG: dict[str, str] = {
         mock mocks mockea mockear mocking fixture* pruebas pruev* pruevas prueba_unitaria unitari* unitaria*
         casos_de_prueba caso_de_prueba pruebas_unitarias pruebas_de_humo prueba_unitaria prueba_de_regresion
         unit_test* integration_test* specs
+        test_cases eval_cases
         """,
     "debugging": """
         bug bugs error errores err crash* traceback stacktrace stack_trace exception* excepcion excepciones
@@ -107,12 +108,15 @@ STRONG: dict[str, str] = {
         troubleshoot* root_cause causa_raiz intermittent* intermitente works_on_my_machine why_isnt why_doesnt
         why_wont why_did why_does_this no_hace_nada sale_en_blanco no_me_corre exit_code por_que_no
         no_envia no_guarda se_me_traba se_cierra
+        typeerror keyerror valueerror attributeerror indexerror nameerror syntaxerror econnrefused enoent eaddrinuse segfault lento lenta lentisim* lentitud slow no_cierra no_abre no_carga no_responde stopped_working stopped_running dejo_de silently with_code_<num> codigo_de_salida
+        jank* laggy lag returns_empty empty_list devuelve_vacio regresa_vacio
         """,
     "frontend": """
         frontend front_end react vue svelte angular next.js nextjs css scss sass tailwind bootstrap landing
         landing_page navbar responsive responsivo responsiva ui ux interfaz layout dark_mode modo_oscuro
         modal mockup mockups figma sitio_web pagina_web paginas_web pagina_de_inicio pagina pagina_principal
         web_app app_web div spinner hover carrusel tipografia
+        useeffect usestate
         """,
     "backend-api": """
         endpoint* rest restful graphql backend back_end sql postgres* postgresql mysql sqlite mongodb database
@@ -120,6 +124,8 @@ STRONG: dict[str, str] = {
         oauth webhook* stored_procedure crud query queries autenticacion authentication auth redis middleware
         nodejs api_rest rest_api una_api la_api_de disena_la_api diseno_de_la_api design_an_api design_the_api
         crea_una_api create_an_api build_an_api haz_una_api necesito_una_api
+        supabase
+        openapi swagger
         """,
     "data": """
         csv pandas dataframe* dataset* notebook jupyter matplotlib seaborn plotly numpy scikit sklearn etl
@@ -127,36 +133,44 @@ STRONG: dict[str, str] = {
         time_series series_de_tiempo forecast machine_learning aprendizaje_automatico entrena entrenar
         kmeans k_means cohort* cohorte* churn pivot tabla_dinamica grafica graficas grafico graficos chart
         charts plot plots plotea visualiza visualizar visualize visualizacion heatmap
+        groupby accuracy t_test regresion_logistica logistic_regression
         """,
     "devops": """
         docker dockerfile dockeriza* dockerizar kubernetes k8s helm terraform ansible ci cicd ci_cd
         github_actions pipeline pipelines deploy* despliega* despliegue* desplegar redeploy nginx prometheus
         grafana vps staging rollback hosting cron contenedor* contenedores cluster respaldo respaldos backup*
         monitoring monitoreo variables_de_entorno
+        github_action testflight
         """,
     "docs": """
-        readme docstring* docstrings changelog documentacion documentation docs wiki contributing documenta
+        readme* docstring* docstrings changelog* documentacion documentation docs wiki contributing* documenta
         manual_de_usuario guia_de_instalacion user_guide document_the codigo_de_conducta
+        contributing openapi swagger
         """,
     "refactor": """
         refactor* refactoriza* clean_up cleanup clean_this_up limpia_el_codigo dead_code codigo_muerto
         linter linting renombra* rename simplify simplifica* reestructura* restructure reorganiza* unused
         no_se_usa cleaner
+        split_it_up same_behavior mismo_comportamiento sin_cambiar_el_comportamiento mantener_el_comportamiento hooks class_components dont_change_behavior
+        haga_lo_mismo hace_lo_mismo a_typescript to_typescript
         """,
     "security": """
         security seguridad vulnerab* xss csrf sql_injection inyeccion injection cve cves secreto secretos secret
         secrets credential* credenciales hardening cifra cifrado encrypt* threat_model csp pentest owasp
         content_security_policy
+        rls cors rate_limit harden* jwt bypass* saltar_el_login
         """,
     "git": """
         git commit commits pull_request pull_requests pr prs rebase merge merges cherry_pick squash rama ramas
         branch branches push revert stash fusiona fusionar
+        committed
         """,
     "research": """
         investiga investigar investigate research alternativa alternativas alternative alternatives
         pros_and_cons pros_y_contras state_of_the_art estado_del_arte ya_existe existe_alguna which_one_should
         cual_conviene que_hay_en_el_mercado averigua find_the_best before_i_build existing_tools
         compara compare comparar comparativo comparalos
+        whats_the_best cual_es_el_mejor
         """,
     "documents": """
         pdf pdfs docx pptx xlsx powerpoint presentacion presentaciones slide slides diapositiva diapositivas deck ocr
@@ -166,6 +180,8 @@ STRONG: dict[str, str] = {
     "email": """
         correo correos email emails e_mail mail mails mailing inbox bandeja_de_entrada gmail outlook asunto
         subject_line
+       
+        reply_to
         """,
     "marketing-copy": """
         copy copywriting slogan slogans eslogan eslogans hashtag* anuncio anuncios ad_copy google_ads marketing
@@ -179,6 +195,7 @@ STRONG: dict[str, str] = {
         monitorear_precios monitorea_los_precios monitorear_los_precios vigilar_precios rastrear_precios
         extraer_de_la_pagina extrae_de_la_pagina extraer_de_paginas extraer_de_sitios price_tracker price_monitoring
         track_prices monitor_prices
+        links_de_esta_pagina
         """,
     "mobile": """
         expo react_native reactnative swiftui kotlin flutter jetpack_compose android ios iphone ipad xcode
@@ -197,11 +214,15 @@ STRONG: dict[str, str] = {
         video videos audio audios ffmpeg subtitulos subtitles gif gifs miniatura miniaturas thumbnail*
         transcribir transcribe voiceover locucion text_to_speech png jpg jpeg webp retoca* musica_de_fondo
         storyboard logotipo
+        remove_background
+        quitar_fondo sin_fondo
         """,
     "translation": """
         traduce traducir traduccion traducciones traducido translate translating translation translations
         translator translators traductor traductores localizar localiza localizacion localization localize
         localise i18n l10n rtl right_to_left internacionalizacion multilingue multilingual idiomas ingles_tecnico
+        traduc* como_se_dice
+        de_espanol_a al_ingles a_ingles al_espanol to_english to_spanish
         """,
     "user-research": """
         usabilidad usability ux_research user_research investigacion_de_usuarios grupo_focal focus_group
@@ -209,6 +230,7 @@ STRONG: dict[str, str] = {
         user_interview* usuarios_simulados usuarios_ficticios usuarios_simulados gente_simulada simulated_users
         simulate_users simular_usuarios simula_usuarios user_simulation simulated_persona* personas_simuladas
         encuesta_a_usuarios survey_users
+        personas interview_script encuesta survey
         """,
 }
 
@@ -227,20 +249,25 @@ WEAK: dict[str, str] = {
         footer menu card cards boton botones button buttons animat* scroll celular mobile tablet tablets safari
         navegador hero galeria sitio alinea alineal* alinear centrar center formulario dashboard rediseno redisena
         diseno disena disenia disenar redisena se_ve favicon tablas
+        click clic
+        hooks hook
         """,
     "backend-api": """
         api migracion migraciones migration migrations schema esquema consulta tabla indice servidor server ruta
         route token tokens tokens caching cache columna post downtime sqlalchemy usuarios
         servicio exponer
+        cors headers
         """,
     "data": """
         excel columna columnas limpia limpiar limpi* une table datos data analisis analiza
         analiz* media promedio nulos modelo train indicadores dashboard tendencia ventas distribucion
         regresion mean median average
+        accuracy regresion_logistica significativ* groupby merge
         """,
     "devops": """
         render produccion production dominio https cloudflare release servidor alertas configura configurar
         configure variables automatiza ci_cd monitor environment workflow workflows yml yaml
+        dockerize multi_stage image
         """,
     "docs": """
         tutorial comentarios comentario comment comments document guia instalacion typo explica funcion clase
@@ -249,11 +276,13 @@ WEAK: dict[str, str] = {
     "refactor": """
         lint javascript typescript divide dividir split legible readable mantenible async await migrate migra callbacks black formato
         imports duplicado duplicated duplicate repo codigo logic modulos module extract variables
+        typescript horrible nightmare
         """,
     "security": """
         audit audita auditoria audit* llaves keys password passwords contrasena contrasenas expuesta expuestas
         expuesto expuestos exposed filtraron leaked permisos permission permissions puertos commit repo
         repositorio vulnerable dependencias
+        ssh rotate rotar scrub login saltar
         """,
     "git": """
         github pull checkout tag etiqueta etiqueta conflictos deshaz origin main
@@ -262,6 +291,7 @@ WEAK: dict[str, str] = {
         librerias libreria library libraries biblioteca bibliotecas benchmark evaluate evalua existe busca
         mejor opciones options open_source herramientas tools paquetes packages framework estudio mercado
         find encuentra
+        herramientas existen que_herramientas
         """,
     "documents": """
         word excel spreadsheet documento adjunto adjuntos plantilla hoja formulas archivo ortografia carta imprimir
@@ -281,6 +311,7 @@ WEAK: dict[str, str] = {
         extrae extraer extract baja bajar descarga descargar download paginas sitio website portal html enlaces
         links precios automaticamente playwright puppeteer requests obten obtener fetch parse parsea script
         articulos blog titulos
+        bajame resenas reviews google_maps
         """,
     "mobile": """
         app apps movil moviles celular nativa nativo native tienda push camara notificaciones
@@ -288,10 +319,12 @@ WEAK: dict[str, str] = {
     "ai-llm": """
         modelo model agente agent agentes agents prompt token tokens contexto context inteligencia claude
         asistente assistant bot embeddings sdk juez judge respuestas
+        eval langgraph
         """,
     "media": """
         imagen imagenes foto fotos fotografia logo podcast grabacion recording svg edita editar corta recorta recortar comprime comprimir convierte convert resize redimensiona youtube
         tiktok musica music sonido sound ruido noise calidad quality grabar record clip clips pelicula
+        fondo
         """,
     "translation": """
         idioma idiomas ingles frances aleman portugues japones english french german portuguese japanese
@@ -319,24 +352,34 @@ NEGATIVE: dict[str, list[tuple[str, float]]] = {
         ("powerpoint", -1.0),
         ("diapositiva*", -1.0),
         ("slide*", -1.0),
+        ("links", -1.0),
+        ("enlaces", -1.0),
         ("capitulo", -1.0),
         ("nativ*", -1.0),
         ("expo", -1.0),
     ],
+    "email": [("unitari*", -1.0), ("e2e", -1.0), ("pandas", -1.0), ("dataframe*", -1.0), ("dfs", -1.0)],
+    "security": [("mock*", -1.0)],
+    "documents": [("rag", -1.0), ("embedding*", -1.0), ("lib", -1.0), ("libreria", -1.0), ("library", -1.0)],
+    "data": [("helm", -1.0), ("k8s", -1.0), ("docker*", -1.0)],
     "git": [("pdf", -1.0), ("pdfs", -1.0), ("docx", -1.0)],
     "documents": [("dataframe", -1.0), ("pandas", -1.0), ("csv", -0.5)],
     "marketing-copy": [("arquetipo*", -1.0)],
-    "docs": [("traduce", -1.0), ("translate", -1.0)],
     "media": [("translate*", -1.0), ("traduc*", -1.0)],
-    "data": [("lenguaje", -0.5), ("prompt*", -1.0)],
+    "data": [("lenguaje", -0.5), ("prompt*", -1.0), ("helm", -1.0), ("k8s", -1.0)],
     "devops": [("llm", -1.0), ("rag", -1.0), ("agent*", -0.5)],
-    "backend-api": [("prompt*", -1.0), ("llm", -1.0)],
-    "research": [("clima", -1.0), ("pelicula", -1.0), ("trabajo", -0.5), ("dataset*", -1.0), ("csv", -1.0)],
+    "backend-api": [("prompt*", -1.0), ("llm", -1.0), ("injection", -1.0), ("inyeccion", -1.0), ("vulnerab*", -1.0), ("csrf", -1.0), ("xss", -1.0), ("documentation", -1.0), ("docker*", -1.0)],
+    "research": [("trabajo", -0.5), ("dataset*", -1.0), ("csv", -1.0)],
 }
+
+# Clear non-software contexts: a distinct hit lowers EVERY category (jokes, chess, weather, pets, personal life).
+NON_TECH = "clima chess ajedrez futbol soccer feelings sentimientos horoscopo my_life mi_vida my_cat my_dog mi_gato mi_perro"
 
 # Phrases whose tokens do not count for the category (traps).
 EXCLUDE: dict[str, list[str]] = {
     "testing": [
+        "t test",
+        "ttest",
         "test my",
         "test me",
         "test your",
@@ -375,6 +418,8 @@ EXCLUDE: dict[str, list[str]] = {
     "debugging": ["fix typo", "fix the typo", "arregla la ortografia", "corrige la ortografia", "corrige el texto"],
     "documents": ["pagina web", "pagina de inicio"],
     "git": [
+        "github action",
+        "github actions",
         "push notification",
         "push notifications",
         "notificaciones push",
@@ -386,8 +431,7 @@ EXCLUDE: dict[str, list[str]] = {
         "merge all",
     ],
     "refactor": ["simplifica este texto", "simplify this text", "limpia las columnas", "limpia los datos"],
-    "research": ["compara el clima", "investiga por que", "investiga porque"],
-    "data": ["helm chart"],
+    "research": ["investiga por que", "investiga porque"],
     "backend-api": [
         "sql injection",
         "inyeccion sql",
@@ -456,6 +500,7 @@ def _build(table: dict[str, str]) -> dict[str, list[tuple[str, tuple]]]:
 _STRONG = _build(STRONG)
 _WEAK = _build(WEAK)
 _NEGATIVE = {cat: [(r, _compile(r), w) for r, w in rules] for cat, rules in NEGATIVE.items()}
+_NON_TECH = [_compile(r) for r in NON_TECH.split()]
 _EXCLUDE = {cat: [_compile(r) for r in rules] for cat, rules in EXCLUDE.items()}
 
 
@@ -483,6 +528,8 @@ def scores(text: str) -> dict[str, float]:
         for _, rule, weight in _NEGATIVE.get(category, ()):
             if find_matches(words, rule):
                 total += weight
+        if total > 0 and any(find_matches(words, r) for r in _NON_TECH):
+            total -= 1.0
         if total > 0:
             result[category] = round(total, 3)
     return result
