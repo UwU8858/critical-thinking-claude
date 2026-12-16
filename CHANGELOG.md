@@ -6,6 +6,46 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
+Recommends what helps: an offline index of about 20,000 candidates, and Claude chooses from them. Only **adds**
+fields: `schema_version` stays 1, the `task` field of offers stays, the journal still keeps no prompt text by default.
+
+### Search: measured on the holdout (23 requests never used for tuning)
+
+| | precision@5 | at least one useful in the top 5 |
+|---|---|---|
+| 0.6.0 | 0.336 | 70 % |
+| 0.7.0, script only | 0.602 | 96 % |
+| 0.7.0, Claude chooses from the first 20 | **0.701** | **100 %** |
+
+0.6.0 replayed on the same recorded answers with today's labels (with the old labels it scored 0.354 and 77 %).
+Method, labels and limits: [docs/evals.md](docs/evals.md).
+
+### Added
+- **Candidate index** `data/index.jsonl.gz` (1.8 MB, 19,780 entries: skills, plugins, MCP servers): GitHub topics
+  such as `claude-skills` and `claude-code-plugin`, curated lists with an open license and the plugin marketplaces of
+  indexed repositories (one entry per plugin, `owner/repo:plugin`, with its `install` command). Metadata only, never
+  the content of a skill. `scripts/index.py` searches it offline (BM25 with a light stemmer); its 50 best matches
+  join the GitHub results (`source: "index"`). Without network the index still answers.
+- `scripts/build_index.py` rebuilds it with `gh api` (or `GITHUB_TOKEN`), pausing between searches; `--check` fails
+  after 30 days. The `refresh-index.yml` workflow rebuilds it monthly and opens a pull request with the holdout score
+  (the repository must allow GitHub Actions to create pull requests).
+- `search_github.py --brief`: the first candidates one per line, short, for Claude to read; results carry `kind`.
+- `eval_search.py --picks` scores what Claude chose from the first 20 candidates (recorded in
+  `tests/data/search_eval/rerank_picks.json`) and fails `--min` when a pick is no longer in the current pool;
+  `--export-pools`, `--no-index`, `--index`. `eval_categorize.py --predictions` scores recorded categories.
+- Recommendation entries accept an optional `categories` list.
+
+### Changed
+- **Claude chooses.** Step 4 of the skill runs the search with `--limit 20 --brief` and asks Claude to keep at most
+  five candidates that do the job, best first, or say that nothing fits; the script's order is only a first guess.
+- **Claude names the category** (step 2) and passes it with `--category`; then the rules no longer pick the search
+  terms. On the `external` split Claude scores macro F1 0.941 against 0.685 for the rules, which stay for the
+  journal hook.
+- `tests/data/search_eval/responses.json` is now `responses.json.gz`, pruned to what the measurements use (1.5 MB,
+  was 9 MB); the summary is identical. 940 new candidates were labeled (see `docs/evals.md`).
+
 ## [0.6.0] - 2026-12-16
 
 Better search results, measured; a journal that keeps no prompt text by default; type checks and format checks in CI.
@@ -279,7 +319,8 @@ First public version.
 - `scripts/report.py`: one JSON document with profile, latest recommendations and latest scans.
 - Unit tests (standard library `unittest`) and a GitHub Actions workflow for Python 3.10 to 3.12.
 
-[Unreleased]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.4.0...v0.4.1

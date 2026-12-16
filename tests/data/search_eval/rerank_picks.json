@@ -1,0 +1,273 @@
+{
+ "1": [
+  "wshobson/agents:cicd-automation",
+  "jeremylongshore/tons-of-skills-marketplace:ci-cd-pipeline-builder",
+  "claude-plugins-official:render",
+  "ahmedasmar/devops-claude-skills:ci-cd"
+ ],
+ "2": [
+  "claude-plugins-official:zyte-web-data",
+  "yfe404/web-scraper",
+  "claude-plugins-official:firecrawl",
+  "claude-plugins-official:brightdata-plugin"
+ ],
+ "3": [
+  "claude-plugins-official:intuit-quickbooks"
+ ],
+ "4": [
+  "genieincodebottle/parsemypdf"
+ ],
+ "5": [
+  "claude-plugins-official:security-guidance",
+  "jeremylongshore/tons-of-skills-marketplace:security-test-scanner",
+  "sinewaveai/agent-security-scanner-mcp"
+ ],
+ "6": [
+  "scrolltide/ai-studio-skill:sections",
+  "Luispitik/ux-ui-premium-direction-style-selector",
+  "alirezarezvani/claude-skills:landing"
+ ],
+ "7": [
+  "TheBushidoCollective/han:playwright",
+  "alirezarezvani/claude-skills:pw",
+  "willcoliveira/qualiow-playwright-skills",
+  "neonwatty/qa-skills",
+  "jeremylongshore/tons-of-skills-marketplace:e2e-test-framework"
+ ],
+ "8": [
+  "antvis/mcp-server-chart",
+  "hustcc/mcp-echarts",
+  "microsoft/flint-chart",
+  "antvis/chart-visualization-skills"
+ ],
+ "9": [
+  "rshankras/claude-code-apple-skills",
+  "hmohamed01/swift-development",
+  "Xopoko/build-swift-apps",
+  "signerlabs/ShipSwift",
+  "Prisma-Labs-Dev/apple-skills"
+ ],
+ "10": [
+  "rohitg00/awesome-claude-code-toolkit:rag-builder",
+  "Zhongye1/KnowAgenticRAG",
+  "jerry-ai-dev/MODULAR-RAG-MCP-SERVER",
+  "ggozad/haiku.rag"
+ ],
+ "11": [
+  "daymade/claude-code-skills:i18n-expert",
+  "alirezarezvani/claude-skills:i18n-localization",
+  "secondsky/claude-skills:internationalization-i18n",
+  "taahamahdi/i18n-ai-translate"
+ ],
+ "12": [],
+ "13": [
+  "rediumvex/social-media-caption-generator-claude",
+  "stevenflanagan1/social-ai-team",
+  "dgtldept/claude-marketing:content",
+  "coreyhaines31/marketingskills"
+ ],
+ "16": [
+  "secondsky/claude-skills:api-testing",
+  "wshobson/agents:unit-testing",
+  "jeremylongshore/tons-of-skills-marketplace:unit-test-generator",
+  "buer2233/ai-api-test-skill",
+  "jeremylongshore/tons-of-skills-marketplace:api-test-automation"
+ ],
+ "17": [
+  "leejpsd/typescript-react-nextjs-patterns",
+  "Ormus-Solutions/LibreUIUX-Claude-Code:error-debugging"
+ ],
+ "18": [
+  "abdiraimov-otabek/dashboard-design-skill",
+  "scrolltide/ai-studio-skill:ui",
+  "larashero3-dotcom/lieflat-charts",
+  "caylent/tufte-data-viz"
+ ],
+ "19": [
+  "wshobson/agents:cicd-automation",
+  "jeremylongshore/tons-of-skills-marketplace:ci-cd-pipeline-builder",
+  "ahmedasmar/devops-claude-skills:ci-cd",
+  "rohitg00/awesome-claude-code-toolkit:deploy-pilot",
+  "alirezarezvani/claude-skills:docker-development"
+ ],
+ "20": [
+  "anthropic-agent-skills:xlsx",
+  "cabbage2000-lab/data-analysis-skills",
+  "saineshnakra/automated-data-analyst",
+  "jeremylongshore/tons-of-skills-marketplace:data-visualization-creator"
+ ],
+ "21": [
+  "rohitg00/awesome-claude-code-toolkit:doc-forge",
+  "wshobson/agents:documentation-generation",
+  "ccplugins/awesome-claude-code-plugins:openapi-expert",
+  "composio-community/awesome-claude-plugins:documentation-generator",
+  "jeremylongshore/tons-of-skills-marketplace:api-documentation-generator"
+ ],
+ "22": [
+  "lufox-digital/claude-code-marketplace:php-modernization",
+  "Piebald-AI/claude-code-lsps:php-lsp",
+  "jeremylongshore/tons-of-skills-marketplace:code-cleanup",
+  "claude-plugins-official:serena"
+ ],
+ "23": [
+  "soyenriquerocha/cyber-neo",
+  "Ray0907/security-scan",
+  "wshobson/agents:security-scanning",
+  "claude-plugins-official:aikido",
+  "AgentSecOps/SecOpsAgentKit"
+ ],
+ "24": [
+  "taovc/pr-cockpit",
+  "daymade/claude-code-skills:github-review-pr",
+  "simion/reviewd",
+  "mimfort/rag_for_git",
+  "agynio/gh-pr-review"
+ ],
+ "25": [],
+ "26": [
+  "fcakyon/claude-codex-settings:stripe-skills",
+  "wshobson/agents:payment-processing",
+  "adityayaduvanshi/Full-Stack-Music-Web-App",
+  "claude-plugins-official:supabase",
+  "secondsky/claude-skills:payment-gateway-integration"
+ ],
+ "27": [
+  "fcakyon/claude-codex-settings:anthropic-office-skills",
+  "daymade/claude-code-skills:daymade-docs",
+  "tfriedel/claude-office-skills"
+ ],
+ "28": [
+  "alirezarezvani/claude-skills:email-pair",
+  "anthropics/knowledge-work-plugins:sales",
+  "ericporres/email-triage-plugin"
+ ],
+ "29": [
+  "yfe404/web-scraper",
+  "firecrawl/firecrawl-mcp-server"
+ ],
+ "30": [
+  "alirezarezvani/claude-skills:i18n-localization"
+ ],
+ "31": [
+  "alirezarezvani/claude-skills:google-workspace-cli",
+  "kaijiabo/open-sunsama"
+ ],
+ "32": [
+  "jeremylongshore/tons-of-skills-marketplace:test-environment-manager",
+  "jeremylongshore/tons-of-skills-marketplace:integration-test-runner"
+ ],
+ "33": [
+  "leejpsd/typescript-react-nextjs-patterns"
+ ],
+ "34": [
+  "jeremylongshore/tons-of-skills-marketplace:design-to-code",
+  "claude-plugins-official:figma",
+  "TheBushidoCollective/han:figma"
+ ],
+ "35": [
+  "antonbabenko/terraform-skill",
+  "aws-samples/sample-apex-skills",
+  "alirezarezvani/claude-skills:terraform-patterns",
+  "LukasNiessen/terrashark",
+  "claude-plugins-official:terraform"
+ ],
+ "36": [
+  "rohitg00/awesome-claude-code-toolkit:rag-builder"
+ ],
+ "37": [
+  "awkoy/notion-mcp-server",
+  "Grey-Iris/easy-notion-mcp"
+ ],
+ "38": [
+  "mangools/seo-skills",
+  "seranking/seo-skills",
+  "davepoon/buildwithclaude:seo-tools-by-crakseo",
+  "seo-skills/seo-audit-skill",
+  "beyondtahir/beyondseo"
+ ],
+ "39": [
+  "anthropic-agent-skills:pptx",
+  "siril9/presentation-skill",
+  "wshobson/agents:pptx-deck-creation",
+  "anthropic-agent-skills:xlsx",
+  "addsumtech/slides_maker"
+ ],
+ "40": [
+  "AugustusW/audio-tldr-skill",
+  "yuwen-cool/yw-transcribe",
+  "MarcosNahuel/antigravity-plugin-cc"
+ ],
+ "41": [
+  "jame581/GodotPrompter",
+  "bgrenat/godot-game-dev-studio",
+  "vl4dt/godot-skills"
+ ],
+ "42": [
+  "alirezarezvani/claude-skills:a11y-audit",
+  "kinti/achander",
+  "ngocanhnckh/renderlint",
+  "rohitg00/awesome-claude-code-toolkit:a11y-audit"
+ ],
+ "43": [],
+ "44": [
+  "athola/claude-night-market:herald"
+ ],
+ "45": [],
+ "46": [],
+ "47": [
+  "Owl-Listener/designer-skills:design-research",
+  "polar-bear-org/claude-skills:ux-research-pack",
+  "phuryn/pm-skills:pm-market-research",
+  "polar-bear-org/claude-skills:design-thinking-pack"
+ ],
+ "48": [
+  "fcakyon/claude-codex-settings:modern-web-guidance",
+  "GuppyTheCat/obsidian-clipper-template-creator"
+ ],
+ "49": [
+  "anthropic-agent-skills:pdf",
+  "appautomaton/document-SKILLs",
+  "fcakyon/claude-codex-settings:openai-office-skills",
+  "ComPDFKit/compdf-mcp"
+ ],
+ "50": [
+  "alirezarezvani/claude-skills:helm-chart-builder",
+  "jeremylongshore/tons-of-skills-marketplace:helm-chart-generator",
+  "jeremylongshore/tons-of-skills-marketplace:kubernetes-deployment-creator",
+  "foxj77/claude-code-skills",
+  "ccplugins/awesome-claude-code-plugins:deployment-engineer"
+ ],
+ "51": [
+  "secondsky/claude-skills:idempotency-handling"
+ ],
+ "52": [
+  "AgriciDaniel/claude-repurpose",
+  "cbrock84/headcount:marketing",
+  "davepoon/buildwithclaude:personaxpand-social-media-skills",
+  "davepoon/buildwithclaude:voicemoat-skills",
+  "davepoon/buildwithclaude:ravenpost"
+ ],
+ "53": [
+  "MykytaStel/repopilot",
+  "avenoxai/avenoxskills"
+ ],
+ "54": [
+  "tonylofgren/aurora-smart-home",
+  "komal-SkyNET/claude-skill-homeassistant",
+  "Coolver/home-assistant-vibecode-agent",
+  "voska/hass-mcp",
+  "dcb/homeassistant-claude-kit"
+ ],
+ "55": [
+  "zaferayan/skills",
+  "secondsky/claude-skills:react-native-skills"
+ ],
+ "56": [
+  "MakeMyClip/editor",
+  "artemisln/edit-reel",
+  "6missedcalls/video-editing-skill",
+  "joeseesun/qiaomu-cut-skill",
+  "riecodes/free247editor"
+ ],
+ "57": []
+}

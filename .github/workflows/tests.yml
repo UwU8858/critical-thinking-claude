@@ -33,8 +33,11 @@ jobs:
         run: |
           python scripts/eval_categorize.py --split test --min-f1 0.90
           python scripts/eval_categorize.py --split external --min-f1 0.65
+          python scripts/eval_categorize.py --split external --predictions tests/data/claude_categories_external.jsonl --min-f1 0.90
       - name: Check the search against recorded GitHub answers (held-out requests)
-        run: python scripts/eval_search.py --split holdout --mode claude --min 0.33
+        run: |
+          python scripts/eval_search.py --split holdout --mode claude --min 0.55
+          python scripts/eval_search.py --split holdout --picks tests/data/search_eval/rerank_picks.json --min 0.70
 
   lint:
     name: lint and repository checks
@@ -58,4 +61,5 @@ jobs:
             if git check-ignore -q "$probe"; then echo "$probe is ignored by .gitignore"; exit 1; fi
           done
           git ls-files --error-unmatch tests/data/prompts_eval.jsonl tests/data/search_eval/prompts.jsonl \
-            tests/data/search_eval/responses.json tests/data/search_eval/labels.json data/catalog.json
+            tests/data/search_eval/responses.json.gz tests/data/search_eval/labels.json data/catalog.json \
+            data/index.jsonl.gz tests/data/claude_categories_external.jsonl tests/data/search_eval/rerank_picks.json

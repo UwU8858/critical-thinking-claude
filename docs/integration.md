@@ -513,6 +513,13 @@ has the fields above plus `status` (`ok`, `not_found`, `rate_limited`, `unreacha
 `forks`, `created_at`, `archived`, `open_issues`, `cached` and `summary`. Recommendation entries accept the same
 optional `stars`, `pushed_at`, `license`, `owner_type` and `trust`.
 
+Since 0.7.0 (only additions): a `search_github.py` result may have `source: "index"` (it came from the offline
+candidate index `data/index.jsonl.gz`), `kind` (`skill`, `plugin`, `mcp` or `repo`) and, for a plugin of a
+third-party marketplace (`full_name` `owner/repo:plugin`), `install`. `--brief` prints the same payload with short
+results (`rank`, `full_name`, `kind`, `description`, `topics`, `stars`, `pushed_at`, `trust`, `source`, `url`,
+`install`), one per line, without `terms`, `note`, `categories` and `query`. Recommendation entries accept an
+optional `categories` list (the categories Claude chose; unknown names are dropped).
+
 Status changes: `pending` to `running` when `--yes` starts the run, then `done` or `failed`; `pending` or
 `failed` to `dismissed` with `offer.py dismiss`. A `failed` offer can be run again. `done`, `running` and
 `dismissed` offers cannot be run.

@@ -87,10 +87,10 @@ cuando una fuente oficial sale marcada. Lee el hallazgo antes de decidir, o
 **¿Manda mis prompts a algún lado?** No. La bitácora se queda en `~/.critical-thinking/` y por defecto ni siquiera
 guarda el texto (ver Instalación). A GitHub solo van las palabras cortas de búsqueda en inglés y `owner/name`.
 
-**¿Qué tan buena es la búsqueda?** Se mide: `python3 scripts/eval_search.py` repite respuestas grabadas de GitHub
-para 57 peticiones en español, inglés y mezcladas, etiquetadas a mano, y da la precisión@5 (cuántos de los primeros
-cinco resultados sirven). CI falla si la parte reservada baja del mínimo. Las cifras están en el
-[changelog](CHANGELOG.md).
+**¿Qué tan buena es la búsqueda?** Medida en 23 peticiones reservadas, nunca usadas para ajustar: **al menos un
+resultado útil en el top 5: 100 %** (23 de 23) cuando Claude elige entre los 20 primeros candidatos, 96 % con el
+orden del script solo; precisión@5 0.70. Es una muestra chica y la elección de Claude se midió una vez: método y
+límites en [docs/evals.md](docs/evals.md) (en inglés). CI falla si la cifra grabada baja.
 
 ## Enlaces
 

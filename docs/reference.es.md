@@ -55,7 +55,8 @@ flowchart LR
 | `scripts/journal.py` | Escribe y resume la bitácora: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `classify`, `export`. |
 | `scripts/classify.py` | Detecta la categoría de una tarea (español, inglés o mezcla) y da sus términos de búsqueda en inglés. |
 | `scripts/eval_categorize.py` | Mide el clasificador con `tests/data/prompts_eval.jsonl` (precisión, exhaustividad, F1). |
-| `scripts/search_github.py` | Busca en el catálogo curado y en GitHub con las búsquedas en inglés de Claude (o frases sacadas de la petición), ordena primero por relevancia, etiqueta la confianza y guarda las respuestas 24 h. |
+| `scripts/index.py` | El índice de candidatos sin red `data/index.jsonl.gz` (unas 20 000 skills, plugins y repositorios, solo metadatos) y su búsqueda BM25. `scripts/build_index.py` lo regenera desde fuentes públicas; un flujo mensual abre un pull request con la actualización. |
+| `scripts/search_github.py` | Busca en el índice de candidatos, en el catálogo curado y en GitHub con las búsquedas en inglés de Claude (o frases sacadas de la petición), ordena primero por relevancia, etiqueta la confianza y guarda las respuestas 24 h. |
 | `scripts/reputation.py` | Estrellas, último push, licencia y dueño de un repositorio, y un nivel de confianza: official, established, emerging, unknown, stale. |
 | `scripts/scan_skill.py` | Escáner estático de riesgo para una carpeta de skill o plugin. |
 | `scripts/report.py` | Un solo JSON con el perfil, las últimas recomendaciones, los últimos escaneos y las últimas comparaciones. |
@@ -145,6 +146,11 @@ y `external` (120 pedidos), escrita y etiquetada por alguien que nunca vio las r
 macro en la 0.6.0: dev 0.968, test **0.943**, external **0.685**. La diferencia es real: otras personas lo dicen de
 formas que las reglas no conocen, así que con pedidos reales espera cerca de 0.7; agrega tus fallos al conjunto.
 
+Desde la 0.7.0 la skill le pide a **Claude** que nombre la categoría (paso 2) y se la pasa a la búsqueda con
+`--category`; en la misma parte `external` la elección de Claude da F1 macro **0.941** (grabada en
+`tests/data/claude_categories_external.jsonl`, calificada con `eval_categorize.py --predictions`). Las reglas se quedan
+para el hook de la bitácora, que no puede preguntarle al modelo, y para `search_github.py --task` sin `--category`.
+
 ### Confianza: estrellas y reputación
 
 Por omisión no se te ofrece nada desconocido, abandonado o inestable. `reputation.py` lee estrellas, forks, último
@@ -174,11 +180,23 @@ e2e testing" --query "end-to-end testing" --tech playwright --task "<petición>"
 saca hasta tres frases de la petición en cualquier idioma (traduce las palabras en español con un glosario pequeño; una
 petición sin categoría conocida igual busca con sus propias palabras).
 
-**Fuentes.** Primero el catálogo sin red `data/catalog.json`: el marketplace oficial de plugins de Anthropic y
-`anthropics/skills` (`source: "catalog"`, `trust: "official"`, con el comando `install`; se regenera con
-`python3 scripts/build_catalog.py`). Luego GitHub, en orden de mejor coincidencia: por cada frase, `<frase> skill` y
-`<frase> claude` en nombre, descripción y temas (seis búsquedas como máximo), con `gh api` si la CLI de GitHub tiene
-sesión (30 por minuto) y con la API pública si no (10 por minuto).
+**Fuentes.** Primero el índice de candidatos sin red `data/index.jsonl.gz` (desde la 0.7.0): unas 20 000 skills,
+plugins, servidores MCP y repositorios con al menos 20 estrellas y un push en los últimos 18 meses, encontrados por
+temas de GitHub (`claude-skills`, `agent-skills`, `claude-code-plugin` y parecidos), listas curadas con licencia
+abierta y los marketplaces de plugins de los repositorios indexados (una entrada por plugin, `dueño/repo:plugin`, con
+su comando `install`). Solo guarda metadatos (nombre, descripción, temas, estrellas redondeadas hacia abajo, mes del
+último push, licencia), nunca el contenido de una skill. Las 50 mejores coincidencias BM25 de las frases entran al
+orden (`source: "index"`). Luego el catálogo sin red `data/catalog.json`: el marketplace oficial de plugins de
+Anthropic y `anthropics/skills` (`source: "catalog"`, `trust: "official"`, con el comando `install`; se regenera con
+`python3 scripts/build_catalog.py`). Luego GitHub, en vivo, en orden de mejor coincidencia: por cada frase,
+`<frase> skill` y `<frase> claude` en nombre, descripción y temas (seis búsquedas como máximo), con `gh api` si la
+CLI de GitHub tiene sesión (30 por minuto) y con la API pública si no (10 por minuto). Sin red, el índice y el
+catálogo siguen respondiendo.
+
+**Claude elige.** Con `--brief --limit 20` la búsqueda imprime los 20 mejores candidatos, uno por línea (nombre,
+tipo, descripción, temas, estrellas, confianza, enlace). La skill le pide a Claude leerlos y quedarse con cinco como
+máximo que hagan el trabajo, del mejor al peor, o decir que nada sirve; el orden del script es solo una primera
+propuesta. No cuesta llamadas extra a la API: Claude ya está en la sesión.
 
 **Primero la relevancia.** `relevance` (0 a 1) pregunta si el nombre, la descripción y los temas cubren el *trabajo*
 de las frases: sus palabras que no son tecnologías. Cada palabra pesa según qué tan rara es entre todos los
@@ -212,8 +230,8 @@ sobre seguridad.**
 
 **Medido.** `python3 scripts/eval_search.py` repite respuestas grabadas de GitHub para 57 peticiones etiquetadas a
 mano y da la precisión@5 y la utilidad@5 (pedidos con al menos un resultado útil entre los cinco primeros) de una
-parte para ajustar y otra reservada (`--details` solo lista la parte para ajustar). En la 0.6.0, con las consultas de
-Claude, la parte reservada da precisión@5 0.354 y utilidad@5 0.773 (0.5.0: 0.210 y 0.545); ver el CHANGELOG.
+parte para ajustar y otra reservada (`--details` solo lista la parte para ajustar); `--picks` califica lo que Claude
+eligió de los 20 primeros candidatos. Método, cifras y límites: [evals.md](evals.md) (en inglés).
 `--impl ruta/a/search_github.py` mide otra versión; `--record` pide a GitHub las respuestas que falten.
 
 ## Compara antes de instalar

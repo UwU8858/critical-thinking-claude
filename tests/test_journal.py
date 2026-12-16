@@ -299,6 +299,12 @@ class RecommendationTests(JournalTestCase):
         entry = journal.build_recommendation_entry({"task": "x", "outcome": "banana"})
         self.assertEqual(entry["outcome"], "none")
 
+    def test_the_category_claude_chose_is_kept_only_when_it_is_a_known_one(self):
+        entry = journal.build_recommendation_entry({"task": "x", "categories": ["debugging", "nonsense", "frontend"]})
+        self.assertEqual(entry["categories"], ["debugging", "frontend"])
+        self.assertNotIn("categories", journal.build_recommendation_entry({"task": "x"}))
+        self.assertNotIn("categories", journal.build_recommendation_entry({"task": "x", "categories": "debugging"}))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -85,10 +85,10 @@ when an official source is flagged. Read the finding before deciding, or
 **Does it send my prompts anywhere?** No. The journal stays in `~/.critical-thinking/` and by default does not even
 keep the text (see Install). Only the short English search words and `owner/name` go to GitHub.
 
-**How good is the search?** It is measured, not guessed: `python3 scripts/eval_search.py` replays recorded GitHub
-answers for 57 requests in Spanish, English and both, labeled by hand, and reports precision@5 (how many of the first
-five results are useful). CI fails if the held-out part drops below the minimum. Numbers are in the
-[changelog](CHANGELOG.md).
+**How good is the search?** Measured on 23 held-out requests, never used for tuning: **at least one useful result in
+the top 5: 100 %** (23 of 23) when Claude chooses from the first 20 candidates, 96 % with the script's order alone;
+precision@5 0.70. It is a small sample, measured once for Claude's choice: method and limits in
+[docs/evals.md](docs/evals.md). CI fails if the recorded score drops.
 
 ## Links
 

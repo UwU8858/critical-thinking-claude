@@ -1,0 +1,62 @@
+name: refresh index
+
+# Once a month, rebuild data/index.jsonl.gz (the offline list of candidate skills and plugins) from its public sources and
+# open a pull request with the change and the search measurement. Nothing is merged automatically.
+on:
+  schedule:
+    - cron: "17 6 1 * *" # the 1st of each month, 06:17 UTC (each refresh adds a 1.8 MB file to the history)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: refresh-index
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Rebuild the index (GitHub search API, about 30 calls a minute)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/build_index.py
+      - name: Measure the search with the new index (recorded answers, no network)
+        run: |
+          {
+            echo "Weekly refresh of \`data/index.jsonl.gz\` by \`scripts/build_index.py\`."
+            echo
+            echo "New candidates are not labeled yet, so they count as not useful in this measurement:"
+            echo '```'
+            python scripts/eval_search.py --split holdout --mode claude || true
+            echo '```'
+            echo
+            echo "The recorded choices of Claude (\`rerank_picks.json\`) were made on the old candidates, so the"
+            echo "\`--picks\` check fails until they are recorded again: see docs/evals.md."
+          } > "$RUNNER_TEMP/body.md"
+      - name: Open a pull request if the index changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- data/index.jsonl.gz; then
+            echo "The index did not change."
+            exit 0
+          fi
+          branch="refresh-index-$(date -u +%Y-%m-%d)"
+          git switch -c "$branch"
+          git add data/index.jsonl.gz
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Refresh the candidate index"
+          git push origin "$branch"
+          # Needs "Allow GitHub Actions to create and approve pull requests" in the repository settings; without it
+          # the branch is still pushed and the pull request can be opened by hand.
+          gh pr create --base main --head "$branch" --title "Refresh the candidate index ($(date -u +%Y-%m-%d))" \
+            --body-file "$RUNNER_TEMP/body.md" \
+            || echo "::warning::Branch $branch was pushed, but the pull request could not be opened. Open it by hand."

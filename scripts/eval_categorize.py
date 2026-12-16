@@ -15,6 +15,10 @@ The macro average is the plain mean of the per-category F1 over every category p
     python3 scripts/eval_categorize.py --split dev --errors
     python3 scripts/eval_categorize.py --json
     python3 scripts/eval_categorize.py --split external --min-f1 0.7     (CI: exit 1 below the minimum)
+    python3 scripts/eval_categorize.py --split external --predictions tests/data/claude_categories_external.jsonl
+
+``--predictions`` scores categories chosen by someone else instead of the rules: a JSONL file of ``{"id",
+"categories"}`` (since 0.7.0, the categories Claude chose under the skill's step 2, recorded once).
 
 Python 3.10+, standard library only.
 """
@@ -117,6 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="evaluate one split (default: dev, test and external, shown separately)",
     )
     parser.add_argument("--journal", help="path to another journal.py, to measure an older version")
+    parser.add_argument("--predictions", help="JSONL of {id, categories} to score instead of the rules")
     parser.add_argument("--errors", action="store_true", help="list the mistakes (dev split only)")
     parser.add_argument("--json", action="store_true", help="print JSON instead of a table")
     parser.add_argument("--min-f1", type=float, help="exit 1 if the macro F1 of a chosen split is below this")
@@ -127,6 +132,21 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     rows = load_dataset(Path(args.data))
     categorize = load_categorizer(args.journal)
+    if args.predictions:
+        chosen = {row["id"]: list(row.get("categories") or []) for row in load_dataset(Path(args.predictions))}
+        by_text = {row["text"]: row["id"] for row in rows}
+        missing = [
+            row["id"]
+            for row in rows
+            if row["id"] not in chosen and (args.split in (None, "all") or row.get("split") == args.split)
+        ]
+        if missing:
+            print(f"--predictions has no categories for {len(missing)} prompts of the chosen split(s)", file=sys.stderr)
+            return 2
+
+        def categorize(text: str) -> list[str]:
+            return chosen[by_text[text]] or ["other"]
+
     splits = [args.split] if args.split else ["dev", "test", "external"]
     if args.errors and any(s != "dev" for s in splits):
         print("--errors is only allowed with --split dev: the test split is not for tuning.", file=sys.stderr)

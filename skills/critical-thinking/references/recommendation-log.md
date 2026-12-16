@@ -5,7 +5,7 @@ Keep the text free of secrets. `outcome` is `reuse` (an option fits), `create` (
 
 ```bash
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/journal.py" log-recommendation <<'JSON'
-{"task": "<one-line task>", "outcome": "reuse", "options": [
+{"task": "<one-line task>", "categories": ["<category from step 2>"], "outcome": "reuse", "options": [
   {"name": "<name>", "kind": "plugin", "source": "<where from>", "url": "<link>",
    "signal": "<stars, growth, last update>", "stars": 1200, "pushed_at": "<ISO date>", "license": "MIT",
    "owner_type": "Organization", "trust": "established", "risk": "low", "why": "<one line>",

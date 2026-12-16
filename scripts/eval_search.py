@@ -6,8 +6,12 @@ Data, in ``tests/data/search_eval/``:
 * ``prompts.jsonl``: ``{"id", "text", "lang", "origin", "split", "queries", "tech"}``. ``split`` is ``dev`` (for
   tuning) or ``holdout`` (only for the final number: ``--details`` refuses to list it). ``queries`` and ``tech`` are
   what Claude wrote for the request when following the skill's instructions, written without seeing any results.
-* ``responses.json``: the GitHub answers, recorded once (``recorded_at``) and replayed: ``{"queries": {key: [names]},
-  "repos": {name: payload}, "by_prompt": {id: [keys]}}``. A query that was never recorded answers nothing.
+* ``responses.json.gz``: the GitHub answers, recorded once (``recorded_at``) and replayed: ``{"queries": {key: [names]},
+  "repos": {name: payload}, "by_prompt": {id: [keys]}}``. A query that was never recorded answers nothing. Since
+  0.7.0 it keeps only the queries the current search makes and the repositories they or the labels name.
+* ``rerank_picks.json`` (since 0.7.0): ``{id: [names]}``, what Claude chose from the first 20 candidates when
+  following the skill's step 4, recorded once (see ``docs/evals.md``). ``--picks`` measures them as mode ``rerank``.
+* The offline candidate index ``data/index.jsonl`` is searched too (``--no-index`` leaves it out).
 * ``labels.json``: ``{prompt id: {result id: 0, 1 or 2}}``, marked by hand from the name, description and topics
   only: 2 made for this task, 1 useful for it, 0 not useful. A result counts as acceptable with 1 or 2.
 
@@ -23,6 +27,8 @@ right (1.0) only when no acceptable result is known. Unlabeled results count as 
     python3 scripts/eval_search.py --impl /path/to/old/search_github.py      measure another version
     python3 scripts/eval_search.py --split dev --details                     per-request results (dev only)
     python3 scripts/eval_search.py --record                                   record missing answers (network)
+    python3 scripts/eval_search.py --split holdout --picks tests/data/search_eval/rerank_picks.json   (with Claude)
+    python3 scripts/eval_search.py --export-pools pools.json     the first 20 candidates per request, without labels
 
 Python 3.10+, standard library only.
 """
@@ -31,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import gzip
 import importlib.util
 import io
 import json
@@ -47,6 +54,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests" / "data" / "search_eval"
 K = 5
+POOL = 20  # candidates Claude reranks in the session (``--brief`` output of the search)
 MODES = ("task", "claude")
 EXTRA_ARGS: list[str] = []  # passed to every search (``--no-catalog`` in tests)
 
@@ -55,9 +63,26 @@ def load_jsonl(path: Path) -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def load_responses(folder: Path) -> dict:
+    """``responses.json.gz`` (shipped, compressed) or ``responses.json``."""
+    packed = folder / "responses.json.gz"
+    if packed.exists():
+        return json.loads(gzip.decompress(packed.read_bytes()).decode("utf-8"))
+    return json.loads((folder / "responses.json").read_text(encoding="utf-8"))
+
+
+def save_responses(folder: Path, responses: dict) -> Path:
+    """Compressed, with a fixed timestamp so the same data gives the same bytes."""
+    path = folder / "responses.json.gz"
+    raw = json.dumps(responses, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    path.write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
+    (folder / "responses.json").unlink(missing_ok=True)
+    return path
+
+
 def load_data(folder: Path = DATA) -> tuple[list[dict], dict, dict]:
     prompts = load_jsonl(folder / "prompts.jsonl")
-    responses = json.loads((folder / "responses.json").read_text(encoding="utf-8"))
+    responses = load_responses(folder)
     labels_file = folder / "labels.json"
     labels = json.loads(labels_file.read_text(encoding="utf-8")) if labels_file.exists() else {}
     return prompts, responses, labels
@@ -158,8 +183,8 @@ def fixed_datetime(moment: datetime) -> type:
     return Fixed
 
 
-def argv_for(prompt: dict, mode: str, impl: ModuleType) -> list[str]:
-    argv = ["--task", prompt["text"], "--limit", str(K), "--no-cache", *EXTRA_ARGS]
+def argv_for(prompt: dict, mode: str, impl: ModuleType, limit: int = K) -> list[str]:
+    argv = ["--task", prompt["text"], "--limit", str(limit), "--no-cache", *EXTRA_ARGS]
     if mode == "claude":
         queries = prompt.get("queries") or []
         if "--query" in impl.build_parser().format_help():  # 0.6.0 and later
@@ -172,7 +197,7 @@ def argv_for(prompt: dict, mode: str, impl: ModuleType) -> list[str]:
     return argv
 
 
-def run_one(impl: ModuleType, prompt: dict, mode: str, fetch: Replay, now: datetime) -> dict:
+def run_one(impl: ModuleType, prompt: dict, mode: str, fetch: Replay, now: datetime, limit: int = K) -> dict:
     """The search's JSON for one request (``{"results": []}`` if it exits with an error, as 0.5.0 did)."""
     out = io.StringIO()
     with contextlib.ExitStack() as stack:
@@ -182,30 +207,40 @@ def run_one(impl: ModuleType, prompt: dict, mode: str, fetch: Replay, now: datet
         stack.enter_context(contextlib.redirect_stdout(out))
         stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
         try:
-            impl.main(argv_for(prompt, mode, impl))
+            impl.main(argv_for(prompt, mode, impl, limit))
         except SystemExit:
             return {"results": [], "exit": "usage error"}
     return json.loads(out.getvalue())
 
 
 def offerable(responses: dict, now: datetime, minimum: str = "emerging") -> set[str]:
-    """Recorded repositories the default trust policy lets the search show (catalog entries always pass)."""
+    """Recorded repositories and index entries the default trust policy lets the search show (catalog entries, named
+    ``marketplace:plugin``, always pass)."""
     sys.path.insert(0, str(ROOT / "scripts"))
+    import index  # noqa: PLC0415
     import reputation  # noqa: PLC0415  (the current version: the policy is the yardstick, not the code under test)
 
+    repos = dict(responses.get("repos", {}))
+    for entry in index.load()["entries"]:
+        repos.setdefault(entry["id"], index.as_repo(entry))
     allowed = set()
-    for name, repo in responses.get("repos", {}).items():
+    for name, repo in repos.items():
         trust, _ = reputation.trust_level(
             repo.get("stargazers_count"),
             repo.get("pushed_at"),
             repo.get("archived"),
             (repo.get("license") or {}).get("spdx_id"),
-            official=reputation.is_official(name),
+            official=reputation.is_official(name.split(":")[0]),
             now=now,
         )
         if reputation.meets_minimum(trust, minimum):
             allowed.add(name)
     return allowed
+
+
+def is_catalog(name: str) -> bool:
+    """``claude-plugins-official:render`` (catalog) but not ``owner/repo:plugin`` (an index marketplace entry)."""
+    return ":" in name and "/" not in name.split(":")[0]
 
 
 def precision(shown: list[str], labels: dict, allowed: set[str] | None = None) -> tuple[float, int, list[str]]:
@@ -215,13 +250,25 @@ def precision(shown: list[str], labels: dict, allowed: set[str] | None = None) -
     (a 3-star repository) cannot be asked of the ranking, so it does not count as a known acceptable result."""
     top = shown[:K]
     hits = sum(1 for name in top if labels.get(name, 0) >= 1)
-    known = sum(1 for name, value in labels.items() if value >= 1 and (allowed is None or ":" in name or name in allowed))
+    known = sum(1 for name, value in labels.items() if value >= 1 and (allowed is None or is_catalog(name) or name in allowed))
     denominator = max(len(top), min(K, known))
     unlabeled = [name for name in top if name not in labels]
     return (1.0 if denominator == 0 else hits / denominator), hits, unlabeled
 
 
-def evaluate(impl: ModuleType, prompts: list[dict], responses: dict, labels: dict, modes: tuple[str, ...], record=None) -> dict:
+def evaluate(
+    impl: ModuleType,
+    prompts: list[dict],
+    responses: dict,
+    labels: dict,
+    modes: tuple[str, ...],
+    record=None,
+    picks: dict | None = None,
+    pool_size: int = K,
+) -> dict:
+    """One row per request and mode. With ``picks`` (``{request id: [names]}``, what Claude chose from the pool in
+    the session), also a ``rerank`` row per request: the picks are what is shown, and ``stale`` lists the picks
+    that are not in the current ``claude`` pool (recorded against another ranking)."""
     now = datetime.fromisoformat(responses.get("now") or "2026-12-16T00:00:00+00:00")
     allowed = offerable(responses, now)
     rows = []
@@ -234,14 +281,17 @@ def evaluate(impl: ModuleType, prompts: list[dict], responses: dict, labels: dic
             os.environ.pop("CT_MIN_TRUST", None)
             os.environ.pop("GITHUB_TOKEN", None)
             for prompt in prompts:
+                claude_pool: set[str] = set()
                 for mode in modes:
                     fetch = Replay(responses, live=record, prompt_id=str(prompt["id"]))
-                    payload = run_one(impl, prompt, mode, fetch, now)
+                    payload = run_one(impl, prompt, mode, fetch, now, max(K, pool_size))
                     missing.update(fetch.missing)
                     shown = [r.get("full_name") for r in payload.get("results", []) if r.get("full_name")]
                     mine = labels.get(str(prompt["id"]), {})
                     value, hits, unlabeled = precision(shown, mine, allowed)
-                    reachable = any(v >= 1 and (":" in n or n in allowed) for n, v in mine.items())
+                    reachable = any(v >= 1 and (is_catalog(n) or n in allowed) for n, v in mine.items())
+                    if mode == "claude":
+                        claude_pool = set(shown[:POOL])
                     rows.append(
                         {
                             "id": prompt["id"],
@@ -253,10 +303,45 @@ def evaluate(impl: ModuleType, prompts: list[dict], responses: dict, labels: dic
                             "reachable": reachable,
                             "shown": shown[:K],
                             "unlabeled": unlabeled,
-                            "pool": [r.get("full_name") for r in payload.get("results", [])],
+                            "pool": [
+                                impl.brief_result(r, n) if hasattr(impl, "brief_result") else brief(r)
+                                for n, r in enumerate(payload.get("results", [])[: max(K, pool_size)], 1)
+                            ],
+                        }
+                    )
+                if picks is not None and str(prompt["id"]) in picks:
+                    chosen = [str(n) for n in picks[str(prompt["id"])]][:K]
+                    mine = labels.get(str(prompt["id"]), {})
+                    value, hits, unlabeled = precision(chosen, mine, allowed)
+                    rows.append(
+                        {
+                            "id": prompt["id"],
+                            "split": prompt["split"],
+                            "origin": prompt.get("origin"),
+                            "mode": "rerank",
+                            "p_at_5": round(value, 3),
+                            "hits": hits,
+                            "reachable": any(v >= 1 and (is_catalog(n) or n in allowed) for n, v in mine.items()),
+                            "shown": chosen,
+                            "unlabeled": unlabeled,
+                            "stale": [n for n in chosen if n not in claude_pool],
+                            "pool": [],
                         }
                     )
     return {"rows": rows, "missing_queries": sorted(missing)}
+
+
+def brief(result: dict) -> dict:
+    """What Claude sees of a candidate when it reranks: name, kind, description, topics, stars, trust."""
+    return {
+        "full_name": result.get("full_name"),
+        "kind": result.get("kind") or ("plugin" if result.get("source") == "catalog" else None),
+        "description": (result.get("description") or "")[:200],
+        "topics": (result.get("topics") or [])[:6],
+        "stars": result.get("stars"),
+        "trust": result.get("trust"),
+        "source": result.get("source"),
+    }
 
 
 def summary(rows: list[dict]) -> dict:
@@ -316,25 +401,50 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min", type=float, help="exit 1 if precision@5 of the chosen split and mode is lower")
     parser.add_argument("--details", action="store_true", help="per-request results (refused for the holdout split)")
     parser.add_argument("--json", action="store_true", help="print everything as JSON")
-    parser.add_argument("--no-catalog", action="store_true", help="search GitHub answers only, not the catalog")
+    parser.add_argument("--no-catalog", action="store_true", help="leave out the curated catalog")
+    parser.add_argument("--no-index", action="store_true", help="leave out the offline candidate index")
+    parser.add_argument("--index", type=Path, help="another candidate index file (default: data/index.jsonl)")
+    parser.add_argument(
+        "--picks", type=Path, help="JSON {request id: [names]}: what Claude picked from the pool; adds the 'rerank' mode"
+    )
+    parser.add_argument(
+        "--export-pools",
+        type=Path,
+        metavar="FILE",
+        help=f"write the first {POOL} candidates per request and mode (no labels) for labeling or reranking",
+    )
     parser.add_argument("--record", action="store_true", help="ask GitHub for missing answers and save them")
     parser.add_argument("--wide", action="store_true", help="with --record: also record query variants")
     args = parser.parse_args(argv)
     if args.details and args.split != "dev":
         parser.error("--details only for --split dev: the holdout split must not be used for tuning")
 
-    EXTRA_ARGS[:] = ["--no-catalog"] if args.no_catalog else []
+    EXTRA_ARGS[:] = (["--no-catalog"] if args.no_catalog else []) + (["--no-index"] if args.no_index else [])
+    if args.index:
+        os.environ["CT_INDEX_FILE"] = str(args.index.resolve())
     prompts, responses, labels = load_data(args.data)
     impl = load_impl(args.impl)
     if args.record:
         added = record(impl, prompts, responses, args.wide)
-        (args.data / "responses.json").write_text(json.dumps(responses, ensure_ascii=False, indent=0) + "\n", "utf-8")
+        save_responses(args.data, responses)
         print(f"recorded {added} new queries")
         return 0
 
     chosen = [p for p in prompts if args.split == "all" or p["split"] == args.split]
     modes = MODES if args.mode == "both" else (args.mode,)
-    result = evaluate(impl, chosen, responses, labels, modes)
+    picks = json.loads(args.picks.read_text(encoding="utf-8")) if args.picks else None
+    if picks is not None and "claude" not in modes:
+        modes = ("claude", *modes)  # the picks are checked against the claude pool
+    pool_size = POOL if args.export_pools or picks is not None else K
+    result = evaluate(impl, chosen, responses, labels, modes, picks=picks, pool_size=pool_size)
+    if args.export_pools:
+        texts = {p["id"]: p["text"] for p in chosen}
+        pools = [
+            {"id": r["id"], "mode": r["mode"], "request": texts[r["id"]], "candidates": r["pool"]}
+            for r in result["rows"]
+            if r["pool"]
+        ]
+        args.export_pools.write_text(json.dumps(pools, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     table = summary(result["rows"])
     if args.json:
         print(json.dumps({"summary": table, **result}, ensure_ascii=False, indent=1))
@@ -351,7 +461,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"\n#{row['id']} [{row['mode']}] p@5={row['p_at_5']}")
                 for name in row["shown"]:
                     print(f"   {labels.get(str(row['id']), {}).get(name, '?')}  {name}")
+    stale = sorted({n for r in result["rows"] for n in r.get("stale", [])})
     if args.min is not None:
+        if stale:
+            print(f"FAIL: {len(stale)} recorded picks are not in the current pool; record the picks again")
+            return 1
+        if picks is not None:
+            modes = ("rerank",)
         key = f"{args.split}/{modes[0]}" if len(modes) == 1 else None
         values = [table[f"{args.split}/{m}"]["p_at_5"] for m in modes] if key is None else [table[key]["p_at_5"]]
         if min(values) < args.min:

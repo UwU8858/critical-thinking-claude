@@ -15,29 +15,32 @@ if that is how Python is installed).
    If the journal is empty or off, say so in one line and go on.
 
 2. **Say what is being built.** Two or three lines, plus 3 to 6 capabilities it needs ("read PDFs", "extract
-   tables"). Then detect the category from the user's own words (Spanish, English or mixed):
-   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/journal.py" classify "<request as written>"`.
-   It returns `categories` and English `search_terms`. If the category looks wrong, name the right one yourself.
-   If it returns `other`, that only means no known kind of task matched: go on, the search uses the request's own
-   words and the queries you write in step 4.
+   tables"). Then name its category yourself, one to three of: `testing`, `debugging`, `frontend`, `backend-api`,
+   `data`, `devops`, `docs`, `refactor`, `security`, `git`, `research`, `documents` (PDF, Word, Excel, slides),
+   `email`, `marketing-copy`, `scraping`, `mobile`, `ai-llm`, `media`, `translation`, `user-research`, or `other`.
+   Judge the job the user wants done, not the words they used ("my checkout page throws a 500" is `debugging`).
 
 3. **Check what is already installed.** Skill folders (`.claude/skills/`, `~/.claude/skills/`), `claude plugin list`,
    and the skills in the current session. If one covers the capabilities, stop and recommend it.
 
-4. **Search outside.** First write the search yourself. Give 2 or 3 short English queries (2 to 4 words each)
-   made of the words a repository that does this job would use in its name or description: the main technology
-   plus the job first (`playwright e2e testing`), then the job alone (`end-to-end testing`), then a broader or
-   alternative wording. Do not include words like skill, plugin, claude, tool, app or best. Also list the
-   technologies, services and file formats the request names (`playwright`, `mercado libre`, `pdf`). Then:
-   - GitHub and the curated catalog: `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/search_github.py" --query "<query 1>"
-     --query "<query 2>" --tech "<tech1>,<tech2>" --task "<request as written>" --limit 8`.
-     It searches an offline catalog of the official Anthropic marketplaces first (`source: "catalog"`, trust
-     `official`), then GitHub. Results are ordered by relevance to your queries and the request first, then by
-     stars and activity; results below relevance 0.3 or below trust `emerging` are hidden (`hidden_by_relevance`,
-     `hidden_by_trust`). Cached for 24 hours. If it prints a `message` (for example no network), tell the user.
-   - `npx skills find <query>` (skip quietly if missing);
-   - `claude plugin marketplace list`, then read each marketplace's plugin list.
-   Drop archived, abandoned or unrelated results. If nothing fits, try once more with other wording.
+4. **Search outside, then choose yourself.** First write 2 or 3 short English queries (2 to 4 words each) made of the
+   words a repository that does this job would use in its name or description: the main technology plus the job
+   first (`playwright e2e testing`), then the job alone (`end-to-end testing`), then a broader or alternative
+   wording. Do not include words like skill, plugin, claude, tool, app or best. Also list the technologies, services
+   and file formats the request names (`playwright`, `mercado libre`, `pdf`). Then run
+   `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/search_github.py" --query "<query 1>" --query "<query 2>"
+   --tech "<tech1>,<tech2>" --category <category> --task "<request as written>" --limit 20 --brief`.
+   It searches an offline index of thousands of skills, plugins and repositories, the official Anthropic catalog
+   (trust `official`) and GitHub, and prints up to 20 candidates ordered by a script (relevance, then stars).
+   Results below trust `emerging` or relevance 0.3 are hidden. If it prints a `message` (for example no network),
+   tell the user.
+
+   **The script's order is only a first guess: choose yourself.** Read every candidate's name, description and
+   topics, and keep at most 5 that would do the job the user asked for, best first, each with one line saying why.
+   Leave out a candidate that only shares a word or a technology with the request (a Telegram bot when the job is a
+   price alert by email), a list of links, or a tool for a different job. If none would do the job, say "nothing
+   found fits" and go to step 8 unless another source below finds something. Optionally also try
+   `npx skills find <query>` (skip quietly if missing) and the marketplaces in `claude plugin marketplace list`.
 
 5. **Check every candidate before recommending it.** Scan it, read it, look up its stars and last update. Never run
    it to find out. A `high` scan or an `unknown`/`stale` trust level means: do not recommend it unless the user

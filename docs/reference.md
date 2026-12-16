@@ -54,7 +54,8 @@ flowchart LR
 | `scripts/journal.py` | Writes and summarizes the journal. Subcommands: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `classify`, `export`. |
 | `scripts/classify.py` | Detects the task category of a request (Spanish, English or both) and gives its English search terms. |
 | `scripts/eval_categorize.py` | Measures the classifier against `tests/data/prompts_eval.jsonl` (precision, recall, F1). |
-| `scripts/search_github.py` | Searches the curated catalog and GitHub with Claude's English queries (or phrases derived from the request), ranks by relevance first, labels trust and caches answers for 24 h. |
+| `scripts/index.py` | The offline candidate index `data/index.jsonl.gz` (about 20,000 skills, plugins and repositories, metadata only) and its BM25 search. `scripts/build_index.py` rebuilds it from public sources; a monthly workflow opens a pull request with the refresh. |
+| `scripts/search_github.py` | Searches the candidate index, the curated catalog and GitHub with Claude's English queries (or phrases derived from the request), ranks by relevance first, labels trust and caches answers for 24 h. |
 | `scripts/reputation.py` | Stars, last push, license and owner of a repository, and a trust level: official, established, emerging, unknown, stale. |
 | `scripts/scan_skill.py` | Static risk scanner for a skill or plugin folder. |
 | `scripts/report.py` | One JSON document with the profile, latest recommendations, latest scans and latest comparisons. |
@@ -144,6 +145,11 @@ short and very long, with traps) in three splits: `dev` for tuning, `test` writt
 in 0.6.0: dev 0.968, test **0.943**, external **0.685**. The gap is real: other people phrase things the rules do not
 know, so expect about 0.7 on real prompts; add your own misses to the dataset.
 
+Since 0.7.0 the skill asks **Claude** to name the category (step 2), and passes it to the search with `--category`;
+on the same `external` split Claude's choice scores macro F1 **0.941** (recorded in
+`tests/data/claude_categories_external.jsonl`, scored with `eval_categorize.py --predictions`). The rules remain for
+the journal hook, which cannot ask the model, and for `search_github.py --task` without `--category`.
+
 ### Trust: stars and reputation
 
 Nothing unknown, abandoned or unstable is offered to you by default. `reputation.py` reads the stars, forks, last
@@ -173,11 +179,22 @@ broader wording) and to list the technologies the request names: `search_github.
 three phrases from the request in any language (Spanish words are translated with a small glossary; a request with no
 known category still gets phrases from its own words).
 
-**Sources.** First the offline catalog `data/catalog.json`: the official Anthropic plugin marketplace and
-`anthropics/skills` (`source: "catalog"`, `trust: "official"`, with the `install` command; rebuild it with
-`python3 scripts/build_catalog.py`). Then GitHub, in best-match order: for each phrase, `<phrase> skill` and
-`<phrase> claude` in name, description and topics (at most six searches), through `gh api` when the GitHub CLI is
-logged in (30 a minute) and the public API otherwise (10 a minute).
+**Sources.** First the offline candidate index `data/index.jsonl.gz` (since 0.7.0): about 20,000 skills, plugins,
+MCP servers and repositories with at least 20 stars and a push in the last 18 months, found through GitHub topics
+(`claude-skills`, `agent-skills`, `claude-code-plugin` and similar), curated lists with an open license, and the
+plugin marketplaces of indexed repositories (one entry per plugin, `owner/repo:plugin`, with an `install` command).
+Only metadata is kept (name, description, topics, stars rounded down, month of last push, license), never the
+content of a skill. The 50 best BM25 matches of the phrases enter the ranking (`source: "index"`). Then the offline
+catalog `data/catalog.json`: the official Anthropic plugin marketplace and `anthropics/skills` (`source: "catalog"`,
+`trust: "official"`, with the `install` command; rebuild it with `python3 scripts/build_catalog.py`). Then GitHub,
+live, in best-match order: for each phrase, `<phrase> skill` and `<phrase> claude` in name, description and topics
+(at most six searches), through `gh api` when the GitHub CLI is logged in (30 a minute) and the public API otherwise
+(10 a minute). Without network, the index and the catalog still answer.
+
+**Claude chooses.** With `--brief --limit 20` the search prints the 20 best candidates one per line (name, kind,
+description, topics, stars, trust, link). The skill asks Claude to read them and keep at most five that would do the
+job, best first, or say that nothing fits; the script's order is only a first guess. This costs no extra API call:
+Claude is already in the session.
 
 **Relevance first.** `relevance` (0 to 1) asks whether a result's name, description and topics cover the *job* of the
 phrases: their words that are not technologies. Each word weighs by how rare it is among all the results (inverse
@@ -211,8 +228,8 @@ says anything about safety.**
 
 **Measured.** `python3 scripts/eval_search.py` replays recorded GitHub answers for 57 hand-labeled requests and
 reports precision@5 and useful@5 (requests with at least one useful result in the first five) for a tuning split and
-a held-out split (`--details` lists results for the tuning split only). In 0.6.0, with Claude's queries, the
-held-out split gives precision@5 0.354 and useful@5 0.773 (0.5.0: 0.210 and 0.545); see the CHANGELOG.
+a held-out split (`--details` lists results for the tuning split only); `--picks` scores the choices Claude made from
+the first 20 candidates. Method, numbers and limits: [evals.md](evals.md).
 `--impl path/to/search_github.py` measures another version; `--record` asks GitHub for answers that are missing.
 
 ## Compare before you install
@@ -362,7 +379,8 @@ score with simulated API responses, the scanner against a clean and a deliberate
 hooks/            hooks.json
 skills/           critical-thinking, ct-profile
 commands/         ct.md
-scripts/          journal.py, classify.py, eval_categorize.py, search_github.py, reputation.py, scan_skill.py,
+scripts/          journal.py, classify.py, eval_categorize.py, search_github.py, index.py, build_index.py, eval_search.py,
+                  reputation.py, scan_skill.py,
                   report.py, compare.py, compare_results.py, offer.py, stats.py, report_html.py
 examples/         utils-fix trial, its results and report-example.html
 tests/            unittest suite and fixtures (a simulated Claude), data/prompts_eval.jsonl

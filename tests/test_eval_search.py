@@ -73,7 +73,7 @@ class CliTests(unittest.TestCase):
     def run_cli(self, *args):
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(io.StringIO()):
-            code = ev.main(["--data", str(self.tmp), "--no-catalog", *args])
+            code = ev.main(["--data", str(self.tmp), "--no-catalog", "--no-index", *args])
         return code, out.getvalue()
 
     def test_claude_mode_finds_the_labeled_skill_offline(self):
@@ -88,6 +88,48 @@ class CliTests(unittest.TestCase):
     def test_details_are_refused_for_the_holdout_split(self):
         with self.assertRaises(SystemExit):
             self.run_cli("--split", "holdout", "--details")
+
+    def test_recorded_picks_are_measured_as_the_rerank_mode(self):
+        (self.tmp / "picks.json").write_text(json.dumps({"1": ["o/pdf-tables", "x/unknown"]}), "utf-8")
+        code, out = self.run_cli("--split", "dev", "--mode", "claude", "--picks", str(self.tmp / "picks.json"), "--json")
+        self.assertEqual(code, 0)
+        cell = json.loads(out)["summary"]["dev/rerank"]
+        self.assertEqual((cell["p_at_5"], cell["unlabeled"], cell["useful_at_5"]), (0.5, 1, 1.0))
+        code, _ = self.run_cli("--split", "dev", "--picks", str(self.tmp / "picks.json"), "--min", "0.6")
+        self.assertEqual(code, 1)
+
+    def test_picks_outside_the_current_pool_fail_the_check(self):
+        # Picks recorded against an older ranking no longer measure this one: --min must refuse them.
+        (self.tmp / "picks.json").write_text(json.dumps({"1": ["o/pdf-tables", "x/not-in-pool"]}), "utf-8")
+        code, out = self.run_cli("--split", "dev", "--picks", str(self.tmp / "picks.json"), "--json")
+        rows = [r for r in json.loads(out)["rows"] if r["mode"] == "rerank"]
+        self.assertEqual(rows[0]["stale"], ["x/not-in-pool"])
+        code, out = self.run_cli("--split", "dev", "--picks", str(self.tmp / "picks.json"), "--min", "0.1")
+        self.assertEqual(code, 1)
+        self.assertIn("not in the current pool", out)
+
+    def test_pools_are_exported_without_labels(self):
+        target = self.tmp / "pools.json"
+        code, _ = self.run_cli("--split", "all", "--mode", "claude", "--export-pools", str(target))
+        self.assertEqual(code, 0)
+        pools = json.loads(target.read_text("utf-8"))
+        self.assertEqual(pools[0]["candidates"][0]["full_name"], "o/pdf-tables")
+        self.assertNotIn("2", json.dumps([c.get("label") for p in pools for c in p["candidates"]]))
+        self.assertEqual({p["request"] for p in pools}, {"extract tables from pdf files"})  # #2 found nothing
+
+    def test_compressed_answers_load_back_the_same(self):
+        responses = ev.load_responses(self.tmp)
+        ev.save_responses(self.tmp, responses)
+        self.assertFalse((self.tmp / "responses.json").exists())
+        self.assertEqual(ev.load_responses(self.tmp), responses)
+        first = (self.tmp / "responses.json.gz").read_bytes()
+        ev.save_responses(self.tmp, responses)
+        self.assertEqual((self.tmp / "responses.json.gz").read_bytes(), first)
+
+    def test_index_marketplace_entries_are_not_mistaken_for_catalog_entries(self):
+        self.assertTrue(ev.is_catalog("claude-plugins-official:render"))
+        self.assertFalse(ev.is_catalog("o/tools:pdf-merge"))
+        self.assertFalse(ev.is_catalog("o/tools"))
 
     def test_shipped_data_is_complete(self):
         prompts, responses, labels = ev.load_data()

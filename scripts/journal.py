@@ -344,7 +344,7 @@ def build_recommendation_entry(data: dict) -> dict:
     outcome = clean_text(data.get("outcome"), 20).lower()
     if outcome not in {"reuse", "create", "none"}:
         outcome = "none"
-    return {
+    entry = {
         "v": SCHEMA_VERSION,
         "ts": now_iso(),
         "type": "recommendation",
@@ -353,6 +353,13 @@ def build_recommendation_entry(data: dict) -> dict:
         "outcome": outcome,  # reuse = an existing option fits; create = propose a new skill
         "options": options,
     }
+    # Since 0.7.0 (optional): the task categories Claude chose in the skill's step 2.
+    chosen = data.get("categories")
+    if isinstance(chosen, list):
+        known = [c for c in chosen if isinstance(c, str) and c in classify.CATEGORY_NAMES][:3]
+        if known:
+            entry["categories"] = list(dict.fromkeys(known))
+    return entry
 
 
 # --------------------------------------------------------------------------- analysis

@@ -44,6 +44,10 @@ def setUpModule():
     patcher = mock.patch.object(sg.catalog, "candidates", lambda phrases, entries=None: [])
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
+    # Likewise the shipped candidate index (tested in test_index.py and IndexInSearchTests below).
+    index_patcher = mock.patch.object(sg.index, "candidates", lambda phrases, limit=50, path=None: [])
+    index_patcher.start()
+    unittest.addModuleCleanup(index_patcher.stop)
 
 
 def names(out):
@@ -546,3 +550,79 @@ class CategoryAndCacheTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IndexInSearchTests(unittest.TestCase):
+    """The offline candidate index (0.7.0) feeds the same ranking as GitHub's answers."""
+
+    ENTRY = {
+        "id": "idx/pdf-tables-skill",
+        "kind": "skill",
+        "description": "Extract tables from PDF files into Excel",
+        "topics": ["pdf", "claude-skills"],
+        "stars": 420,
+        "pushed": "2026-05",
+        "created": "2025-10",
+        "license": "MIT",
+        "owner_type": "User",
+    }
+
+    def run_search(self, fetch, entries):
+        with mock.patch.object(sg.index, "candidates", lambda phrases, limit=50, path=None: [(e, 1.0) for e in entries]):
+            return sg.search(queries=["pdf table extraction"], tech=["pdf"], fetch=fetch, now=NOW, min_trust="emerging")
+
+    def test_index_entries_are_ranked_with_github_results_and_marked(self):
+        live = repo("gh/seo-helper", 900, 300, 5, description="SEO blog helper")
+        out = self.run_search(lambda u, h, t: ({"items": [live]}, {}), [self.ENTRY])
+        first = out["results"][0]
+        self.assertEqual((first["full_name"], first["source"], first["kind"]), ("idx/pdf-tables-skill", "index", "skill"))
+        self.assertEqual(first["trust"], "established")
+
+    def test_a_live_answer_wins_over_the_same_repository_in_the_index(self):
+        live = repo("idx/pdf-tables-skill", 999, 300, 1, description="Extract tables from PDF files, a skill")
+        out = self.run_search(lambda u, h, t: ({"items": [live]}, {}), [self.ENTRY])
+        self.assertEqual(
+            [(r["full_name"], r["source"], r["stars"]) for r in out["results"]], [("idx/pdf-tables-skill", "github", 999)]
+        )
+
+    def test_offline_the_index_still_answers_and_the_message_says_why(self):
+        def offline(url, headers, timeout):
+            raise urllib.error.URLError("no route")
+
+        out = self.run_search(offline, [self.ENTRY])
+        self.assertEqual(names(out), ["idx/pdf-tables-skill"])
+        self.assertIn("No network", out["message"])
+        self.assertIn("offline index", out["message"])
+
+    def test_a_marketplace_plugin_says_how_to_install_it(self):
+        plugin = {**self.ENTRY, "id": "o/market:pdf-tables", "kind": "plugin", "marketplace": "o-tools"}
+        out = self.run_search(lambda u, h, t: ({"items": []}, {}), [plugin])
+        self.assertIn("/plugin install pdf-tables@o-tools", out["results"][0]["install"])
+
+    def test_brief_output_is_valid_json_with_one_short_candidate_per_line(self):
+        out = io.StringIO()
+        long_entry = {**self.ENTRY, "description": "Extract tables from PDF files " + "x" * 400}
+        with (
+            mock.patch.object(sg.index, "candidates", lambda phrases, limit=50, path=None: [(long_entry, 1.0)]),
+            mock.patch.object(sg, "default_fetch", lambda u, h, t: ({"items": []}, {})),
+            redirect_stdout(out),
+        ):
+            sg.main(["--query", "pdf table extraction", "--tech", "pdf", "--brief", "--no-cache", "--limit", "20"])
+        text = out.getvalue()
+        data = json.loads(text)
+        (result,) = data["results"]
+        self.assertEqual(result["rank"], 1)
+        self.assertLessEqual(len(result["description"]), 200)
+        self.assertNotIn("score", result)
+        self.assertEqual(len(text.strip().splitlines()), 3)
+
+    def test_the_category_claude_names_replaces_the_rules(self):
+        seen = {}
+
+        def capture(*args, **kwargs):
+            seen.update(kwargs)
+            return {"results": [], "errors": []}
+
+        with mock.patch.object(sg, "search", capture), redirect_stdout(io.StringIO()):
+            sg.main(["--task", "my checkout page throws a 500 error", "--category", "debugging", "--no-cache"])
+        self.assertEqual(seen["categories"], ["debugging"])

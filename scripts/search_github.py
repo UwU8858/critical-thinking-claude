@@ -49,6 +49,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog  # noqa: E402  (sibling modules)
 import classify  # noqa: E402
+import index  # noqa: E402
 import intent  # noqa: E402
 import journal  # noqa: E402
 import reputation  # noqa: E402
@@ -82,6 +83,8 @@ GENERIC_WORDS = frozenset(
     management manager platform service services system integration integrations server client helper helpers kit
     toolkit framework library utility utilities solution simple quick easy best awesome complete full""".split()
 )
+INDEX_LIMIT = 50  # index entries taken into the ranking (the best BM25 matches of the phrases)
+INDEX_ORDER_HALF = 10.0  # for index entries, BM25 position 10 counts half of position 0 (like GitHub's order)
 CATALOG_POPULARITY = 70.0  # catalog entries have no stars; they count as well-known but not as the most popular
 NO_AGENT_FACTOR = 0.85  # a plain library (no skill, plugin, MCP or agent in its name, description or topics)
 AGENT_WORDS = frozenset(
@@ -323,6 +326,11 @@ def summarize_repo(repo: dict, now: datetime | None = None, match: dict | None =
         "fork": bool(repo.get("fork")),
         "source": "github",
     }
+    if repo.get("index_kind"):
+        result["kind"] = repo["index_kind"]
+    if repo.get("marketplace") and ":" in (repo.get("full_name") or ""):
+        host, plugin = repo["full_name"].split(":", 1)
+        result["install"] = f"/plugin marketplace add {host}, then /plugin install {plugin}@{repo['marketplace']}"
     result.update(score_repo(repo, now))
     match = match or {"relevance": 1.0, "phrase": None, "agent": True}
     result["relevance"] = match["relevance"]
@@ -333,7 +341,7 @@ def summarize_repo(repo: dict, now: datetime | None = None, match: dict | None =
         result["pushed_at"],
         result["archived"],
         result["license"],
-        official=reputation.is_official(repo.get("full_name")),
+        official=reputation.is_official((repo.get("full_name") or "").split(":")[0]),
         now=now,
     )
     return result
@@ -350,6 +358,7 @@ def summarize_entry(entry: dict, match: dict) -> dict:
         "topics": entry.get("keywords") or [],
         "owner": entry.get("publisher"),
         "source": "catalog",
+        "kind": entry.get("kind"),
         "catalog": entry.get("marketplace"),
         "install": entry.get("install"),
         "relevance": match["relevance"],
@@ -392,7 +401,7 @@ def rank(
 
 
 def cache_key(queries: list[str], per_page: int, phrases: list[dict], tech: list[str]) -> str:
-    payload = [queries, per_page, phrases, tech, catalog.version()]
+    payload = [queries, per_page, phrases, tech, catalog.version(), index.version()]
     return hashlib.sha256(json.dumps(payload).encode("utf-8")).hexdigest()[:24]
 
 
@@ -474,6 +483,7 @@ def search(
     queries: list[str] | None = None,
     tech: list[str] | None = None,
     use_catalog: bool = True,
+    use_index: bool = True,
 ) -> dict:
     """Run the searches and return the ranked, de-duplicated result payload.
 
@@ -503,11 +513,12 @@ def search(
     cache_file = reputation.cache_dir() / f"search-{cache_key(github_queries, per_page, phrases, technologies)}.json"
     cached = None if (refresh or not use_cache) else reputation.read_cache(cache_file, now, CACHE_TTL_SECONDS)
     seen: dict[str, dict] = {}
+    live = 0
     prior: dict[str, float] = {}  # how high GitHub's own best-match order put each repository (0..1)
     errors: list[dict] = []
     remaining = None
     via_gh = False
-    for index, q in enumerate([] if cached is not None else github_queries):
+    for query_number, q in enumerate([] if cached is not None else github_queries):
         params = {"q": q, "per_page": max(1, min(per_page, 100))}  # best match: GitHub's own relevance order
         url = f"{API_URL}?{urllib.parse.urlencode(params)}"
         try:
@@ -522,7 +533,7 @@ def search(
         lowered = {k.lower(): v for k, v in (response_headers or {}).items()}
         remaining = lowered.get("x-ratelimit-remaining", remaining)
         via_gh = via_gh or lowered.get("x-ct-via") == "gh"
-        phrase_rank = index // max(1, len(suffixes))  # earlier phrases are the more specific ones
+        phrase_rank = query_number // max(1, len(suffixes))  # earlier phrases are the more specific ones
         for position, repo in enumerate(data.get("items", [])):
             name = repo.get("full_name")
             if name and name not in seen:
@@ -537,7 +548,20 @@ def search(
         via_gh = bool(cached.get("via_gh"))
     else:
         entries = catalog.candidates(phrase_texts + technologies) if use_catalog else []
+        from_index: set[str] = set()
+        live = len(seen)
+        if use_index:
+            for position, (entry, _) in enumerate(index.candidates(phrase_texts + technologies, INDEX_LIMIT)):
+                repo = index.as_repo(entry)
+                name = repo["full_name"]
+                if name not in seen:
+                    seen[name] = repo
+                    from_index.add(name)
+                prior[name] = max(prior.get(name, 0.0), 1 / (1 + position / INDEX_ORDER_HALF))
         everything = rank(list(seen.values()), entries, phrases, technologies, now, prior)
+        for result in everything:
+            if result.get("full_name") in from_index:
+                result["source"] = "index"
         if use_cache and not errors:  # a partial answer is never cached
             reputation.write_cache(cache_file, {"results": everything, "rate_limit_remaining": remaining, "via_gh": via_gh}, now)
     results = [r for r in everything if r.get("source") == "catalog" or (r.get("stars") or 0) >= min_stars]
@@ -574,9 +598,32 @@ def search(
         "note": "Ranking is relevance first, then popularity and activity; it is not a safety verdict. "
         "Scan candidates before use.",
     }
-    if errors and not seen:
-        payload["message"] = errors[0]["message"] + (" Catalog results are still shown." if payload["results"] else "")
+    if errors and not live:
+        payload["message"] = errors[0]["message"] + (
+            " Results from the offline index and catalog are still shown." if payload["results"] else ""
+        )
     return payload
+
+
+BRIEF_FIELDS = ("full_name", "kind", "description", "topics", "stars", "pushed_at", "trust", "source", "url", "install")
+
+
+def brief_result(result: dict, rank_number: int) -> dict:
+    """A candidate as Claude reads it to choose (``--brief``): what it is and what it does, nothing else."""
+    found: dict = {"rank": rank_number}
+    for key in BRIEF_FIELDS:
+        value = result.get(key)
+        if key == "kind" and not value:
+            value = "plugin" if result.get("source") == "catalog" else "repo"
+        if key == "description":
+            value = (value or "")[:200]
+        if key == "topics":
+            value = list(value or [])[:6]
+        if key == "pushed_at" and value:
+            value = str(value)[:7]
+        if value not in (None, "", []):
+            found[key] = value
+    return found
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -620,12 +667,18 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"hide results that cover less than this share of a search phrase (0 to 1, default "
         f"{DEFAULT_MIN_RELEVANCE}; 0 shows everything)",
     )
-    parser.add_argument("--no-catalog", action="store_true", help="search GitHub only")
+    parser.add_argument("--no-catalog", action="store_true", help="leave out the curated catalog")
+    parser.add_argument("--no-index", action="store_true", help="leave out the offline candidate index")
     parser.add_argument("--no-cache", action="store_true", help="do not read or write the 24 h cache")
     parser.add_argument("--refresh", action="store_true", help="ignore the cached answer and ask GitHub again")
     parser.add_argument("--topic", action="append", dest="topics", help="also search this GitHub topic (repeatable)")
     parser.add_argument("--no-text-query", action="store_true", help="only the '<phrase> skill' query per phrase")
     parser.add_argument("--limit", type=int, default=10, help="results to return (default 10)")
+    parser.add_argument(
+        "--brief",
+        action="store_true",
+        help="short results (name, kind, description, topics, stars, trust, link), for Claude to choose from",
+    )
     parser.add_argument("--per-page", type=int, default=20, help="results fetched per query (max 100)")
     parser.add_argument("--min-stars", type=int, default=0, help="drop repositories below this star count")
     parser.add_argument("--timeout", type=float, default=15.0, help="seconds per request (default 15)")
@@ -636,8 +689,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     categories = list(args.categories or [])
-    if args.task:
-        categories += [c for c in classify.categorize(args.task) if c != "other" and c not in categories]
+    if args.task and not categories:  # Claude's own choice of category wins over the rules
+        categories = [c for c in classify.categorize(args.task) if c != "other"]
     tech = [t.strip() for value in (args.tech or []) for t in value.split(",") if t.strip()]
     explicit = [args.query] if args.query.strip() else []
     explicit += [q for q in (args.queries or []) if q.strip()]
@@ -662,10 +715,21 @@ def main(argv: list[str] | None = None) -> int:
         queries=explicit,
         tech=tech,
         use_catalog=not args.no_catalog,
+        use_index=not args.no_index,
     )
     payload["query"] = args.query
-    json.dump(payload, sys.stdout, ensure_ascii=False, indent=2)
-    sys.stdout.write("\n")
+    if args.brief:
+        payload["results"] = [brief_result(r, n) for n, r in enumerate(payload["results"], 1)]
+        for key in ("terms", "note", "categories", "query"):
+            payload.pop(key, None)
+    if args.brief:  # one candidate per line: short to read, still valid JSON
+        results = payload.pop("results")
+        head = json.dumps(payload, ensure_ascii=False)[:-1]
+        lines = ",\n".join(json.dumps(r, ensure_ascii=False) for r in results)
+        sys.stdout.write(f'{head}, "results": [\n{lines}\n]}}\n' if results else f'{head}, "results": []}}\n')
+    else:
+        json.dump(payload, sys.stdout, ensure_ascii=False, indent=2)
+        sys.stdout.write("\n")
     # Fail only when every query failed and nothing came back.
     return 1 if payload["errors"] and not payload["results"] else 0
 
