@@ -6,7 +6,8 @@ description: Shows what the local task journal has learned about the user's work
 # Profile from the local journal
 
 The journal lives only on this machine, in `~/.critical-thinking/`. Hooks fill it with a short,
-secret-scrubbed note of each task and each skill used. Nothing is uploaded.
+secret-scrubbed note of each task and each skill used. By default a task is stored without its text
+(only task types, length and date); the user can keep redacted text with `CT_JOURNAL_TEXT=on`. Nothing is uploaded.
 
 ## Steps
 
@@ -27,6 +28,8 @@ secret-scrubbed note of each task and each skill used. Nothing is uploaded.
 
 ## Rules
 
+- `top_keywords` is empty when no prompt text is stored (the default); say so (see `keywords_note`) and
+  offer `CT_JOURNAL_TEXT=on` only if the user wants keyword detail. Never turn it on yourself.
 - Describe patterns; do not quote raw journal text back unless the user asks for it.
 - To share data, suggest `journal.py export --anonymize` (drops task text and hashes project names).
 - To erase everything, tell the user to delete the `~/.critical-thinking/` folder.

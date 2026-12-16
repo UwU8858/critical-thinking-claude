@@ -537,7 +537,7 @@ blocked), `5` estimate above the budget, `6` Claude binary not found. The Claude
   "count": 2,
   "entries": [
     { "v": 1, "ts": "2026-12-14T23:15:59Z", "type": "prompt", "project": "demo-shop",
-      "session": "3f2a9c1b7e", "text": "write unit tests for the invoice parser" },
+      "session": "3f2a9c1b7e", "categories": ["testing"], "chars": 38 },
     { "v": 1, "ts": "2026-12-14T23:16:00Z", "type": "skill", "project": "demo-shop",
       "session": "3f2a9c1b7e", "skill": "frontend-design" }
   ]
@@ -545,7 +545,10 @@ blocked), `5` estimate above the budget, `6` Claude binary not found. The Claude
 ```
 
 `session` is a short one-way hash of Claude Code's session id, used only to tell which prompts and
-skills belong together. With `--anonymize`, task text is dropped and project names become
+skills belong together. The `text` field of a prompt entry **may be absent**: since 0.6.0 it is stored only when
+the user sets `CT_JOURNAL_TEXT=on` or `"journal_text": true` in `config.json`. `categories` (list of task types) and
+`chars` (length of the request) were added in 0.6.0 and are additive; entries from older versions have `text` and no
+`categories`. `schema_version` and `v` stay `1`. With `--anonymize`, task text is dropped and project names become
 `project-<hash>`.
 
 ## Privacy contract for consumers

@@ -275,8 +275,11 @@ tests use it to run a simulated Claude with no network.
 
 - The journal is written **only on your machine**, in `~/.critical-thinking/` (folder `0700`, files `0600`).
   It is never part of this repository (`.gitignore`) and nothing is sent anywhere.
-- Per task it stores: date, **project folder name** (not the full path), a short hash of the session id and
-  the first ~300 characters of your prompt, **after** removing anything that looks like a secret: API keys
+- Per task it stores, **by default and since 0.6.0, no text of your request**: only the date, the **project folder
+  name** (not the full path), a short hash of the session id, the task categories (`categories`) and the length of
+  the request in characters (`chars`). To keep the text too, set `CT_JOURNAL_TEXT=on` (also `1`, `true`, `yes`) or
+  `{"journal_text": true}` in `~/.critical-thinking/config.json` (the variable wins over the file). With it on, the
+  first ~300 characters of your prompt are added as `text`, **after** removing anything that looks like a secret: API keys
   and tokens (GitHub, AWS, Slack, JWT, `sk-` style keys and similar), private key blocks, passwords and
   `key=value` secrets, URLs with credentials, long random strings and e-mail addresses. Redaction is best
   effort: do not paste secrets into prompts and do not treat the journal as safe to publish.

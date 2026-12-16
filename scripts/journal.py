@@ -12,7 +12,8 @@ export               Prints the raw journal as JSON (or JSONL).
 
 Everything is stored on the user's machine in ``~/.critical-thinking/`` (override with
 ``CT_JOURNAL_DIR``). Nothing is ever sent anywhere. Set ``CT_JOURNAL=off`` to disable all
-writing. The two ``log-*`` hook commands never fail: any error is swallowed and the exit
+writing. By default a prompt is stored WITHOUT its text (only task categories, length, date); set
+``CT_JOURNAL_TEXT=on`` or ``"journal_text": true`` in ``config.json`` to keep the redacted text too. The two ``log-*`` hook commands never fail: any error is swallowed and the exit
 code is always 0, so a broken journal can never break a Claude Code session.
 
 Python 3.10+, standard library only.
@@ -47,6 +48,7 @@ MAX_TEXT = 300  # characters of a prompt that are kept
 MAX_STDIN = 1_000_000  # bytes read from a hook payload
 MAX_REDACT_INPUT = 20_000  # characters examined by the redactor
 OFF_VALUES = {"off", "0", "false", "no", "disabled"}
+ON_VALUES = {"on", "1", "true", "yes"}
 OWN_SKILLS = ("critical-thinking", "ct-profile")  # do not count as "covering" a task type
 
 # --------------------------------------------------------------------------- privacy
@@ -99,6 +101,21 @@ def clean_text(text: object, limit: int = MAX_TEXT) -> str:
 
 def journaling_enabled() -> bool:
     return os.environ.get("CT_JOURNAL", "").strip().lower() not in OFF_VALUES
+
+
+def journal_text_enabled() -> bool:
+    """Keep the (redacted) prompt text? Off by default. ``CT_JOURNAL_TEXT`` wins over ``journal_text`` in config.json."""
+    value = os.environ.get("CT_JOURNAL_TEXT", "").strip().lower()
+    if value:
+        return value in ON_VALUES
+    try:
+        data = json.loads((journal_dir() / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    setting = data.get("journal_text")
+    return setting is True or (isinstance(setting, str) and setting.strip().lower() in ON_VALUES)
 
 
 def journal_dir() -> Path:
@@ -246,17 +263,22 @@ def update_offer(offer_id: str, **fields: object) -> dict | None:
 
 
 def build_prompt_entry(data: dict) -> dict | None:
-    text = clean_text(data.get("prompt"))
+    raw = data.get("prompt")
+    text = clean_text(raw)
     if not text:
         return None
-    return {
+    entry = {
         "v": SCHEMA_VERSION,
         "ts": now_iso(),
         "type": "prompt",
         "project": project_name(data.get("cwd")),
         "session": short_hash(data.get("session_id")),
-        "text": text,
+        "categories": categorize(str(raw)),  # computed on the full prompt, which is then dropped
+        "chars": len(str(raw)),
     }
+    if journal_text_enabled():
+        entry["text"] = text
+    return entry
 
 
 def build_skill_entry(data: dict) -> dict | None:
@@ -359,6 +381,14 @@ def categorize(text: str) -> list[str]:
     return classify.categorize(text)
 
 
+def entry_categories(entry: dict) -> list[str]:
+    """Stored categories when present, else categorize the stored text (journals written before 0.6.0)."""
+    cats = entry.get("categories")
+    if isinstance(cats, list) and cats and all(isinstance(c, str) for c in cats):
+        return [c for c in cats if c in CATEGORIES or c == "other"]
+    return categorize(entry["text"]) if isinstance(entry.get("text"), str) else ["other"]
+
+
 def is_own_skill(name: str) -> bool:
     bare = name.split(":")[-1]
     return name.startswith("critical-thinking") or bare in OWN_SKILLS
@@ -368,7 +398,11 @@ def summarize(entries: list[dict], days: int | None = None, top: int = 10) -> di
     if days:
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         entries = [e for e in entries if (parse_ts(e.get("ts")) or cutoff) >= cutoff]
-    prompts = [e for e in entries if e.get("type") == "prompt" and isinstance(e.get("text"), str)]
+    prompts = [
+        e
+        for e in entries
+        if e.get("type") == "prompt" and (isinstance(e.get("text"), str) or isinstance(e.get("categories"), list))
+    ]
     skills = [e for e in entries if e.get("type") == "skill" and isinstance(e.get("skill"), str)]
 
     stamps = sorted(t for t in (parse_ts(e.get("ts")) for e in entries) if t)
@@ -385,11 +419,12 @@ def summarize(entries: list[dict], days: int | None = None, top: int = 10) -> di
     uncovered: Counter[str] = Counter()
     keywords: Counter[str] = Counter()
     for entry in prompts:
-        cats = categorize(entry["text"])
+        cats = entry_categories(entry)
         category_counts.update(cats)
         if entry.get("session") not in covered_sessions:
             uncovered.update(c for c in cats if c != "other")
-        keywords.update(w for w in tokenize(entry["text"]) if w not in STOPWORDS and len(w) > 3)
+        if isinstance(entry.get("text"), str):  # text-less entries (the default since 0.6.0) add no keywords
+            keywords.update(w for w in tokenize(entry["text"]) if w not in STOPWORDS and len(w) > 3)
 
     total = len(prompts)
     gaps = [
@@ -433,6 +468,10 @@ def summarize(entries: list[dict], days: int | None = None, top: int = 10) -> di
         ],
         "top_skills": [{"skill": s, "uses": n} for s, n in skill_counts.most_common(top)],
         "top_keywords": [{"word": w, "count": n} for w, n in keywords.most_common(top)],
+        "keywords_note": None
+        if keywords or not total
+        else "No prompt text is stored (default since 0.6.0), so there are no keywords. "
+        "Set CT_JOURNAL_TEXT=on to keep redacted text.",
         "gaps": gaps,
         "suggestions": suggestions,
     }

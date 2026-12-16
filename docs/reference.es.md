@@ -278,8 +278,12 @@ ejemplo de arriba, 4 corridas, costó unos $0.017 en total. Con `CT_CLAUDE_BIN` 
 
 - La bitácora se escribe **solo en tu máquina**, en `~/.critical-thinking/` (carpeta `0700`, archivos `0600`).
   Nunca forma parte de este repositorio (`.gitignore`) y no se envía a ningún lado.
-- Por cada tarea guarda: fecha, **nombre de la carpeta del proyecto** (no la ruta completa), un hash corto de la
-  sesión y los primeros ~300 caracteres de tu mensaje, **después** de quitar lo que parezca secreto: llaves y
+- Por cada tarea guarda, **por defecto y desde la 0.6.0, nada del texto de tu petición**: solo la fecha, el
+  **nombre de la carpeta del proyecto** (no la ruta completa), un hash corto de la sesión, las categorías de la
+  tarea (`categories`) y el largo de la petición en caracteres (`chars`). Para guardar también el texto, pon
+  `CT_JOURNAL_TEXT=on` (también `1`, `true`, `yes`) o `{"journal_text": true}` en
+  `~/.critical-thinking/config.json` (la variable manda sobre el archivo). Con eso activo se agregan como `text` los
+  primeros ~300 caracteres de tu mensaje, **después** de quitar lo que parezca secreto: llaves y
   tokens (GitHub, AWS, Slack, JWT, llaves tipo `sk-` y similares), bloques de llave privada, contraseñas y
   secretos tipo `clave=valor`, URLs con credenciales, cadenas largas aleatorias y correos. La limpieza es de mejor
   esfuerzo: no pegues secretos en tus mensajes y no consideres la bitácora segura para publicarla.

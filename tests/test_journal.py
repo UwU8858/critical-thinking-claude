@@ -109,7 +109,8 @@ class HookTests(JournalTestCase):
             "cwd": "/some/long/path/to/acme-shop",
             "session_id": "session-1",
         }
-        code, out = self.run_cli(["log-prompt"], json.dumps(payload))
+        with mock.patch.dict(os.environ, {"CT_JOURNAL_TEXT": "on"}):
+            code, out = self.run_cli(["log-prompt"], json.dumps(payload))
         self.assertEqual(code, 0)
         self.assertEqual(out, "")  # a hook must print nothing: stdout would reach the model
         (entry,) = self.entries()
@@ -246,7 +247,8 @@ class SummaryTests(JournalTestCase):
 
 class ExportTests(JournalTestCase):
     def test_export_json_is_versioned(self):
-        self.run_cli(["log-prompt"], json.dumps({"prompt": "hello world", "cwd": "/a/p"}))
+        with mock.patch.dict(os.environ, {"CT_JOURNAL_TEXT": "on"}):
+            self.run_cli(["log-prompt"], json.dumps({"prompt": "hello world", "cwd": "/a/p"}))
         data = json.loads(self.run_cli(["export", "--json"])[1])
         self.assertEqual((data["schema_version"], data["kind"], data["count"]), (1, "journal-export", 1))
         self.assertEqual(data["entries"][0]["text"], "hello world")
@@ -300,3 +302,90 @@ class RecommendationTests(JournalTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PromptTextPrivacyTests(JournalTestCase):
+    SECRET_PROMPT = "write unit tests for the invoice parser, zebra-quartz-marker"
+
+    def log(self, prompt=None):
+        payload = {"prompt": prompt or self.SECRET_PROMPT, "cwd": "/a/shop", "session_id": "s1"}
+        self.assertEqual(self.run_cli(["log-prompt"], json.dumps(payload)), (0, ""))
+
+    def test_default_stores_no_text_anywhere(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CT_JOURNAL_TEXT", None)
+            self.log()
+        (entry,) = self.entries()
+        self.assertNotIn("text", entry)
+        self.assertEqual(entry["v"], 1)
+        self.assertEqual(entry["categories"], ["testing"])
+        self.assertEqual(entry["chars"], len(self.SECRET_PROMPT))
+        raw = (Path(self.tmp.name) / "journal.jsonl").read_text(encoding="utf-8")
+        self.assertNotIn("zebra-quartz-marker", raw)
+        self.assertNotIn("invoice parser", raw)
+
+    def test_env_turns_text_on(self):
+        for value in ("on", "1", "true", "YES"):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {"CT_JOURNAL_TEXT": value}):
+                (Path(self.tmp.name) / "journal.jsonl").unlink(missing_ok=True)
+                self.log()
+                (entry,) = self.entries()
+                self.assertEqual(entry["text"], self.SECRET_PROMPT)
+                self.assertEqual(entry["categories"], ["testing"])
+
+    def test_config_json_turns_text_on_and_env_wins(self):
+        (Path(self.tmp.name) / "config.json").write_text(json.dumps({"journal_text": True}), encoding="utf-8")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CT_JOURNAL_TEXT", None)
+            self.log()
+        self.assertEqual(self.entries()[0]["text"], self.SECRET_PROMPT)
+        with mock.patch.dict(os.environ, {"CT_JOURNAL_TEXT": "off"}):
+            self.log()
+        self.assertNotIn("text", self.entries()[1])
+
+    def test_broken_config_means_off(self):
+        (Path(self.tmp.name) / "config.json").write_text("not json", encoding="utf-8")
+        self.assertFalse(journal.journal_text_enabled())
+
+    def test_journal_off_still_disables_everything(self):
+        with mock.patch.dict(os.environ, {"CT_JOURNAL": "off", "CT_JOURNAL_TEXT": "on"}):
+            self.log()
+        self.assertEqual(self.entries(), [])
+
+    def test_summary_report_and_export_mix_old_and_new_entries(self):
+        old = [
+            {
+                "v": 1,
+                "ts": journal.now_iso(),
+                "type": "prompt",
+                "project": "p",
+                "session": f"o{i}",
+                "text": "fix the failing test in checkout",
+            }
+            for i in range(3)
+        ]
+        path = Path(self.tmp.name) / "journal.jsonl"
+        path.write_text("".join(json.dumps(e) + "\n" for e in old), encoding="utf-8")
+        for _ in range(2):
+            self.log("deploy the app with docker and the ci workflow")
+        data = json.loads(self.run_cli(["summary"])[1])
+        self.assertEqual(data["prompts"], 5)
+        types = {t["category"]: t["prompts"] for t in data["task_types"]}
+        self.assertEqual(types.get("devops"), 2)
+        self.assertTrue(types.get("testing") or types.get("debugging"))
+        self.assertTrue(any(k["word"] == "checkout" for k in data["top_keywords"]))  # from the old text only
+        self.assertNotIn("deploy", [k["word"] for k in data["top_keywords"]])
+        report = load_script("report")
+        built = report.build_report()
+        self.assertEqual(built["profile"]["prompts"], 5)
+        exported = json.loads(self.run_cli(["export", "--anonymize"])[1])
+        self.assertEqual(exported["count"], 5)
+        self.assertTrue(all("text" not in e for e in exported["entries"]))
+
+    def test_summary_of_text_less_journal_says_no_keywords(self):
+        for _ in range(3):
+            self.log()
+        data = json.loads(self.run_cli(["summary"])[1])
+        self.assertEqual(data["top_keywords"], [])
+        self.assertIn("CT_JOURNAL_TEXT", data["keywords_note"])
+        self.assertEqual(data["task_types"][0]["category"], "testing")
