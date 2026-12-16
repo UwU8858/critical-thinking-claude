@@ -4,12 +4,65 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-15
+
+Fixes the findings of an independent review, adds five task categories and makes the documentation shorter. Everything
+only **adds** fields: `schema_version` stays 1 and no JSON field was renamed or removed.
+
+### Fixed
+- **The budget was not a hard limit.** `budget_usd` was compared only with the up-front estimate, so real spending could
+  pass it (an offer of $0.50 spent $0.60 with the simulated Claude). Now, before each run, `compare.py` adds what was
+  already spent (an unknown cost counts as the per-run cap) to the cap of the next run and stops with a warning in
+  `results.json` if the total could pass the budget. The per-run cap never exceeds the whole budget. Two tests.
+- The journal stores redacted text, and the marker `[EMAIL]` (or `[REDACTED_KEY]`...) was classified as the `email`
+  category. Markers are now dropped before classifying.
+- Candidates dropped by the trust check before the scan were stored with `risk: "none"` and `kind: ""`, which read as
+  "scanned and clean". They now have `risk`, `score` and `kind` as `null` and a new `scanned: false`.
+- GitHub search ranked by popularity only (a PDF request put SEO repositories in the top five). The score now
+  multiplies in a `relevance` (name, description and topics against your English query, the category terms and the
+  words and word pairs of the request itself), and results below `--min-relevance` (0.3) are hidden
+  (`hidden_by_relevance`).
+- `scan_skill.py` false positives: findings of the rules "instruction injection" and "dangerous command" inside README,
+  CHANGELOG, `docs/`, `examples/` and `tests/` are lowered to `low`; a code-review sentence such as "retry logic that
+  gives up without informing the user" is `medium`, not `high`. An official candidate flagged `high` now says it is
+  probably a false positive.
+- Unclosed `HTTPError` objects in the tests raised `ResourceWarning`.
+
+### Added
+- Five task categories (20 in total): `mobile`, `ai-llm`, `media`, `translation` and `user-research` (usability tests,
+  personas, simulated users: "simular usuarios con agentes para probar mi herramienta" used to be classified as
+  debugging and testing). 73 invented requests added to `tests/data/prompts_eval.jsonl` (598 in total). Test split
+  macro F1: 0.944.
+- `search_github.py` uses `gh api` when the GitHub CLI is logged in (30 searches a minute) and runs at most four
+  queries instead of seven, so the unauthenticated limit of 10 a minute is not hit by the second search.
+- `evals/`: ten activation cases for `claude plugin eval` (six where the skill should fire, four where it should not).
+- `.claude-plugin/icon.png`, `SECURITY.md`, `CONTRIBUTING.md`, issue and pull request templates, Dependabot, ruff
+  (`pyproject.toml`), `docs/glossary.md`.
+- CI: Ubuntu, macOS and Windows with Python 3.10 to 3.14, actions pinned by commit SHA, ruff, the classifier check, and
+  a check that `.gitignore` cannot hide a file under `tests/` (what broke 0.4.0).
+- GitHub releases for v0.4.1 and v0.5.0.
+
+### Changed
+- `skills/critical-thinking/SKILL.md` went from 202 to about 60 lines of plain steps; the heavy parts moved to
+  `skills/critical-thinking/references/`. Step numbers changed (the measured test is step 6, recommend is step 7).
+- The README is 77 lines (it was 340): what it does, the report, install, a real example, FAQ, links. The long text is
+  in `docs/reference.md` and `docs/reference.es.md`.
+- `compare.py` (845 lines) is split: everything about storing results moved to `scripts/compare_results.py`
+  (re-exported from `compare.py`).
+- Wording for users says "test" where it said "trial" (the JSON names are unchanged).
+
 ## [0.4.1] - 2026-12-15
 
 ### Fixed
 - The evaluation dataset `tests/data/prompts_eval.jsonl` was missing from the 0.4.0 commit and tag (the `*.jsonl`
   ignore rule hid it), so CI failed on the classifier tests. It is tracked now, with an exception in `.gitignore`.
   No code changed; use 0.4.1 rather than the 0.4.0 tag.
+
+## [0.4.0] note
+
+The 0.4.0 release came out **incomplete**: its commit lacked the evaluation dataset, so CI was red and the classifier
+tests failed. Its Git tag points at that commit and cannot be moved (published tags are never rewritten); use 0.4.1 or
+later. The notes of 0.4.0 below describe what it was meant to contain.
 
 ## [0.4.0] - 2026-12-15
 

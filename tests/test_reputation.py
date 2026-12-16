@@ -206,7 +206,9 @@ class LookupTests(Base):
 
 class HttpTests(unittest.TestCase):
     def http_error(self, code):
-        return urllib.error.HTTPError("https://api.github.com/x", code, "msg", {}, None)
+        error = urllib.error.HTTPError("https://api.github.com/x", code, "msg", {}, io.BytesIO(b""))
+        self.addCleanup(error.close)  # an unclosed HTTPError raises a ResourceWarning
+        return error
 
     def test_status_codes_map_to_statuses(self):
         for code, status in ((403, "rate_limited"), (429, "rate_limited"), (404, "not_found"), (500, "unreachable")):

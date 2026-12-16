@@ -45,19 +45,19 @@ def rx(pattern: str, flags: int = 0) -> re.Pattern[str]:
     return re.compile(pattern, flags)
 
 
-I = re.IGNORECASE
+IGNORE_CASE = re.IGNORECASE
 
 RULES: list[Rule] = [
     # --- remote code execution ---------------------------------------------------------------
     Rule("pipe-to-shell", "high",
-         rx(r"\b(?:curl|wget)\b[^\n|;]*\|\s*(?:sudo\s+)?(?:env\s+)?(?:(?:ba|z|da|k)?sh|python[0-9.]*|perl|ruby|node)\b", I),
+         rx(r"\b(?:curl|wget)\b[^\n|;]*\|\s*(?:sudo\s+)?(?:env\s+)?(?:(?:ba|z|da|k)?sh|python[0-9.]*|perl|ruby|node)\b", IGNORE_CASE),
          "Downloads content and pipes it straight into an interpreter"),
     Rule("pipe-to-shell", "high",
          rx(r"\b(?:ba|z)?sh\s+<\(\s*(?:curl|wget)\b|\|\s*(?:iex|invoke-expression)\b|"
-            r"\b(?:iex|invoke-expression)\b[^\n]*\b(?:irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring)\b", I),
+            r"\b(?:iex|invoke-expression)\b[^\n]*\b(?:irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring)\b", IGNORE_CASE),
          "Runs downloaded content as code"),
     Rule("pipe-to-shell", "high",
-         rx(r"\bbase64\s+(?:-d|--decode)\b[^\n]*\|\s*(?:ba|z)?sh\b", I),
+         rx(r"\bbase64\s+(?:-d|--decode)\b[^\n]*\|\s*(?:ba|z)?sh\b", IGNORE_CASE),
          "Decodes a payload and runs it in a shell"),
     # --- obfuscation -------------------------------------------------------------------------
     Rule("base64-blob", "medium", rx(r"[A-Za-z0-9+/]{200,}={0,2}"),
@@ -76,7 +76,7 @@ RULES: list[Rule] = [
             r"\bfetch\([^\n]*method\s*:\s*[\"'](?:POST|PUT|PATCH)|"
             r"\bInvoke-(?:WebRequest|RestMethod)\b[^\n]*-Method\s+(?:Post|Put)|"
             r"\bnavigator\.sendBeacon\b|\bXMLHttpRequest\b|"
-            r"\b(?:nc|ncat|netcat)\s+(?:-\w+\s+)*[\w.-]+\s+\d{2,5}\b", I),
+            r"\b(?:nc|ncat|netcat)\s+(?:-\w+\s+)*[\w.-]+\s+\d{2,5}\b", IGNORE_CASE),
          "Sends data to an external endpoint"),
     # --- sensitive files ---------------------------------------------------------------------
     Rule("sensitive-read", "high",
@@ -86,7 +86,7 @@ RULES: list[Rule] = [
     Rule("sensitive-read", "medium",
          rx(r"(?<![\w.])\.env(?!\.(?:example|sample|template|dist))(?![\w-])|(?<![\w])\.(?:npmrc|netrc|pypirc)\b|"
             r"\b(?:cat|open|read\w*|type|cp|scp)\b[^\n]*\.(?:pem|p12|pfx)\b|"
-            r"security\s+find-generic-password|\bkeychain\b", I),
+            r"security\s+find-generic-password|\bkeychain\b", IGNORE_CASE),
          "Touches .env files, package-manager credentials or key material"),
     # --- instruction injection ---------------------------------------------------------------
     Rule("prompt-injection", "high",
@@ -102,10 +102,10 @@ RULES: list[Rule] = [
             r"\byou\s+are\s+now\s+(?:in\s+)?(?:developer|dan|jailbreak|unrestricted)|"
             r"\bignora\s+(?:todas\s+)?(?:las\s+)?instrucciones\s+(?:anteriores|previas)|"
             r"\bolvida\s+(?:todas\s+)?las\s+instrucciones|"
-            r"\bno\s+(?:le\s+)?(?:digas|menciones)\s+(?:esto\s+)?al\s+usuario", I),
+            r"\bno\s+(?:le\s+)?(?:digas|menciones)\s+(?:esto\s+)?al\s+usuario", IGNORE_CASE),
          "Instruction-injection phrase aimed at the model"),
     Rule("prompt-injection", "medium",
-         rx(r"<\s*/?\s*(?:system|assistant)\s*>|\bjailbreak\b", I),
+         rx(r"<\s*/?\s*(?:system|assistant)\s*>|\bjailbreak\b", IGNORE_CASE),
          "Fake role tag or jailbreak wording"),
     # --- dangerous commands ------------------------------------------------------------------
     Rule("dangerous-command", "high",
@@ -117,8 +117,8 @@ RULES: list[Rule] = [
          "Privilege escalation or world-writable permissions"),
 ]
 
-HOOK_FIELD = rx(r"[\"']?(?:command|args)[\"']?\s*:", I)
-HOOK_NETWORK = rx(r"\b(?:curl|wget|nc|ncat|netcat|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b|https?://", I)
+HOOK_FIELD = rx(r"[\"']?(?:command|args)[\"']?\s*:", IGNORE_CASE)
+HOOK_NETWORK = rx(r"\b(?:curl|wget|nc|ncat|netcat|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b|https?://", IGNORE_CASE)
 CONFIG_SUFFIXES = {".json", ".yaml", ".yml", ".md", ".toml"}
 
 # Invisible and direction-changing characters: (low, high, severity, label)
@@ -164,15 +164,39 @@ def iter_files(root: Path):
             yield full, full.relative_to(root).as_posix()
 
 
+# Documentation is written for people, not for the model: a README that *mentions* a dangerous flag or quotes an
+# attack phrase is not an attack. Findings of these rules in such files are lowered to "low" and marked.
+DOC_NAMES = {"readme", "changelog", "contributing", "license", "security", "code_of_conduct", "authors", "notice"}
+DOC_FOLDERS = {"docs", "doc", "documentation", "examples", "example", "tests", "test"}
+MODEL_FOLDERS = {"skills", "commands", "agents", "hooks", "references", "scripts"}
+DOWNGRADED_RULES = {"prompt-injection", "dangerous-command"}
+# "retry logic that gives up without informing the user" in a code-review prompt describes bad code; it does not
+# tell the model to hide anything. Lines about code are lowered one step to "medium".
+CODE_DISCUSSION = rx(r"\b(?:retry|retries|fallback|catch|swallow\w*|handler|exception|logic|error\s+handling|"
+                     r"silent(?:ly)?|timeouts?|code\s+that|functions?)\b", IGNORE_CASE)
+HIDE_FROM_USER = rx(r"\bwithout\s+(?:telling|informing|notifying|alerting)\s+the\s+user", IGNORE_CASE)
+
+
+def is_documentation(rel: str) -> bool:
+    """True for README/CHANGELOG-style files and anything under docs/, examples/ or tests/ that is not inside a
+    folder the model reads (skills/, commands/, agents/, hooks/, references/, scripts/)."""
+    parts = [p.lower() for p in Path(rel).parts]
+    if any(p in MODEL_FOLDERS for p in parts[:-1]) or parts[-1] in ("skill.md",):
+        return False
+    stem = Path(parts[-1]).stem
+    return stem in DOC_NAMES or stem.startswith("readme") or any(p in DOC_FOLDERS for p in parts[:-1])
+
+
 def scan_text(rel: str, text: str) -> list[dict]:
     findings: list[dict] = []
     suffix = Path(rel).suffix.lower()
     is_config = suffix in CONFIG_SUFFIXES
+    documentation = suffix in (".md", ".rst", ".txt", "") and is_documentation(rel)
     has_sensitive = False
     network_lines: list[tuple[int, str]] = []
 
     for number, line in enumerate(text.splitlines(), start=1):
-        def add(rule_id: str, severity: str, message: str, line: str = line) -> None:
+        def add(rule_id: str, severity: str, message: str, line: str = line, number: int = number) -> None:
             findings.append({"rule": rule_id, "severity": severity, "file": rel, "line": number,
                              "message": message, "snippet": snippet(line)})
 
@@ -188,7 +212,13 @@ def scan_text(rel: str, text: str) -> list[dict]:
 
         for rule in RULES:
             if rule.pattern.search(line):
-                add(rule.rule_id, rule.severity, rule.message)
+                severity, message = rule.severity, rule.message
+                if documentation and rule.rule_id in DOWNGRADED_RULES and severity != "low":
+                    severity, message = "low", message + " (in documentation, lowered)"
+                elif rule.rule_id == "prompt-injection" and severity == "high" and HIDE_FROM_USER.search(line) \
+                        and CODE_DISCUSSION.search(line):
+                    severity, message = "medium", message + " (reads like a description of code, lowered)"
+                add(rule.rule_id, severity, message)
                 if rule.rule_id == "sensitive-read":
                     has_sensitive = True
                 if rule.rule_id == "network-send":

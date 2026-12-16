@@ -37,32 +37,38 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journal  # noqa: E402
 import safepath  # noqa: E402
 import scan_skill  # noqa: E402
 import stats  # noqa: E402
+from compare_results import (  # noqa: E402,F401  (re-exported: other scripts and tests use them from here)
+    ARTIFACT_EXTENSIONS,
+    IGNORED_NAMES,
+    MAX_ARTIFACT_FILE_BYTES,
+    MAX_ARTIFACT_FILES,
+    MAX_ARTIFACT_TOTAL_BYTES,
+    collect_artifacts,
+    journal_entry,
+    visible_files,
+    write_json_atomic,
+    write_progress,
+    write_run_outputs,
+)
 
 SCHEMA_VERSION = 1
 DEFAULT_REPETITIONS = 3
 DEFAULT_MODEL = "haiku"  # the cheapest model that can solve a small task
 DEFAULT_TIMEOUT_S = 600
 CLAUDE_TOOLS = ("Read", "Edit", "Write", "Skill")  # Bash is added, limited to the verification command
-IGNORED_NAMES = {".git", ".claude", "__pycache__", ".pytest_cache", ".mypy_cache", "node_modules", ".venv"}
 MAX_DIFF_CHARS = 30_000
 MAX_SEED_FILE_BYTES = 1_000_000
 MAX_PATCH_BYTES = 200 * 1024            # the stored diff of one run; longer ones are cut and marked truncated
 MAX_CHANGED_FILES_LISTED = 500
-ARTIFACT_EXTENSIONS = {".html": "text/html", ".htm": "text/html", ".css": "text/css", ".svg": "image/svg+xml",
-                       ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
-                       ".webp": "image/webp", ".ico": "image/x-icon", ".avif": "image/avif"}
 ENTRY_EXTENSIONS = (".html", ".htm", ".svg")
-MAX_ARTIFACT_FILE_BYTES = 1_000_000
-MAX_ARTIFACT_TOTAL_BYTES = 3_000_000
-MAX_ARTIFACT_FILES = 60
 TASK_KINDS = ("code", "design")
 
 # Rough dollars per run for a small task (about 5 to 10 turns, a few small files). A planning number, not a
@@ -234,18 +240,6 @@ def build_estimate(trial: dict, cost_override: float | None = None) -> dict:
 # --------------------------------------------------------------------------- files and diffs
 
 
-def _visible_files(root: Path) -> dict[str, Path]:
-    found: dict[str, Path] = {}
-    for current, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in IGNORED_NAMES and not Path(current, d).is_symlink())
-        for name in sorted(files):
-            full = Path(current, name)
-            if full.is_symlink() or name.endswith((".pyc", ".pyo")):
-                continue
-            found[full.relative_to(root).as_posix()] = full
-    return found
-
-
 def copy_tree(source: Path, destination: Path, skip: set[str] | None = None) -> None:
     """Copy regular files only. Symbolic links are skipped so a candidate cannot point outside its folder."""
     skip = skip or set()
@@ -263,7 +257,7 @@ def copy_tree(source: Path, destination: Path, skip: set[str] | None = None) -> 
 
 def snapshot(root: Path) -> dict[str, bytes | None]:
     shot: dict[str, bytes | None] = {}
-    for rel, full in _visible_files(root).items():
+    for rel, full in visible_files(root).items():
         try:
             shot[rel] = full.read_bytes() if full.stat().st_size <= MAX_SEED_FILE_BYTES else None
         except OSError:
@@ -444,44 +438,6 @@ def run_verification(trial: dict, project: Path, timeout: float = 300) -> tuple[
     return (code, tail)
 
 
-def collect_artifacts(project: Path, before: dict[str, bytes | None], entry: str | None,
-                      dest_root: Path, dest_rel: str) -> dict:
-    """Copy the web files a design run produced into ``<dest_root>/<dest_rel>/``.
-
-    Only html, css, svg and images; regular files only (no symbolic links); size caps per file, in total and
-    in count. Nothing executable is copied. Returns the ``artifacts`` list and the ``entry`` reference.
-    """
-    found: list[dict] = []
-    total = 0
-    skipped = 0
-    for rel, full in _visible_files(project).items():
-        ext = Path(rel).suffix.lower()
-        if ext not in ARTIFACT_EXTENSIONS:
-            continue
-        try:
-            resolved = full.resolve()
-            resolved.relative_to(project.resolve())
-            size = full.stat().st_size
-            if size > MAX_ARTIFACT_FILE_BYTES or total + size > MAX_ARTIFACT_TOTAL_BYTES \
-                    or len(found) >= MAX_ARTIFACT_FILES:
-                skipped += 1
-                continue
-            data = full.read_bytes()
-            target = f"{dest_rel}/{rel}"
-            safepath.write_inside(dest_root, target, data)
-        except (OSError, ValueError):
-            skipped += 1
-            continue
-        total += len(data)
-        low = data[:200_000].lower()
-        found.append({"path": target, "name": rel, "bytes": len(data), "type": ARTIFACT_EXTENSIONS[ext],
-                      "changed": before.get(rel, b"\0") != data,
-                      "scripts": ext in (".html", ".htm", ".svg") and (b"<script" in low or b"javascript:" in low
-                                                                          or re.search(rb"\bon[a-z]+\s*=", low) is not None)})
-    entry_path = next((a["path"] for a in found if entry and a["name"] == entry), None)
-    return {"artifacts": found, "entry": entry_path, "artifacts_skipped": skipped}
-
-
 def install_arm(arm: dict, project: Path) -> None:
     if arm["kind"] == "skill":
         name = "".join(c if c.isalnum() or c in "-_" else "-" for c in arm["path"].name) or "candidate-skill"
@@ -546,41 +502,6 @@ def run_one(trial: dict, arm: dict, rep: int, scratch: Path, claude_cmd: list[st
     }
 
 
-def write_run_outputs(trial: dict, arm: dict, rep: int, out_dir: Path, project: Path,
-                      before: dict[str, bytes | None], changes: dict, patch: str) -> dict:
-    """Store what one run produced under the results folder. Never raises: a problem is reported instead."""
-    run_dir = f"runs/{arm['slug']}/{rep}"
-    result: dict = {"dir": run_dir}
-    try:
-        safepath.write_inside(out_dir, f"{run_dir}/diff.patch", patch.encode("utf-8"))
-        result["diff_path"] = f"{run_dir}/diff.patch"
-        result["diff_bytes"] = len(patch.encode("utf-8"))
-    except (OSError, ValueError) as exc:
-        result["storage_error"] = f"could not store the diff: {exc.__class__.__name__}"
-    if trial["task_kind"] == "design":
-        try:
-            result.update(collect_artifacts(project, before, trial["entry"], out_dir, f"artifacts/{arm['slug']}/{rep}"))
-        except (OSError, ValueError) as exc:
-            result["storage_error"] = f"could not store the files: {exc.__class__.__name__}"
-    return result
-
-
-def write_progress(out_dir: Path | None, state: dict) -> None:
-    """Atomically write progress.json so another program can poll it. Failures are ignored."""
-    if out_dir is None:
-        return
-    try:
-        out_dir.mkdir(parents=True, exist_ok=True)
-        target = out_dir / "progress.json"
-        if target.is_symlink():
-            return
-        temporary = out_dir / "progress.json.tmp"
-        temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        os.replace(temporary, target)
-    except OSError:
-        pass
-
-
 def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner | None = None,
               budget_cap: float | None = None, keep: bool = False, progress: Callable[[str], None] | None = None,
               out_dir: Path | None = None) -> dict:
@@ -593,6 +514,9 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
     note = progress or (lambda message: None)
     if budget_cap is None:
         budget_cap = max(0.25, round(5 * cost_per_run_estimate(trial["model"]), 2))
+    budget = trial.get("budget_usd")
+    if budget is not None:
+        budget_cap = min(budget_cap, budget)  # one run can never be allowed to cost more than the whole budget
     used_slugs: set[str] = set()
     for arm in trial["arms"]:
         arm["slug"] = safepath.slug(arm["name"], used_slugs, "arm")
@@ -623,9 +547,18 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
         if seed_code == 0:
             warnings.append("The verification command already passes on the seed project: the task cannot "
                             "show any difference.")
+        stopped = False
+        spent = 0.0  # what the budget is checked against; an unknown cost counts as the per-run cap
         for rep in range(1, trial["repetitions"] + 1):
             for arm in trial["arms"]:
-                if arm["blocked"]:
+                if arm["blocked"] or stopped:
+                    continue
+                if budget is not None and spent + budget_cap > budget:
+                    stopped = True  # the next run could push the total over the budget: stop here
+                    warnings.append(
+                        f"Stopped early to respect the budget of ${budget:g}: ${spent:.4f} counted "
+                        f"after {state['runs_done']} of {state['runs_total']} runs, and the next run could cost up "
+                        f"to ${budget_cap:g}.")
                     continue
                 note(f"run {arm['name']} #{rep}")
                 publish(current={"arm": arm["name"], "rep": rep, "status": "running"})
@@ -634,6 +567,8 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
                 state["runs"].append({"arm": arm["name"], "rep": rep, "status": "error" if run["error"] else "done",
                                       "success": run["success"], "duration_s": run["duration_s"],
                                       "cost_usd": run["cost_usd"]})
+                # a run whose cost is unknown counts as the worst case, so the budget can never be passed unnoticed
+                spent += run["cost_usd"] if run["cost_usd"] is not None else budget_cap
                 publish(runs_done=state["runs_done"] + 1, current=None,
                         cost_usd_so_far=round(state["cost_usd_so_far"] + (run["cost_usd"] or 0), 6))
     except BaseException:
@@ -672,13 +607,6 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
     return document
 
 
-def write_json_atomic(path: Path, document: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
-
-
 def _fresh_copy(trial: dict, scratch: Path) -> Path:
     project = scratch / "preflight" / "project"
     copy_tree(trial["seed_dir"], project, skip={".git"})
@@ -686,37 +614,6 @@ def _fresh_copy(trial: dict, scratch: Path) -> Path:
 
 
 # --------------------------------------------------------------------------- journal record
-
-
-def journal_entry(result: dict, report_name: str | None, out_dir: Path | None = None) -> dict:
-    analysis = result["analysis"]
-    return {
-        "v": journal.SCHEMA_VERSION,
-        "ts": journal.now_iso(),
-        "type": "comparison",
-        "name": journal.clean_text(result["name"], 80),
-        "task": journal.clean_text(result["task"]),
-        "model": journal.clean_text(result["model"], 60),
-        "repetitions": result["repetitions"],
-        "simulated": bool(result.get("simulated")),
-        "arms": [{
-            "name": journal.clean_text(arm["name"], 80),
-            "kind": journal.clean_text(arm.get("kind"), 20),
-            "risk": journal.clean_text(arm.get("risk"), 20),
-            "runs": summary["n"],
-            "successes": summary["successes"],
-            "success_rate": summary["rate"],
-            "mean_cost_usd": (summary["cost"] or {}).get("mean"),
-            "mean_duration_s": (summary["duration"] or {}).get("mean"),
-        } for arm in result["arms"] for summary in [analysis["arms"][arm["name"]]]],
-        "verdicts": {c["name"]: c["verdict"] for c in analysis["comparisons"]},
-        "recommendation": journal.clean_text(analysis["recommendation"]["text"], 400),
-        "report": report_name,
-        "task_kind": result.get("task_kind", "code"),
-        "offer_id": result.get("offer_id"),
-        "results_path": journal.data_ref(out_dir / "results.json") if out_dir else None,
-        "progress_path": journal.data_ref(out_dir / "progress.json") if out_dir else None,
-    }
 
 
 # --------------------------------------------------------------------------- CLI

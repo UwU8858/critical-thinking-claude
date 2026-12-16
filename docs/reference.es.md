@@ -1,0 +1,351 @@
+# Referencia técnica
+
+La versión corta está en el [README](../README.es.md). Aquí están los detalles: cómo funciona, detección de la tarea,
+confianza, orden de resultados, la prueba medida, privacidad y límites. Las palabras se explican en el [glosario](glossary.md).
+
+[![tests](https://github.com/UwU8858/critical-thinking-claude/actions/workflows/tests.yml/badge.svg)](https://github.com/UwU8858/critical-thinking-claude/actions/workflows/tests.yml)
+[![licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](../LICENSE)
+![python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
+
+> **Piensa antes de construir.** Un plugin de Claude Code que revisa si ya existe una skill, un plugin o un
+> repositorio que resuelva tu tarea, si es seguro y si encaja con tu forma de trabajar.
+
+[Read in English](reference.md)
+
+## El problema
+
+Los agentes de código son muy buenos construyendo desde cero, y ahí está la trampa. Antes de escribir una
+línea, lo que necesitas muchas veces ya existe: una skill que instalaste hace meses, un plugin en algún
+marketplace o un repositorio bien mantenido. Rehacerlo es perder tiempo. Y adoptar el primero que aparezca
+tiene riesgo, porque las skills y los plugins pueden traer hooks, scripts e instrucciones que corren con tus
+permisos.
+
+`critical-thinking` agrega la pausa que faltaba:
+
+1. **Buscar** primero en lo instalado y después en el registro abierto de skills, los marketplaces de plugins
+   y GitHub.
+2. **Revisar** la seguridad de cada candidato con un escáner estático, sin ejecutar nada de él.
+3. **Comparar** (opcional): probar un candidato contra no usar nada, con una prueba pequeña medida y estadística honesta.
+4. **Recomendar** hasta tres opciones con la fuerza de la señal y el riesgo, o proponer una skill nueva si
+   nada sirve.
+5. **Aprender**: una bitácora local anota los tipos de tarea y las skills que de verdad usas, para que la
+   siguiente recomendación encaje mejor contigo.
+
+## Cómo funciona
+
+```mermaid
+flowchart LR
+    A[Tarea] --> B[Bitácora local<br/>hooks, en tu máquina]
+    A --> C[Buscar<br/>instalado, registro,<br/>marketplaces, GitHub]
+    C --> D[Revisión de seguridad<br/>scan_skill.py + leer los archivos]
+    D --> E{¿Hay algo<br/>adecuado?}
+    E -- sí --> F[Recomendar hasta 3<br/>con señal y riesgo]
+    E -- no --> G[Proponer una skill nueva<br/>y crearla]
+    F --> H[Perfil<br/>ct-profile]
+    G --> H
+    B --> H
+    H -. encaje para la próxima tarea .-> C
+```
+
+| Pieza | Qué hace |
+| --- | --- |
+| `skills/critical-thinking` | El flujo principal, para cuando vas a construir algo no trivial. |
+| `skills/ct-profile` | Lee la bitácora y muestra tipos de tarea frecuentes, skills más usadas, huecos y sugerencias. |
+| `hooks/hooks.json` | `UserPromptSubmit` anota la tarea; `PostToolUse` (matcher `Skill`) anota qué skill se usó. |
+| `scripts/journal.py` | Escribe y resume la bitácora: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `classify`, `export`. |
+| `scripts/classify.py` | Detecta la categoría de una tarea (español, inglés o mezcla) y da sus términos de búsqueda en inglés. |
+| `scripts/eval_categorize.py` | Mide el clasificador con `tests/data/prompts_eval.jsonl` (precisión, exhaustividad, F1). |
+| `scripts/search_github.py` | Busca repositorios en GitHub con los términos de la categoría, los ordena con una puntuación transparente, etiqueta su confianza y guarda las respuestas 24 h. |
+| `scripts/reputation.py` | Estrellas, último push, licencia y dueño de un repositorio, y un nivel de confianza: official, established, emerging, unknown, stale. |
+| `scripts/scan_skill.py` | Escáner estático de riesgo para una carpeta de skill o plugin. |
+| `scripts/report.py` | Un solo JSON con el perfil, las últimas recomendaciones, los últimos escaneos y las últimas comparaciones. |
+| `scripts/compare.py` | Corre una prueba baseline contra candidato en copias aisladas y guarda los resultados, incluido lo que produjo cada opción (diff, archivos, pruebas, páginas de diseño). |
+| `scripts/offer.py` | Ofertas «encontré esto, ¿quieres ver la diferencia?»: crea una prueba lista para correr, la lista, la descarta o la corre (solo con `--yes`). |
+| `scripts/stats.py` | Estadística de Wilson, bootstrap y Fisher, y los veredictos. |
+| `scripts/report_html.py` | El reporte HTML autocontenido. |
+| `commands/ct.md` | `/critical-thinking:ct <tarea>`: todo el flujo de una vez, preguntando antes de gastar. |
+
+## Instalación
+
+Necesitas Claude Code y Python 3.10 o más nuevo (solo librería estándar, no hay nada que instalar con `pip`).
+
+```text
+/plugin marketplace add UwU8858/critical-thinking-claude
+/plugin install critical-thinking@critical-thinking-claude
+```
+
+Reinicia la sesión o corre `/reload-plugins`. Opcional: exporta `GITHUB_TOKEN` para tener más cupo en la API
+de GitHub (la búsqueda funciona sin él).
+
+Para probarlo desde un clon local sin instalar:
+
+```bash
+claude --plugin-dir ./critical-thinking-claude
+```
+
+## Uso
+
+Cuenta qué vas a construir, o invoca la skill directamente:
+
+```text
+/critical-thinking:critical-thinking  quiero extraer tablas de reportes PDF escaneados a CSV
+```
+
+Ejemplo del tipo de respuesta (datos inventados):
+
+```text
+Tarea: extraer tablas de reportes PDF a CSV.
+Capacidades clave: leer PDF, detectar tablas, escribir CSV.
+
+Instalado: nada cubre tablas de PDF.
+
+Opciones
+1. example-org/pdf-tables (plugin)   señal: 1.2k estrellas, +40 por semana, último cambio hace 3 días, organización
+   riesgo: bajo (escaneo limpio; solo lee archivos de la carpeta actual)   encaje: coincide con tus tareas de datos
+2. someone/pdf-to-csv (repositorio)   señal: 90 estrellas, último cambio hace 8 meses, persona
+   riesgo: medio (shell=True en un script)   encaje: parcial
+3. Crear una skill nueva              esqueleto abajo, unos 30 minutos
+
+Recomendación: instalar la opción 1. Los escáneres son heurísticos, no una garantía: leí su archivo de hooks
+y sus scripts y no vi nada inesperado.
+```
+
+Para ver qué aprendió la bitácora de ti:
+
+```text
+/critical-thinking:ct-profile
+```
+
+o desde una terminal:
+
+```bash
+python3 scripts/journal.py summary --days 30
+python3 scripts/journal.py classify "arréglame la página y despliega el servicio"
+python3 scripts/search_github.py --task "necesito extraer tablas de un PDF" --limit 5
+python3 scripts/reputation.py anthropics/claude-code
+python3 scripts/scan_skill.py ruta/a/una-skill
+python3 scripts/report.py
+```
+
+### Detección de la tarea
+
+`journal.categorize` (el motor es `scripts/classify.py`, sin dependencias) pasa la petición a minúsculas, quita los
+acentos y puntúa cada categoría con reglas con peso: raíces de palabra (`prueb*`, `despleg*`), frases de dos palabras
+(`base de datos`, `pull request`) y listas de exclusión para las trampas (`prueba esta idea` no es testing, `la
+página 3 del PDF` no es frontend). Basta una palabra fuerte o dos débiles; si no sale nada, es `other`. Las categorías
+son testing, debugging, frontend, backend-api, data, devops, docs, refactor, security, git, research, documents,
+email, marketing-copy, scraping, mobile (Expo, React Native, iOS, Android), ai-llm (bots, agentes, RAG, prompts), media
+(video, audio, imágenes), translation (traducción y localización) y user-research (pruebas de usabilidad, personas,
+usuarios simulados). El texto que guarda la bitácora ya está tachado de secretos, así que marcas como `[EMAIL]` se ignoran. Cada una trae términos de búsqueda en inglés, porque los repositorios están en
+inglés aunque escribas en español: `search_github.py --task "<tu petición>"` los usa.
+
+Se mide con `python3 scripts/eval_categorize.py` sobre 598 pedidos inventados (60 % dev para ajustar, 40 % test para
+la cifra final; español, inglés, spanglish, faltas de ortografía, muy cortos y muy largos, con trampas). En el test
+la F1 macro pasó de 0.430 (0.3.1) a **0.944** (con 20 categorías desde la 0.5.0; con 15 eran 0.934) y ninguna categoría empeoró. El conjunto y las reglas los escribió la
+misma persona, así que con pedidos reales espera algo menos; agrega tus fallos al conjunto.
+
+### Confianza: estrellas y reputación
+
+Por omisión no se te ofrece nada desconocido, abandonado o inestable. `reputation.py` lee estrellas, forks, último
+push, si está archivado, licencia, tipo de dueño (organización o persona), fecha de creación e issues abiertos de un
+repositorio (con `gh api` si la CLI de GitHub tiene sesión; si no, la API pública sin token; límite de 5 s; caché de
+24 h en `~/.critical-thinking/cache/`; sin internet da `unknown`) y asigna un nivel:
+
+| `trust` | Regla (los números son constantes al inicio de `scripts/reputation.py`) |
+| --- | --- |
+| `official` | el marketplace oficial de Anthropic (`claude-plugins-official`) o un repositorio de `anthropics/*` |
+| `established` | 100 estrellas o más, push en los últimos 12 meses, no archivado y con licencia |
+| `emerging` | de 20 a 99 estrellas y activo (también 100+ sin licencia) |
+| `unknown` | menos de 20 estrellas, sin datos, o inactivo de 12 a 18 meses |
+| `stale` | archivado, o sin push en más de 18 meses |
+
+Las ofertas (`offer.py create`) dejan fuera a los `unknown` y `stale` (van a `excluded`, con su razón), salvo que ya
+estén instalados en tu máquina. Cambia el mínimo con `--min-trust emerging|established`, la variable `CT_MIN_TRUST` o
+`{"min_trust": "established"}` en `~/.critical-thinking/config.json`. Cada candidato de una oferta, y el mensaje que
+lees, muestra las estrellas: «Found X (★ 1.2k, updated 2 weeks ago, MIT) for this.» Las estrellas miden popularidad,
+no seguridad: primero van el escáner y leer los archivos.
+
+### Cómo se ordenan los resultados de GitHub
+
+`search_github.py` hace como máximo cuatro búsquedas (`<consulta> topic:claude-skills`, `topic:claude-code-plugin`,
+una de texto libre y una con los términos en inglés de la categoría), con `gh api` si la CLI de GitHub tiene sesión
+(30 búsquedas por minuto) y con la API pública si no (10 por minuto). Quita repetidos y ordena por `score` (0 a 100):
+
+```text
+stars_score   = min(1, log10(1 + estrellas) / log10(1 + 10000))
+recency_score = 0.5 ^ (días_desde_el_último_push / 90)             # vida media de 90 días
+stars_per_day = estrellas / max(1, edad_en_días)
+newness_boost = 1 + 0.5 * max(0, 1 - edad_en_días / 365)           # hasta +50% si tiene menos de un año
+growth_score  = min(1, log10(1 + 30 * stars_per_day) / log10(1 + 300) * newness_boost)
+
+score = 100 * (0.40 * stars_score + 0.30 * recency_score + 0.30 * growth_score)
+score *= 0.6 si es fork;  score *= 0.2 si está archivado
+score *= 0.1 + 0.9 * relevance                                     # ver abajo
+```
+
+`relevance` (0 a 1) dice qué tanto coinciden el nombre, la descripción y los temas con tu petición: el 70 % es la
+proporción de las palabras de tu consulta en inglés que aparecen, y el 30 % viene de los términos de la categoría y de
+las palabras y pares de palabras de tu petición (cinco coincidencias cuentan como completo). Así la popularidad sola
+no mete en el top cinco a un repositorio que no tiene que ver, y lo que queda por debajo de `--min-relevance` (0.3 por
+omisión) se oculta: `hidden_by_relevance` dice cuántos.
+
+Las estrellas van en escala logarítmica para que un repositorio gigante no tape a los demás. `stars_per_day` es
+el crecimiento aproximado (la API de búsqueda no da el historial de estrellas). Los repositorios nuevos con muchas
+estrellas pesan más en el crecimiento. La puntuación mide popularidad y actividad. **No dice nada sobre
+seguridad.**
+
+## Compara antes de instalar
+
+Una recomendación dice que un candidato *parece* adecuado. El modo de comparación comprueba si *ayuda*: corre la
+misma tarea pequeña sin nada instalado (el **baseline**) y con cada candidato, en copias aisladas de un proyecto
+de prueba desechable, y mide la diferencia.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/compare-report-dark.png">
+  <img alt="Reporte de comparación: tasa de éxito, duración y costo por brazo, tabla de veredictos y diffs lado a lado" src="images/compare-report-light.png">
+</picture>
+
+*Un reporte real, [`examples/report-example.html`](../examples/report-example.html): haiku, 2 corridas por brazo, una
+skill contra nada. Las dos resolvieron la tarea, así que el veredicto honesto es «sin evidencia suficiente» y el
+consejo es «no instales nada para esta tarea».*
+
+```text
+/critical-thinking:ct  necesito helpers para leer duraciones y dar formato a tamaños en bytes
+```
+
+o desde una terminal:
+
+```bash
+python3 scripts/compare.py examples/utils-fix/trial.json          # imprime la estimación y se detiene
+python3 scripts/compare.py examples/utils-fix/trial.json --yes    # la corre y escribe results/ y report.html
+```
+
+**Cómo funciona.** Un `trial.json` define la tarea de prueba (un prompt pequeño y representativo), una carpeta
+semilla, un comando de verificación que define el éxito (`python3 -m unittest`, código 0), los brazos (`baseline`
+más carpetas de skill o de plugin candidatos), las repeticiones (3 por omisión) y el modelo (`haiku` por omisión,
+el más barato que resuelve una tarea pequeña). Cada corrida copia la semilla a una carpeta temporal, instala el
+candidato (una skill va a `.claude/skills/`, un plugin se carga con `--plugin-dir`), corre
+`claude -p --output-format json` solo con Read, Edit, Write, Skill y Bash limitado al comando de verificación, y
+luego corre la verificación. Por corrida se guarda: éxito, duración, costo y tokens, archivos y líneas cambiados, y
+el diff.
+
+**Ofertas (desde 0.3.0).** Cuando la skill recomienda una skill o un plugin, crea una *oferta* en lugar de correr algo:
+`python3 scripts/offer.py create` (JSON por stdin) escribe una prueba lista (3 corridas por opción, `haiku`) en
+`~/.critical-thinking/offers/<id>/`, deja fuera a los candidatos de riesgo alto y dice «Found X for this. Want to see
+the difference? It costs about $Y». `offer.py run <id>` solo muestra la estimación; `offer.py run <id> --yes` la corre;
+`offer.py dismiss <id>` la descarta. Cada corrida guarda su diff, los archivos cambiados, el conteo de pruebas y, en
+tareas de diseño (`"kind": "design"`), los archivos web que produjo; `progress.json` se puede leer mientras corre. El
+reporte tiene la sección «What each option produced». Los formatos están en [`docs/integration.md`](integration.md).
+
+**Cómo leer el reporte.**
+
+- Las barras de **tasa de éxito** llevan un intervalo de Wilson al 95 %. Con 3 corridas el intervalo es enorme, a propósito.
+- **Duración y costo** muestran la media con un intervalo bootstrap al 95 % (semilla fija: la página es reproducible).
+- **La tabla de veredictos** compara cada candidato con el baseline con un intervalo bootstrap de la diferencia y la
+  prueba exacta de Fisher sobre los éxitos. El veredicto es «mejora clara», «empeora» o «sin evidencia suficiente»,
+  e indica cuántas corridas por brazo harían falta para detectar la diferencia observada.
+- Los **diffs** muestran una corrida representativa del baseline y de cada candidato, lado a lado.
+- La última línea es una recomendación directa con su nivel de evidencia, por ejemplo «instala X; en esta prueba
+  pasó de 1/3 a 3/3 y costó 20 % menos (evidencia débil, N=3)».
+
+**Límites estadísticos.** Con pocas corridas casi nada se puede demostrar: con 3 por brazo el menor valor p de
+Fisher posible es 0.10, así que con N=3 una «mejora clara» es imposible y «sin evidencia suficiente» es la
+respuesta normal y honesta. La tarea es pequeña e inventada, y su resultado no se traslada solo a tu proyecto. Los
+modelos no son deterministas. El reporte no comprueba que Claude haya *usado* la skill; un candidato que nunca se
+invoca se ve igual que el baseline. Úsalo para descartar o considerar candidatos, y repite con más corridas antes de
+fiarte de una diferencia pequeña.
+
+**Límites de seguridad.**
+
+- Todo candidato pasa primero por `scan_skill.py`; uno de riesgo **alto** nunca se corre.
+- Nada corre sin `--yes`. Sin él, el script imprime la estimación (corridas x costo aproximado) y sale con código 3.
+  Un `budget_usd` en la prueba es un límite duro: antes de cada corrida el script suma lo ya gastado (un costo
+  desconocido cuenta como el tope por corrida) al tope de la siguiente y se detiene, con un aviso en el resultado,
+  si el total pudiera pasar el presupuesto. Además cada corrida tiene su propio tope.
+- Claude corre con `--permission-mode dontAsk`, sin servidores MCP, solo con las herramientas indicadas y sin leer tus
+  ajustes, hooks ni plugins (`--setting-sources project`). No hay herramienta web.
+- **Correr código de terceros es riesgoso aunque el escaneo salga limpio.** Los archivos del candidato y el comando
+  de verificación se ejecutan en tu máquina, y el escaneo es heurístico. Nada aquí bloquea la red a nivel del sistema
+  operativo. Corre las pruebas en un contenedor o una máquina virtual desechable cuando puedas, y nunca apuntes una
+  prueba a una carpeta con datos reales.
+
+**Costo.** Cada corrida se cobra a tu cuenta de Claude. La estimación es un número para planear (unos $0.02 por
+corrida con haiku en una tarea pequeña, más con modelos grandes); el costo real se mide y se imprime después. El
+ejemplo de arriba, 4 corridas, costó unos $0.017 en total. Con `CT_CLAUDE_BIN` puedes usar otro comando en vez de
+`claude`; las pruebas lo usan para correr un Claude simulado sin red.
+
+## Privacidad
+
+- La bitácora se escribe **solo en tu máquina**, en `~/.critical-thinking/` (carpeta `0700`, archivos `0600`).
+  Nunca forma parte de este repositorio (`.gitignore`) y no se envía a ningún lado.
+- Por cada tarea guarda: fecha, **nombre de la carpeta del proyecto** (no la ruta completa), un hash corto de la
+  sesión y los primeros ~300 caracteres de tu mensaje, **después** de quitar lo que parezca secreto: llaves y
+  tokens (GitHub, AWS, Slack, JWT, llaves tipo `sk-` y similares), bloques de llave privada, contraseñas y
+  secretos tipo `clave=valor`, URLs con credenciales, cadenas largas aleatorias y correos. La limpieza es de mejor
+  esfuerzo: no pegues secretos en tus mensajes y no consideres la bitácora segura para publicarla.
+- Por cada uso de skill guarda el nombre de la skill. La skill también guarda las recomendaciones que hace
+  (`recommendations.jsonl`) y `scan_skill.py --record` guarda resultados compactos de escaneo (`scans.jsonl`).
+- **Apágala** con la variable de entorno `CT_JOURNAL=off` (por ejemplo en la sección `env` de tu configuración de
+  Claude Code). Los hooks entonces no hacen nada. **Bórrala** eliminando la carpeta `~/.critical-thinking/`.
+- Los hooks nunca rompen una sesión: cualquier error sale en silencio con código 0, y no imprimen nada, así que
+  no se agrega nada al contexto del modelo.
+- El único tráfico de red es hacia GitHub, cuando corre una búsqueda o una consulta de reputación: envía las palabras
+  de búsqueda (términos de la categoría en inglés, no tu frase, salvo que la escribas tú) y el `owner/name` de los
+  candidatos, nunca la bitácora. Las respuestas se guardan 24 horas en `~/.critical-thinking/cache/`.
+- `journal.py export --anonymize` quita el texto de las tareas y convierte los nombres de proyecto en hashes, para
+  poder compartirla.
+
+## Seguridad y límites
+
+- `scan_skill.py` es **análisis estático**. Busca caracteres Unicode invisibles o de dirección, comandos que
+  descargan y ejecutan, bloques largos en base64, `eval`/`exec`, envíos a URLs externas, lecturas de llaves SSH,
+  archivos `.env` y credenciales, llamadas de red dentro de hooks, frases de inyección de instrucciones («ignore
+  previous instructions» y parecidas) y algunos comandos destructivos. Nunca ejecuta lo que revisa.
+- **Los escáneres no son una garantía.** Un resultado limpio no prueba que algo sea seguro (el código puede estar
+  ofuscado de formas que los patrones no ven, o bajar su carga después) y un hallazgo puede ser un falso positivo,
+  por ejemplo una skill que *advierte* sobre archivos `.env`. La skill siempre te indica leer también los archivos.
+- Códigos de salida: `0` por debajo del umbral, `1` riesgo igual o mayor a `--fail-on` (por omisión `high`),
+  `2` error de uso.
+- La puntuación de GitHub y las categorías de la bitácora son heurísticas. Las categorías salen de buscar
+  palabras clave en inglés y español, no de un modelo de lenguaje.
+- Los hooks llaman a `python3`. En Windows sin un comando `python3` los hooks no hacen nada (el plugin sigue
+  funcionando, sin bitácora); mira las preguntas frecuentes del README.
+- La API de búsqueda de GitHub permite pocas peticiones por minuto sin autenticar; el script usa `gh` cuando puede y
+  reporta los errores de límite en su salida en vez de fallar en silencio.
+- El escáner baja a `low` los hallazgos de las reglas «inyección de instrucciones» y «comando peligroso» dentro de
+  archivos de documentación (README, CHANGELOG, `docs/`, `examples/`, `tests/`), porque un README que *menciona* una
+  bandera peligrosa no es un ataque. Los archivos que lee el modelo (`SKILL.md`, `commands/`, `agents/`, `hooks/`,
+  `references/`, `scripts/`) conservan su gravedad completa.
+
+## Integraciones
+
+Todos los scripts imprimen JSON con un `schema_version` para que otras herramientas puedan leerlo. Los archivos de
+datos, el esquema y un ejemplo con datos inventados están en [`docs/integration.md`](integration.md)
+(en inglés).
+
+## Desarrollo
+
+```bash
+python3 -m unittest            # todas las pruebas, solo librería estándar (una prueba de red real es opcional y se salta sin internet)
+python3 scripts/eval_categorize.py   # calidad del clasificador: partes dev y test
+python3 scripts/scan_skill.py skills/   # el plugin escanea sus propias skills
+python3 scripts/scan_skill.py examples/
+claude plugin validate .       # valida los manifiestos con el propio Claude Code
+```
+
+Las pruebas cubren la bitácora (incluido que quite secretos y que los hooks nunca fallen), la puntuación de
+búsqueda con respuestas simuladas de la API, el escáner contra una muestra limpia y otra maliciosa inventada en
+`tests/fixtures/`, los manifiestos y los comandos de los hooks ejecutados por un shell. La integración continua
+las corre en Ubuntu, macOS y Windows con Python 3.10 a 3.14, además de ruff.
+
+## Hoja de ruta
+
+- Integración opcional con Snyk agent-scan como segunda opinión junto al escáner incluido.
+- Más registros y fuentes además de GitHub y el registro abierto de skills.
+- Una puntuación aprendida del perfil: dar más peso a los tipos de tarea y a los publicadores que aceptas.
+- Rotación de la bitácora y un comando `purge`.
+- Mejor descubrimiento local de skills y plugins instalados con un script dedicado.
+
+## Licencia
+
+[MIT](../LICENSE) (c) 2026 Santiago Guardado Cabral.

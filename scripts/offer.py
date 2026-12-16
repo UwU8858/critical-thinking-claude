@@ -139,8 +139,9 @@ def prepare_candidates(raw: object, offer_dir: Path, min_trust: str = reputation
         if not isinstance(item, dict):
             continue
         name = journal.clean_text(item.get("name"), 80) or "candidate"
-        record = {"name": name, "kind": "", "source": journal.clean_text(item.get("source"), 200),
-                  "url": journal.clean_text(item.get("url"), 300), "risk": "none", "score": 0}
+        record = {"name": name, "kind": None, "source": journal.clean_text(item.get("source"), 200),
+                  "url": journal.clean_text(item.get("url"), 300), "risk": None, "score": None,
+                  "scanned": False}  # null until scan_skill.py has really looked at it
         rep_fields, rep_reason = reputation_record(item, min_trust)
         record.update(rep_fields)
         path = Path(str(item.get("path", ""))).expanduser()
@@ -163,9 +164,13 @@ def prepare_candidates(raw: object, offer_dir: Path, min_trust: str = reputation
             excluded.append({**record, "reason": "the candidate is too big for a small trial"})
             continue
         scan = scan_skill.scan_path(path)
-        record.update(kind=kind, risk=scan["risk"], score=scan["score"])
+        record.update(kind=kind, risk=scan["risk"], score=scan["score"], scanned=True)
         if scan["risk"] == "high":
-            excluded.append({**record, "reason": "scan_skill.py reported high risk; it never enters an offer"})
+            reason = "scan_skill.py reported high risk; it never enters an offer"
+            if record.get("trust") == "official":
+                reason += (". This one comes from an official source, so it is probably a false positive "
+                           "(documentation or a code-review rule): read the findings before ruling it out")
+            excluded.append({**record, "reason": reason})
             continue
         folder = safepath.slug(name, used, "candidate")
         compare.copy_tree(path, offer_dir / "candidates" / folder, skip={".git"})

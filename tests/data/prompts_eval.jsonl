@@ -217,7 +217,7 @@
 {"id": 217, "text": "crea un archivo CONTRIBUTING y un código de conducta", "categories": ["docs"], "split": "test"}
 {"id": 218, "text": "document the environment variables", "categories": ["docs"], "split": "test"}
 {"id": 219, "text": "actualiza la wiki con la arquitectura", "categories": ["docs"], "split": "test"}
-{"id": 220, "text": "traduce el readme al español", "categories": ["docs"], "split": "test"}
+{"id": 220, "text": "traduce el readme al español", "categories": ["docs", "translation"], "split": "test"}
 {"id": 221, "text": "escribe los comentarios de cada clase", "categories": ["docs"], "split": "dev"}
 {"id": 222, "text": "add usage examples to the documentation", "categories": ["docs"], "split": "dev"}
 {"id": 223, "text": "refactoriza esta función, está muy larga", "categories": ["refactor"], "split": "dev"}
@@ -376,7 +376,7 @@
 {"id": 376, "text": "let's brainstorm ideas for my birthday party", "categories": ["other"], "split": "test"}
 {"id": 377, "text": "dame una receta de pozole fácil", "categories": ["other"], "split": "test"}
 {"id": 378, "text": "explícame qué es la inflación con un ejemplo", "categories": ["other"], "split": "dev"}
-{"id": 379, "text": "traduce esta frase al inglés: buenos días a todos", "categories": ["other"], "split": "test"}
+{"id": 379, "text": "traduce esta frase al inglés: buenos días a todos", "categories": ["translation"], "split": "test"}
 {"id": 380, "text": "what is the capital of Australia", "categories": ["other"], "split": "dev"}
 {"id": 381, "text": "cuánto es el 15% de 2300", "categories": ["other"], "split": "dev"}
 {"id": 382, "text": "recomiéndame una película de ciencia ficción", "categories": ["other"], "split": "test"}
@@ -428,7 +428,7 @@
 {"id": 428, "text": "make a packing list for a week in the mountains", "categories": ["other"], "split": "dev"}
 {"id": 429, "text": "prueba de que 1+1=2 por inducción", "categories": ["other"], "split": "test"}
 {"id": 430, "text": "hazme un horario de estudio para el examen", "categories": ["other"], "split": "dev"}
-{"id": 431, "text": "translate this paragraph to french", "categories": ["other"], "split": "test"}
+{"id": 431, "text": "translate this paragraph to french", "categories": ["translation"], "split": "test"}
 {"id": 432, "text": "explícame el teorema de pitágoras", "categories": ["other"], "split": "dev"}
 {"id": 433, "text": "lets practice a job interview in english", "categories": ["other"], "split": "dev"}
 {"id": 434, "text": "dónde queda el mejor lugar para comer tacos en la ciudad", "categories": ["other"], "split": "test"}
@@ -523,3 +523,76 @@
 {"id": 523, "text": "pruevas para el modulo de login", "categories": ["testing"], "split": "test"}
 {"id": 524, "text": "disenia una pagina de inicio", "categories": ["frontend"], "split": "dev"}
 {"id": 525, "text": "despliega la api", "categories": ["devops"], "split": "test"}
+{"id": 526, "text": "crea una app móvil con Expo y React Native para registrar gastos", "categories": ["mobile"], "split": "dev"}
+{"id": 527, "text": "build an iOS app with SwiftUI that shows a list of habits", "categories": ["mobile"], "split": "dev"}
+{"id": 528, "text": "necesito publicar mi app en la App Store y en Google Play", "categories": ["mobile"], "split": "dev"}
+{"id": 529, "text": "add push notifications to the Android app", "categories": ["mobile"], "split": "dev"}
+{"id": 530, "text": "haz una app para celular con Flutter que lea códigos QR", "categories": ["mobile"], "split": "dev"}
+{"id": 531, "text": "how do I fix the Expo build that fails on EAS", "categories": ["mobile", "debugging"], "split": "dev"}
+{"id": 532, "text": "configura la navegación de la app nativa con react navigation", "categories": ["mobile"], "split": "dev"}
+{"id": 533, "text": "convert my web app into a mobile app for iPhone and Android", "categories": ["mobile", "frontend"], "split": "dev"}
+{"id": 534, "text": "agrega modo offline a la aplicación móvil", "categories": ["mobile"], "split": "dev"}
+{"id": 535, "text": "write a Kotlin screen with Jetpack Compose for the login", "categories": ["mobile"], "split": "test"}
+{"id": 536, "text": "quiero lanzar una app en TestFlight para mis beta testers", "categories": ["mobile"], "split": "test"}
+{"id": 537, "text": "mi app de React Native se cierra al abrir la cámara", "categories": ["mobile", "debugging"], "split": "test"}
+{"id": 538, "text": "set up deep links in the iOS and Android app", "categories": ["mobile"], "split": "test"}
+{"id": 539, "text": "diseña una aplicación móvil nativa para pedir comida", "categories": ["mobile"], "split": "test"}
+{"id": 540, "text": "generate the app icon and splash screen sizes for the stores", "categories": ["mobile"], "split": "test"}
+{"id": 541, "text": "construye un chatbot con la API de Claude que responda dudas de clientes", "categories": ["ai-llm"], "split": "dev"}
+{"id": 542, "text": "build an AI agent that uses tools to book meetings", "categories": ["ai-llm"], "split": "dev"}
+{"id": 543, "text": "necesito un sistema RAG con embeddings para buscar en mis documentos", "categories": ["ai-llm"], "split": "dev"}
+{"id": 544, "text": "write a better system prompt for my customer support bot", "categories": ["ai-llm"], "split": "dev"}
+{"id": 545, "text": "quiero afinar un modelo de lenguaje con mis propios datos", "categories": ["ai-llm"], "split": "dev"}
+{"id": 546, "text": "how do I add function calling to the LLM pipeline", "categories": ["ai-llm"], "split": "dev"}
+{"id": 547, "text": "crea un agente con el SDK de Anthropic que revise pull requests", "categories": ["ai-llm", "git"], "split": "dev"}
+{"id": 548, "text": "reduce the token cost of my prompts with caching", "categories": ["ai-llm"], "split": "dev"}
+{"id": 549, "text": "evalúa las respuestas del modelo con un juez automático", "categories": ["ai-llm"], "split": "dev"}
+{"id": 550, "text": "make an MCP server that exposes my database to the model", "categories": ["ai-llm", "backend-api"], "split": "test"}
+{"id": 551, "text": "mi asistente de IA alucina datos que no están en el contexto", "categories": ["ai-llm"], "split": "test"}
+{"id": 552, "text": "compare GPT and Claude for summarizing long contracts", "categories": ["ai-llm", "research"], "split": "test"}
+{"id": 553, "text": "diseña un flujo multiagente para investigar mercados", "categories": ["ai-llm", "research"], "split": "test"}
+{"id": 554, "text": "set up semantic search over my notes with embeddings", "categories": ["ai-llm"], "split": "test"}
+{"id": 555, "text": "haz un bot de Telegram con inteligencia artificial", "categories": ["ai-llm"], "split": "test"}
+{"id": 556, "text": "edita este video y quítale los silencios", "categories": ["media"], "split": "dev"}
+{"id": 557, "text": "generate subtitles for my YouTube video", "categories": ["media"], "split": "dev"}
+{"id": 558, "text": "necesito recortar un audio de podcast y subir el volumen", "categories": ["media"], "split": "dev"}
+{"id": 559, "text": "crea un video corto con imágenes y música de fondo", "categories": ["media"], "split": "dev"}
+{"id": 560, "text": "convert a folder of PNG images to WebP and resize them", "categories": ["media"], "split": "dev"}
+{"id": 561, "text": "how can I make an animated GIF from a screen recording", "categories": ["media"], "split": "dev"}
+{"id": 562, "text": "quiero transcribir una entrevista en audio", "categories": ["media"], "split": "dev"}
+{"id": 563, "text": "genera miniaturas para mis videos con una plantilla", "categories": ["media"], "split": "dev"}
+{"id": 564, "text": "remove the background noise from this recording", "categories": ["media"], "split": "dev"}
+{"id": 565, "text": "haz un logotipo y una imagen para redes sociales", "categories": ["media", "marketing-copy"], "split": "test"}
+{"id": 566, "text": "render a 30 second promo video with ffmpeg", "categories": ["media"], "split": "test"}
+{"id": 567, "text": "comprime estos videos sin perder calidad", "categories": ["media"], "split": "test"}
+{"id": 568, "text": "make a voiceover for my slides with text to speech", "categories": ["media", "documents"], "split": "test"}
+{"id": 569, "text": "retoca las fotos del producto y quita el fondo", "categories": ["media"], "split": "test"}
+{"id": 570, "text": "create a storyboard and a script for an explainer video", "categories": ["media"], "split": "test"}
+{"id": 571, "text": "traduce este texto al inglés", "categories": ["translation"], "split": "dev"}
+{"id": 572, "text": "translate the README into Spanish and French", "categories": ["translation"], "split": "dev"}
+{"id": 573, "text": "necesito localizar mi app a portugués y alemán", "categories": ["translation"], "split": "dev"}
+{"id": 574, "text": "add i18n so the site supports several languages", "categories": ["translation"], "split": "dev"}
+{"id": 575, "text": "revisa que la traducción al español suene natural", "categories": ["translation"], "split": "dev"}
+{"id": 576, "text": "translate these subtitles from English to Japanese", "categories": ["translation"], "split": "dev"}
+{"id": 577, "text": "pasa el documento de español a inglés manteniendo el formato", "categories": ["translation"], "split": "dev"}
+{"id": 578, "text": "extract the strings from the code and prepare them for localization", "categories": ["translation"], "split": "dev"}
+{"id": 579, "text": "cómo se dice esto en inglés técnico", "categories": ["translation"], "split": "dev"}
+{"id": 580, "text": "create a glossary so the translators use the same terms", "categories": ["translation"], "split": "test"}
+{"id": 581, "text": "traduce el contrato al francés sin cambiar los números", "categories": ["translation"], "split": "test"}
+{"id": 582, "text": "make the UI strings work for right to left languages like Arabic", "categories": ["translation"], "split": "test"}
+{"id": 583, "text": "necesito la versión en inglés de mi currículum", "categories": ["translation"], "split": "test"}
+{"id": 584, "text": "proofread my Spanish to English translation", "categories": ["translation"], "split": "test"}
+{"id": 585, "text": "localiza las fechas y monedas para México y España", "categories": ["translation"], "split": "test"}
+{"id": 586, "text": "simular usuarios con agentes para probar mi herramienta y encontrar errores", "categories": ["user-research"], "split": "dev"}
+{"id": 587, "text": "pruebas con gente simulada para ver si mi app es fácil de usar", "categories": ["user-research"], "split": "dev"}
+{"id": 588, "text": "run a usability test with simulated personas on my onboarding flow", "categories": ["user-research"], "split": "dev"}
+{"id": 589, "text": "necesito crear personas de usuario y entrevistas para validar mi idea", "categories": ["user-research"], "split": "dev"}
+{"id": 590, "text": "simulate a focus group of customers reacting to my pricing page", "categories": ["user-research"], "split": "dev"}
+{"id": 591, "text": "write an interview script for user research with ten customers", "categories": ["user-research"], "split": "dev"}
+{"id": 592, "text": "quiero hacer una encuesta a usuarios y resumir los hallazgos", "categories": ["user-research"], "split": "dev"}
+{"id": 593, "text": "haz pruebas de usabilidad con usuarios ficticios y reporta dónde se confunden", "categories": ["user-research"], "split": "dev"}
+{"id": 594, "text": "simulate many users with different habits to find what breaks in my tool", "categories": ["user-research"], "split": "test"}
+{"id": 595, "text": "analiza qué tan usable es mi sitio con un grupo focal simulado", "categories": ["user-research"], "split": "test"}
+{"id": 596, "text": "ux research plan to validate the new checkout with real and simulated users", "categories": ["user-research"], "split": "test"}
+{"id": 597, "text": "crea arquetipos de clientes y prueba mi producto con cada uno", "categories": ["user-research"], "split": "test"}
+{"id": 598, "text": "let AI agents play the role of beginners and tell me where they get stuck", "categories": ["ai-llm", "user-research"], "split": "test"}

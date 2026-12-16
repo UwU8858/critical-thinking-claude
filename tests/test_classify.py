@@ -173,6 +173,31 @@ class BehaviourTests(unittest.TestCase):
             cats = classify.categorize(text)
             self.assertTrue(cats == ["other"] or "other" not in cats)
 
+    def test_simulating_users_to_test_a_tool_is_user_research_not_debugging(self):
+        """Regression: this request was classified as debugging and testing, so the search found nothing useful."""
+        text = "simular usuarios con agentes para probar mi herramienta y encontrar errores"
+        self.assertEqual(classify.categorize(text), ["user-research"])
+        self.assertEqual(classify.categorize("simulate many users with different habits to find bugs in my tool"),
+                         ["user-research"])
+        self.assertEqual(classify.search_terms(["user-research"]), ["usability testing", "simulated users"])
+        self.assertEqual(set(classify.SEARCH_TERMS["user-research"]),
+                         {"usability testing", "simulated users", "user personas", "focus group", "user simulation",
+                          "ux research"})
+        self.assertEqual(classify.categorize("write unit tests for the parser"), ["testing"])  # still testing
+
+    def test_the_new_categories_are_detected(self):
+        cases = {"mobile": "crea una app móvil con Expo", "ai-llm": "build a RAG chatbot with embeddings",
+                 "media": "edit this video and add subtitles", "translation": "translate the site to French"}
+        for category, text in cases.items():
+            self.assertIn(category, classify.categorize(text), text)
+
+    def test_redaction_markers_do_not_count_as_words(self):
+        """Bug: the journal stores redacted text, and the marker [EMAIL] was classified as the email category."""
+        for text in ("mi contacto es [EMAIL] y nada mas", "token [REDACTED_KEY] y [REDACTED_SECRET]",
+                     "usa [REDACTED_JWT] [REDACTED]"):
+            self.assertEqual(classify.categorize(text), ["other"], text)
+        self.assertIn("email", classify.categorize("redacta un correo para el cliente [EMAIL]"))
+
     def test_every_category_has_suggestion_terms_and_rules(self):
         for name in classify.SUGGESTIONS:
             self.assertIn(name, classify.SEARCH_TERMS)
@@ -182,8 +207,9 @@ class BehaviourTests(unittest.TestCase):
             for term in classify.SEARCH_TERMS[name]:
                 self.assertTrue(term.isascii(), term)  # GitHub search terms are English, no accents
         self.assertEqual(classify.CATEGORY_NAMES[-1], "other")
-        self.assertEqual(len(classify.SUGGESTIONS), 15)
-        for name in ("documents", "email", "marketing-copy", "scraping"):
+        self.assertEqual(len(classify.SUGGESTIONS), 20)
+        for name in ("documents", "email", "marketing-copy", "scraping", "mobile", "ai-llm", "media", "translation",
+                     "user-research"):
             self.assertIn(name, classify.SUGGESTIONS)
 
     def test_rules_are_written_without_accents_or_capitals(self):
@@ -210,7 +236,7 @@ class JournalIntegrationTests(unittest.TestCase):
         self.assertEqual(journal.categorize("hello"), ["other"])
 
     def test_categories_table_keeps_its_old_shape(self):
-        for name, (keywords, suggestion) in journal.CATEGORIES.items():
+        for _name, (keywords, suggestion) in journal.CATEGORIES.items():
             self.assertIsInstance(keywords, set)
             self.assertTrue(suggestion.startswith("a"))
         self.assertIn("documents", journal.CATEGORIES)

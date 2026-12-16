@@ -45,6 +45,11 @@ SUGGESTIONS: dict[str, str] = {
     "email": "an email-writing skill with your tone, signature and follow-up habits",
     "marketing-copy": "a marketing-copy skill with your brand voice and channel formats",
     "scraping": "a web-scraping skill with polite crawling rules and your preferred libraries",
+    "mobile": "a mobile-app skill for Expo, React Native, iOS or Android with your build and release steps",
+    "ai-llm": "an AI/LLM skill for agents, prompts, RAG and model evaluation with your preferred SDK",
+    "media": "a media skill for video, audio and image work with your preferred tools",
+    "translation": "a translation and localization skill that keeps your glossary and tone",
+    "user-research": "a user-research skill that simulates users or personas to find usability problems",
 }
 
 # English terms used to search GitHub for this kind of task (first terms are the most useful).
@@ -64,6 +69,12 @@ SEARCH_TERMS: dict[str, tuple[str, ...]] = {
     "email": ("email", "email drafting", "gmail", "inbox"),
     "marketing-copy": ("marketing copy", "copywriting", "social media", "seo content"),
     "scraping": ("web scraping", "crawler", "playwright", "beautifulsoup"),
+    "mobile": ("mobile app", "react native expo", "ios android", "app store release"),
+    "ai-llm": ("llm agents", "prompt engineering", "rag embeddings", "mcp server"),
+    "media": ("video editing", "ffmpeg", "audio transcription", "image generation"),
+    "translation": ("translation", "localization i18n", "subtitles translation", "multilingual"),
+    "user-research": ("usability testing", "simulated users", "user personas", "focus group",
+                      "user simulation", "ux research"),
 }
 
 CATEGORY_NAMES: tuple[str, ...] = tuple(SUGGESTIONS) + ("other",)
@@ -87,7 +98,7 @@ STRONG: dict[str, str] = {
         null_pointer permission_denied por_que_falla porque_falla por_que_regresa por_que_devuelve
         troubleshoot* root_cause causa_raiz intermittent* intermitente works_on_my_machine why_isnt why_doesnt
         why_wont why_did why_does_this no_hace_nada sale_en_blanco no_me_corre exit_code por_que_no
-        no_envia no_guarda se_me_traba
+        no_envia no_guarda se_me_traba se_cierra
         """,
     "frontend": """
         frontend front_end react vue svelte angular next.js nextjs css scss sass tailwind bootstrap landing
@@ -157,6 +168,36 @@ STRONG: dict[str, str] = {
     "scraping": """
         scraper scrapper scraping scrape scrapea scrapear scrapes raspa raspar raspe raspes crawler crawlers
         crawl beautifulsoup bs4 selenium web_scraping robots.txt
+        """,
+    "mobile": """
+        expo react_native reactnative swiftui kotlin flutter jetpack_compose android ios iphone ipad xcode
+        testflight app_store play_store google_play apk ipa eas app_movil apps_moviles aplicacion_movil
+        app_para_celular app_nativa aplicacion_nativa mobile_app push_notification* notificaciones_push
+        deep_link* deep_links splash_screen
+        """,
+    "ai-llm": """
+        llm llms chatbot chatbots rag embedding* embeddings gpt chatgpt openai anthropic langchain llamaindex
+        fine_tun* fine_tuning afinar_un_modelo modelo_de_lenguaje language_model inteligencia_artificial
+        function_calling tool_use mcp prompt_engineering system_prompt prompts agente_de_ia ai_agent ai_agents
+        agentes_de_ia alucina* hallucinat* vector_database base_de_datos_vectorial multiagente multi_agent
+        ia
+        """,
+    "media": """
+        video videos audio audios ffmpeg subtitulos subtitles gif gifs miniatura miniaturas thumbnail*
+        transcribir transcribe voiceover locucion text_to_speech png jpg jpeg webp retoca* musica_de_fondo
+        storyboard logotipo
+        """,
+    "translation": """
+        traduce traducir traduccion traducciones traducido translate translating translation translations
+        translator translators traductor traductores localizar localiza localizacion localization localize
+        localise i18n l10n rtl right_to_left internacionalizacion multilingue multilingual idiomas ingles_tecnico
+        """,
+    "user-research": """
+        usabilidad usability ux_research user_research investigacion_de_usuarios grupo_focal focus_group
+        focus_groups personas_de_usuario user_persona* user_personas arquetipos buyer_persona* entrevistas_de_usuario
+        user_interview* usuarios_simulados usuarios_ficticios usuarios_simulados gente_simulada simulated_users
+        simulate_users simular_usuarios simula_usuarios user_simulation simulated_persona* personas_simuladas
+        encuesta_a_usuarios survey_users
         """,
 }
 
@@ -230,14 +271,41 @@ WEAK: dict[str, str] = {
         links precios automaticamente playwright puppeteer requests obten obtener fetch parse parsea script
         articulos blog titulos
         """,
+    "mobile": """
+        app apps movil moviles celular nativa nativo native tienda push camara notificaciones
+        """,
+    "ai-llm": """
+        modelo model agente agent agentes agents prompt token tokens contexto context inteligencia claude
+        asistente assistant bot embeddings sdk juez judge respuestas
+        """,
+    "media": """
+        imagen imagenes foto fotos fotografia logo podcast grabacion recording svg edita editar corta recorta recortar comprime comprimir convierte convert resize redimensiona youtube
+        tiktok musica music sonido sound ruido noise calidad quality grabar record clip clips pelicula
+        """,
+    "translation": """
+        idioma idiomas ingles frances aleman portugues japones english french german portuguese japanese
+        glosario glossary suene version
+        """,
+    "user-research": """
+        usuarios users persona personas cliente clientes entrevista entrevistas interview interviews encuesta
+        survey hallazgos findings confunden confused stuck onboarding simula simular simulate simulated
+        simulados ficticios validar validate beginners principiantes
+        """,
 }
 
 # Negative evidence: (rule, weight). The word makes the category less likely.
 NEGATIVE: dict[str, list[tuple[str, float]]] = {
     "frontend": [("scrap*", -1.0), ("raspa", -1.0), ("crawler", -1.0), ("extrae", -0.5), ("pdf", -1.0), ("docx", -1.0), ("libro", -1.0), ("book", -1.0), ("word", -1.0),
-                 ("powerpoint", -1.0), ("diapositiva*", -1.0), ("slide*", -1.0), ("capitulo", -1.0)],
+                 ("powerpoint", -1.0), ("diapositiva*", -1.0), ("slide*", -1.0), ("capitulo", -1.0),
+                 ("nativ*", -1.0), ("expo", -1.0)],
     "git": [("pdf", -1.0), ("pdfs", -1.0), ("docx", -1.0)],
     "documents": [("dataframe", -1.0), ("pandas", -1.0), ("csv", -0.5)],
+    "marketing-copy": [("arquetipo*", -1.0)],
+    "docs": [("traduce", -1.0), ("translate", -1.0)],
+    "media": [("translate*", -1.0), ("traduc*", -1.0)],
+    "data": [("lenguaje", -0.5), ("prompt*", -1.0)],
+    "devops": [("llm", -1.0), ("rag", -1.0), ("agent*", -0.5)],
+    "backend-api": [("prompt*", -1.0), ("llm", -1.0)],
     "research": [("clima", -1.0), ("pelicula", -1.0), ("trabajo", -0.5), ("dataset*", -1.0), ("csv", -1.0)],
 }
 
@@ -247,18 +315,23 @@ EXCLUDE: dict[str, list[str]] = {
                 "prueba de ingles", "prueba de sonido", "prueba de embarazo", "prueba de que", "a prueba",
                 "ponme a prueba", "prueba de vida", "test de personalidad", "prueba esto", "prueba este",
                 "prueba de nivel", "servidor de pruebas", "entorno de pruebas", "ambiente de pruebas"],
-    "frontend": ["pagina <num>", "pagina num", "paginas <num>", "page <num>", "pag <num>", "pagina anterior",
+    "frontend": ["ux research", "pagina <num>", "pagina num", "paginas <num>", "page <num>", "pag <num>", "pagina anterior",
                  "pagina siguiente", "pagina del libro", "pagina del pdf", "pagina del documento"],
     "debugging": ["fix typo", "fix the typo", "arregla la ortografia", "corrige la ortografia", "corrige el texto"],
     "documents": ["pagina web", "pagina de inicio"],
-    "git": ["merge these", "merge the pdf", "merge two", "merge three", "merge those", "merge all"],
+    "git": ["push notification", "push notifications", "notificaciones push", "merge these", "merge the pdf", "merge two", "merge three", "merge those", "merge all"],
     "refactor": ["simplifica este texto", "simplify this text", "limpia las columnas", "limpia los datos"],
     "research": ["compara el clima", "investiga por que", "investiga porque"],
     "data": ["helm chart"],
-    "backend-api": ["sql injection", "inyeccion sql"],
+    "backend-api": ["sql injection", "inyeccion sql", "api de claude", "claude api", "anthropic api", "openai api",
+                    "api de openai"],
     "marketing-copy": ["copy paste", "copy pasted", "copy pasta", "copy this", "copy the file", "copy and paste", "copia"],
     "docs": ["documento adjunto", "document the pdf"],
 }
+
+# When the left category fires, these categories are dropped: "simulate users to find errors" is user research,
+# not debugging or testing, and "user research" is not the generic research category.
+DOMINATES: dict[str, tuple[str, ...]] = {"user-research": ("testing", "debugging", "research")}
 
 # --------------------------------------------------------------------------- matching
 
@@ -269,12 +342,14 @@ def normalize(text: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
+# The journal stores redacted prompts: "[EMAIL]" or "[REDACTED_KEY]" say nothing about the task, so they are dropped.
+_REDACTION_MARK = re.compile(r"\[(?:EMAIL|REDACTED[A-Z_]*)\]")
 _TOKEN = re.compile(r"[a-z0-9+#]+(?:\.[a-z0-9]+)*")
 
 
 def tokens(text: str) -> list[str]:
     """Normalized tokens. ``front-end`` -> ``front``, ``end``; ``node.js`` stays one token; ``e-mail`` -> ``e``, ``mail``."""
-    return _TOKEN.findall(normalize(text))
+    return _TOKEN.findall(normalize(_REDACTION_MARK.sub(" ", text[:MAX_TEXT])))
 
 
 def _compile(rule: str) -> tuple[tuple[str, bool], ...]:
@@ -346,7 +421,11 @@ def categorize(text: str) -> list[str]:
     if not isinstance(text, str) or not text.strip():
         return ["other"]
     found = sorted(((s, c) for c, s in scores(text).items() if s >= THRESHOLD), key=lambda item: (-item[0], item[1]))
-    return [c for _, c in found[:MAX_CATEGORIES]] or ["other"]
+    names = [c for _, c in found]
+    for winner, losers in DOMINATES.items():
+        if winner in names:
+            names = [c for c in names if c not in losers]
+    return names[:MAX_CATEGORIES] or ["other"]
 
 
 def search_terms(categories: list[str], limit: int = 4) -> list[str]:

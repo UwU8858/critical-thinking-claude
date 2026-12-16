@@ -58,17 +58,27 @@ class CommandTests(unittest.TestCase):
         match = re.match(r"---\ndescription: (.+)\nargument-hint: (.+)\n---\n", text)
         self.assertIsNotNone(match)
         self.assertIn("$ARGUMENTS", text)
-        self.assertIn("without `--yes`", text)  # the command must ask before spending anything
+        self.assertIn("Only if I say yes", text)  # the command must ask before spending anything
         for name in re.findall(r"scripts/([a-z_]+\.py)", text):
             self.assertTrue((ROOT / "scripts" / name).exists(), msg=name)
 
-    def test_skill_describes_the_comparison_step_and_its_guard(self):
-        text = (ROOT / "skills" / "critical-thinking" / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("## 5. Compare against doing nothing (optional)", text)
-        self.assertIn("compare.py", text)
-        self.assertIn("never pass `--yes` on your own", text)
-        steps = re.findall(r"^## (\d+)\.", text, re.M)
-        self.assertEqual(steps, [str(n) for n in range(0, 8)])
+    def test_skill_is_short_and_its_guard_and_references_exist(self):
+        folder = ROOT / "skills" / "critical-thinking"
+        text = (folder / "SKILL.md").read_text(encoding="utf-8")
+        self.assertLessEqual(len(text.splitlines()), 100)
+        self.assertIn("Never pass `--yes` yourself", text)
+        steps = re.findall(r"^(\d+)\. \*\*", text, re.M)
+        self.assertEqual(steps, [str(n) for n in range(1, 9)])
+        linked = re.findall(r"references/([a-z-]+\.md)", text)
+        self.assertTrue(linked)
+        for name in linked:
+            self.assertTrue((folder / "references" / name).is_file(), name)
+        offer = (folder / "references" / "test-offer.md").read_text(encoding="utf-8")
+        self.assertIn("compare.py", offer)
+        self.assertIn("Never pass `--yes` on your own", offer)
+        for path in (folder / "references").glob("*.md"):  # every script a reference names must exist
+            for name in re.findall(r"scripts/([a-z_]+\.py)", path.read_text(encoding="utf-8")):
+                self.assertTrue((ROOT / "scripts" / name).exists(), msg=f"{path.name}: {name}")
 
 
 class HooksTests(unittest.TestCase):
@@ -118,3 +128,43 @@ class HooksTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EvalCaseTests(unittest.TestCase):
+    """The activation evals for `claude plugin eval` are plain files; their format is checked here, never run."""
+
+    def cases(self):
+        return sorted(p for p in (ROOT / "evals").iterdir() if p.is_dir())
+
+    def test_every_case_has_the_documented_files(self):
+        cases = self.cases()
+        self.assertGreaterEqual(len(cases), 8)
+        tags = []
+        for case in cases:
+            self.assertRegex(case.name, r"^[a-z][a-z0-9-]*$")
+            prompt = (case / "prompt.md").read_text(encoding="utf-8")
+            front = re.match(r"---\n(.*?)\n---\n\n(.+)", prompt, re.S)
+            self.assertIsNotNone(front, case.name)
+            self.assertTrue(front.group(2).strip())
+            tags.append("should-not-fire" if "should-not-fire" in front.group(1) else "should-fire")
+            yaml = (case / "case.yaml").read_text(encoding="utf-8")
+            self.assertIn('schema_version: "1.1"', yaml)
+            self.assertIn(f"name: {case.name}", yaml)
+            self.assertIn("expected_outcome: |", yaml)
+            graders = sorted((case / "graders").glob("*.md"))
+            self.assertGreaterEqual(len(graders), 1)
+            for grader in graders:
+                text = grader.read_text(encoding="utf-8")
+                header = re.match(r"---\ntype: (tool_used|llm|regex|file_exists|tool_order|baseline)\n(.*?)---\n", text, re.S)
+                self.assertIsNotNone(header, grader)
+                if header.group(1) == "tool_used":
+                    self.assertIn("tool: Skill", text)
+                    pattern = re.search(r"input_match: '(.+)'", text).group(1)
+                    self.assertTrue(re.search(pattern, '{"skill": "critical-thinking:critical-thinking"}'))
+                    self.assertEqual("max: 0" in text, "should-not-fire" in prompt)
+        self.assertGreaterEqual(tags.count("should-fire"), 5)
+        self.assertGreaterEqual(tags.count("should-not-fire"), 3)
+
+    def test_the_regression_request_is_an_activation_case(self):
+        text = (ROOT / "evals" / "simulated-users" / "prompt.md").read_text(encoding="utf-8")
+        self.assertIn("simular usuarios con agentes", text)

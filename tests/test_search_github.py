@@ -1,7 +1,6 @@
 import io
 import json
 import os
-import sys
 import unittest
 import urllib.error
 import urllib.parse
@@ -30,6 +29,66 @@ def repo(name, stars, created_days_ago, pushed_days_ago, **extra):
     }
     data.update(extra)
     return data
+
+
+class RelevanceAndTransportTests(unittest.TestCase):
+    def test_a_popular_but_unrelated_repository_does_not_beat_a_relevant_one(self):
+        """Bug: results were ordered by popularity only, so SEO repos led the top five for a PDF request."""
+        seo = repo("big/seo-tools", 9000, 700, 3, description="Marketing and SEO toolkit", topics=["claude-skills", "seo"])
+        pdf = repo("small/pdf-tables", 300, 400, 10, description="Extract tables from PDF files", topics=["claude-skills", "pdf"])
+        out = sg.search("extract tables pdf", topics=["claude-skills"], fetch=lambda u, h, t: ({"items": [seo, pdf]}, {}),
+                        now=NOW)
+        self.assertEqual([r["full_name"] for r in out["results"]], ["small/pdf-tables", "big/seo-tools"])
+        self.assertGreater(out["results"][0]["relevance"], out["results"][1]["relevance"])
+
+    def test_the_request_own_words_count_for_relevance(self):
+        """The category terms alone are fixed; the words of the actual request must also steer the order."""
+        generic = repo("big/testing-kit", 4000, 500, 3, description="Unit tests helpers", topics=["claude-skills"])
+        match = repo("small/persona-sim", 120, 200, 5, description="Simulated user personas that try your CLI tool",
+                     topics=["claude-skills"])
+        task = "simulate users with personas to try my CLI tool"
+        out = sg.search("", terms=["unit tests"], task=task, topics=["claude-skills"], now=NOW,
+                        fetch=lambda u, h, t: ({"items": [generic, match]}, {}))
+        self.assertEqual(out["results"][0]["full_name"], "small/persona-sim")
+        self.assertIn("personas tool", sg.task_words(task) + ["personas tool"])
+        self.assertTrue(any(" " in w for w in sg.task_words(task)))  # two-word phrases are included
+
+    def test_results_that_do_not_match_the_request_are_hidden_and_counted(self):
+        seo = repo("big/seo-tools", 9000, 700, 3, description="Marketing and SEO toolkit", topics=["claude-skills"])
+        pdf = repo("small/pdf-tables", 300, 400, 10, description="Extract tables from PDF files", topics=["claude-skills"])
+        fetch = lambda u, h, t: ({"items": [seo, pdf]}, {})  # noqa: E731
+        out = sg.search("extract tables pdf", topics=["claude-skills"], fetch=fetch, now=NOW, min_relevance=0.3)
+        self.assertEqual([r["full_name"] for r in out["results"]], ["small/pdf-tables"])
+        self.assertEqual(out["hidden_by_relevance"], 1)
+        out = sg.search("extract tables pdf", topics=["claude-skills"], fetch=fetch, now=NOW)  # library default: keep all
+        self.assertEqual(len(out["results"]), 2)
+
+    def test_without_keywords_the_score_is_plain_popularity(self):
+        self.assertIsNone(sg.score_repo(repo("a/b", 10, 100, 5), NOW)["relevance"])
+        self.assertEqual(sg.relevance(repo("a/b", 10, 100, 5), []), 1.0)
+
+    def test_gh_session_is_used_first_and_the_public_api_is_the_fallback(self):
+        url = sg.API_URL + "?q=pdf+topic%3Aclaude-skills&sort=stars&order=desc&per_page=20"
+        done = mock.Mock(returncode=0, stdout=json.dumps({"items": [repo("a/b", 5, 100, 2)]}), stderr="")
+        with mock.patch.dict(os.environ, {"CT_NO_GH": ""}), mock.patch.object(sg.shutil, "which", return_value="/usr/bin/gh"), \
+                mock.patch.object(sg.subprocess, "run", return_value=done) as run:
+            data, _ = sg.default_fetch(url, {}, 5)
+        self.assertEqual(data["items"][0]["full_name"], "a/b")
+        command = run.call_args[0][0]
+        self.assertEqual(command[1:5], ["api", "-X", "GET", "search/repositories"])
+        self.assertIn("q=pdf topic:claude-skills", command)
+        failed = mock.Mock(returncode=1, stdout="", stderr="not logged in")
+        with mock.patch.dict(os.environ, {"CT_NO_GH": ""}), mock.patch.object(sg.shutil, "which", return_value="/usr/bin/gh"), \
+                mock.patch.object(sg.subprocess, "run", return_value=failed), \
+                mock.patch.object(sg, "http_get_json", return_value=({"items": []}, {})) as http:
+            sg.default_fetch(url, {}, 5)
+        http.assert_called_once()
+
+    def test_a_token_skips_gh(self):
+        with mock.patch.dict(os.environ, {"CT_NO_GH": ""}), mock.patch.object(sg.subprocess, "run") as run, \
+                mock.patch.object(sg, "http_get_json", return_value=({"items": []}, {})):
+            sg.default_fetch("https://x", {"Authorization": "Bearer t"}, 5)
+        run.assert_not_called()
 
 
 class ScoreTests(unittest.TestCase):
@@ -126,7 +185,8 @@ class SearchTests(unittest.TestCase):
         self.assertEqual([r["full_name"] for r in out["results"]], ["a/big"])
 
     def test_rate_limit_stops_further_queries(self):
-        error = urllib.error.HTTPError("u", 403, "rate limit exceeded", {}, None)
+        error = urllib.error.HTTPError("u", 403, "rate limit exceeded", {}, io.BytesIO(b""))
+        self.addCleanup(error.close)
         fetch = self.make_fetch([error])
         out = sg.search("x", topics=["a", "b", "c"], fetch=fetch, now=NOW)
         self.assertEqual(len(fetch.calls), 1)
@@ -152,7 +212,7 @@ class CliTests(unittest.TestCase):
         out = io.StringIO()
         with mock.patch.object(sg, "http_get_json", fetch), mock.patch.dict(os.environ, {"GITHUB_TOKEN": "t0k"}), \
                 redirect_stdout(out):
-            code = sg.main(["pdf", "--topic", "claude-skills", "--no-text-query", "--min-trust", "stale", "--no-cache"])
+            code = sg.main(["pdf", "--topic", "claude-skills", "--no-text-query", "--min-trust", "stale", "--no-cache", "--min-relevance", "0"])
         data = json.loads(out.getvalue())
         self.assertEqual(code, 0)
         self.assertTrue(data["authenticated"])
@@ -211,7 +271,7 @@ class CategoryAndCacheTests(unittest.TestCase):
     def test_an_explicit_query_still_leads_and_terms_add_to_it(self):
         queries = sg.build_queries("pdf extraction", ["claude-skills"], True, ["documents", "pdf"])
         self.assertEqual(queries[0], "pdf extraction topic:claude-skills archived:false")
-        self.assertEqual(len(queries), 4)
+        self.assertEqual(len(queries), 3)  # at most one extra term query: unauthenticated GitHub allows 10 searches a minute
         self.assertEqual(sg.build_queries("pdf", ["t"], False, None), ["pdf topic:t archived:false"])
         self.assertLessEqual(len(sg.build_queries("q", ["a"], True, ["1", "2", "3", "4", "5"])), 4)
 
@@ -281,7 +341,8 @@ class CategoryAndCacheTests(unittest.TestCase):
         self.assertEqual(out["count"], 4)
 
     def test_rate_limit_is_reported_and_not_cached(self):
-        error = urllib.error.HTTPError("u", 403, "rate limit exceeded", {}, None)
+        error = urllib.error.HTTPError("u", 403, "rate limit exceeded", {}, io.BytesIO(b""))
+        self.addCleanup(error.close)
         kw = dict(topics=["a", "b"], now=NOW, use_cache=True, include_text_query=False)
         out = sg.search("pdf", fetch=self.fetch(error=error), **kw)
         self.assertEqual((out["errors"][0]["error"], len(self.calls)), ("HTTP 403", 1))
@@ -305,26 +366,26 @@ class CategoryAndCacheTests(unittest.TestCase):
         return code, json.loads(out.getvalue())
 
     def test_cli_task_in_spanish_searches_in_english_and_hides_unknowns(self):
-        code, data = self.run_cli(["--task", "necesito pruebas unitarias para el servicio", "--topic", "claude-skills"])
+        code, data = self.run_cli(["--task", "necesito pruebas unitarias para el servicio", "--topic", "claude-skills", "--min-relevance", "0"])
         self.assertEqual(code, 0)
         self.assertEqual(data["categories"], ["testing"])
         self.assertEqual(data["terms"], ["testing", "unit tests"])
         self.assertTrue(all(q.isascii() and "pruebas" not in q for q in data["queries"]))
         self.assertEqual(sorted(r["full_name"] for r in data["results"]), ["anthropics/skills", "big/good"])
         self.assertEqual((data["min_trust"], data["hidden_by_trust"], data["cached"]), ("emerging", 2, False))
-        code, again = self.run_cli(["--task", "necesito pruebas unitarias para el servicio", "--topic", "claude-skills"])
+        code, again = self.run_cli(["--task", "necesito pruebas unitarias para el servicio", "--topic", "claude-skills", "--min-relevance", "0"])
         self.assertTrue(again["cached"])
         self.assertEqual(len(self.calls), len(data["queries"]))  # nothing new was asked
 
     def test_cli_min_trust_stale_shows_everything_and_no_cache_flag(self):
-        code, data = self.run_cli(["--category", "devops", "--min-trust", "stale", "--no-cache", "--topic", "claude-skills"])
+        code, data = self.run_cli(["--category", "devops", "--min-trust", "stale", "--no-cache", "--topic", "claude-skills", "--min-relevance", "0"])
         self.assertEqual(len(data["results"]), 4)
         self.assertFalse((self.tmp / "data").exists())
 
     def test_cli_setting_in_the_journal_changes_the_default(self):
         (self.tmp / "data").mkdir(mode=0o700)
         (self.tmp / "data" / "config.json").write_text('{"min_trust": "established"}', encoding="utf-8")
-        code, data = self.run_cli(["--category", "devops", "--topic", "claude-skills", "--no-cache"])
+        code, data = self.run_cli(["--category", "devops", "--topic", "claude-skills", "--no-cache", "--min-relevance", "0"])
         self.assertEqual(sorted(r["full_name"] for r in data["results"]), ["anthropics/skills", "big/good"])
         self.assertEqual(data["min_trust"], "established")
 

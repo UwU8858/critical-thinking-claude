@@ -1,0 +1,24 @@
+name: Scanner false positive
+description: scan_skill.py flagged a skill that is not dangerous (or missed one that is)
+labels: [scanner]
+body:
+  - type: input
+    id: repo
+    attributes:
+      label: Skill or plugin (repository URL)
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: The finding
+      description: Rule, file and line from the scan output, and why you think it is wrong.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options: [False positive (flagged, but fine), False negative (dangerous, but not flagged)]
+    validations:
+      required: true

@@ -6,10 +6,9 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
-
-from datetime import datetime, timedelta, timezone
 
 from tests.helpers import FIXTURES, load_script
 
@@ -203,6 +202,10 @@ class LifecycleTests(OfferBase):
 
     def test_run_with_yes_updates_the_offer_and_stores_results(self):
         entry = self.create()["offer"]
+        trial_file = self.data / "offers" / entry["id"] / "trial.json"  # the simulated claude costs far more than a real haiku run
+        trial = json.loads(trial_file.read_text(encoding="utf-8"))
+        trial["budget_usd"] = 2.0
+        trial_file.write_text(json.dumps(trial), encoding="utf-8")
         code, data, _ = self.run_cli(["run", entry["id"], "--yes"])
         self.assertEqual(code, 0, data)
         self.assertEqual(len(self.calls()), 6)
@@ -292,6 +295,27 @@ class TrustTests(OfferBase):
         self.assertEqual({k: v[0] for k, v in reasons.items()}, {"tiny": "unknown", "archived": "stale"})
         self.assertIn("minimum to offer is emerging", reasons["tiny"][1])
         self.assertEqual(entry["excluded"][0]["stars"], 3)
+
+    def test_candidates_dropped_before_the_scan_do_not_look_scanned_and_clean(self):
+        """Bug: they were stored with risk "none" and kind "", which reads as 'scanned, nothing found'."""
+        self.rep_answers["https://github.com/someone/tiny"] = rep_info(stars=3)
+        self.rep_answers["https://github.com/someone/mid"] = rep_info(stars=40)
+        entry = self.create(candidates=[self.cand("tiny"), self.cand("mid")])["offer"]
+        skipped = entry["excluded"][0]
+        self.assertIsNone(skipped["risk"])
+        self.assertIsNone(skipped["score"])
+        self.assertIsNone(skipped["kind"])
+        self.assertFalse(skipped["scanned"])
+        self.assertTrue(entry["candidates"][0]["scanned"])
+        self.assertEqual(entry["candidates"][0]["risk"], "none")
+
+    def test_an_official_candidate_flagged_high_gets_a_false_positive_warning(self):
+        self.rep_answers["anthropics/skills"] = rep_info(stars=None, status="unreachable", official=True, repo="anthropics/skills")
+        code, data, _ = self.run_cli(["create"], json.dumps(self.payload(candidates=[
+            self.cand("evil", url="https://example.org/x", repo="anthropics/skills",
+                      path=str(FIXTURES / "malicious-skill"))])))
+        self.assertEqual(code, 4)
+        self.assertIn("probably a false positive", data["excluded"][0]["reason"])
 
     def test_everything_below_the_minimum_means_no_offer(self):
         self.rep_answers["https://github.com/someone/tiny"] = rep_info(stars=3)

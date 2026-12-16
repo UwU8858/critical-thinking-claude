@@ -1,7 +1,6 @@
 import io
 import json
 import os
-import re
 import shutil
 import sys
 import tempfile
@@ -212,6 +211,37 @@ class RunTests(CompareBase):
         result = compare.run_trial(trial, claude_cmd=["claude"], runner=runner)
         self.assertEqual(seen, [("claude", "project"), ("claude", "project")])
         self.assertEqual([a["runs"][0]["success"] for a in result["arms"]], [False, False])
+
+    def test_accumulated_cost_stops_the_trial_before_the_budget_is_passed(self):
+        """Bug: budget_usd was only compared with the up-front estimate, so real spending could pass it."""
+        trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm()],
+                                                    repetitions=10, budget_usd=0.5))
+        compare.vet_arms(trial)
+        calls = []
+
+        def runner(command, prompt, cwd, env, timeout):
+            calls.append(command)
+            return 0, json.dumps({"type": "result", "is_error": False, "total_cost_usd": 0.2}), ""
+
+        result = compare.run_trial(trial, claude_cmd=["claude"], runner=runner, budget_cap=0.25)
+        spent = sum(r["cost_usd"] for a in result["arms"] for r in a["runs"])
+        self.assertLessEqual(spent, 0.5)
+        self.assertLess(len(calls), 20)
+        self.assertTrue(any("budget" in w.lower() for w in result["warnings"]))
+
+    def test_budget_smaller_than_the_per_run_cap_still_allows_one_capped_run(self):
+        trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm()],
+                                                    repetitions=3, budget_usd=0.1))
+        compare.vet_arms(trial)
+        caps = []
+
+        def runner(command, prompt, cwd, env, timeout):
+            caps.append(float(command[command.index("--max-budget-usd") + 1]))
+            return 0, json.dumps({"type": "result", "is_error": False, "total_cost_usd": 0.05}), ""
+
+        compare.run_trial(trial, claude_cmd=["claude"], runner=runner, budget_cap=0.25)
+        self.assertTrue(caps)
+        self.assertTrue(all(c <= 0.1 for c in caps))
 
     def test_timeout_and_crash_count_as_failures_with_a_note(self):
         trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm()], repetitions=1))

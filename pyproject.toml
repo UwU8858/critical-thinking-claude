@@ -1,0 +1,19 @@
+[project]
+name = "critical-thinking-claude"
+version = "0.5.0"
+description = "Claude Code plugin: check whether a skill already solves your task, and whether it is safe, before you build it."
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+extend-exclude = ["tests/fixtures/malicious-skill"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I001", "B", "UP"]
+ignore = ["E501", "E402", "UP037", "B904", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011", "B017", "E741"]
