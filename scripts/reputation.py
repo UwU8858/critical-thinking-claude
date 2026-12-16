@@ -252,8 +252,10 @@ def normalize_payload(payload: object) -> dict:
     """Reduce a ``GET /repos/{owner}/{name}`` answer to the fields we keep. Raises ``FetchError`` if it is broken."""
     if not isinstance(payload, dict) or not isinstance(payload.get("stargazers_count"), int):
         raise FetchError("bad_response", "unexpected answer from GitHub")
-    license_info = payload.get("license") if isinstance(payload.get("license"), dict) else {}
-    owner = payload.get("owner") if isinstance(payload.get("owner"), dict) else {}
+    raw_license = payload.get("license")
+    license_info: dict = raw_license if isinstance(raw_license, dict) else {}
+    raw_owner = payload.get("owner")
+    owner: dict = raw_owner if isinstance(raw_owner, dict) else {}
     license_name = license_info.get("spdx_id") or license_info.get("name")
     if not has_license(license_name):
         license_name = None
@@ -315,7 +317,8 @@ def fetch_with_http(full_name: str, timeout: float) -> dict:
             raise FetchError("rate_limited", f"HTTP {exc.code}") from exc
         raise FetchError("unreachable", f"HTTP {exc.code}") from exc
     except (urllib.error.URLError, OSError, TimeoutError) as exc:
-        raise FetchError("unreachable", type(exc).__name__) from exc
+        reason = getattr(exc, "reason", None)
+        raise FetchError("unreachable", f"{type(exc).__name__}: {reason}" if reason else type(exc).__name__) from exc
     except ValueError as exc:
         raise FetchError("bad_response", "invalid JSON") from exc
 
@@ -335,11 +338,23 @@ def default_fetch(full_name: str, timeout: float = TIMEOUT_SECONDS) -> dict:
 # --------------------------------------------------------------------------- lookup
 
 
+def status_message(status: str, detail: str = "") -> str | None:
+    """A sentence a person can read for a failed lookup; None when there is nothing to say (``ok``)."""
+    if status == "unreachable":
+        return "No network: could not reach GitHub" + (f" ({detail})" if detail else "")
+    if status == "rate_limited":
+        return "GitHub is limiting requests right now: try again later" + (f" ({detail})" if detail else "")
+    if status == "not_found":
+        return "GitHub has no such repository"
+    return None
+
+
 def empty_info(status: str, detail: str = "", repo: str | None = None) -> dict:
     return {
         "repo": repo,
         "status": status,
         "detail": detail,
+        "message": status_message(status, detail),
         "stars": None,
         "forks": None,
         "pushed_at": None,

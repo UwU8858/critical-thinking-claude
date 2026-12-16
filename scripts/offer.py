@@ -210,7 +210,8 @@ def create(data: dict, model: str, repetitions: int, min_trust: str | None = Non
     task = journal.clean_text(data.get("task"), 200)
     if not task:
         raise OfferError("'task' (one sentence) is required")
-    prompt = data.get("prompt") if isinstance(data.get("prompt"), str) and data["prompt"].strip() else data["task"]
+    raw_prompt = data.get("prompt")
+    prompt = raw_prompt if isinstance(raw_prompt, str) and raw_prompt.strip() else data["task"]
     verify = data.get("verify")
     if not isinstance(verify, str) or not verify.strip():
         raise OfferError("'verify' is required: a command that fails on the seed and exits 0 when solved")

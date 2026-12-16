@@ -355,6 +355,23 @@ class CacheTests(Base):
         info, _ = self.look(urllib.error.URLError("offline"), now=NOW + timedelta(days=3))
         self.assertEqual((info["trust"], info["status"]), ("unknown", "unreachable"))
 
+    def test_no_network_gives_a_readable_message(self):
+        info, _ = self.look(urllib.error.URLError("Name or service not known"))
+        self.assertEqual(info["status"], "unreachable")
+        self.assertTrue(info["message"].startswith("No network: could not reach GitHub"))
+        self.assertNotIn("Traceback", info["message"])
+
+    def test_http_fetch_without_network_keeps_the_reason(self):
+        with mock.patch.object(rp.urllib.request, "urlopen", side_effect=urllib.error.URLError("Name or service not known")):
+            with self.assertRaises(rp.FetchError) as ctx:
+                rp.fetch_with_http("a/b", 5.0)
+        self.assertIn("Name or service not known", ctx.exception.detail)
+        self.assertIn("No network", rp.status_message(ctx.exception.status, ctx.exception.detail))
+
+    def test_ok_lookup_has_no_message(self):
+        info, _ = self.look(payload(stars=300))
+        self.assertIsNone(info["message"])
+
     def test_trust_is_recomputed_from_the_cached_facts(self):
         self.look(payload(stars=300, pushed=10))
         info, _ = self.look(RuntimeError("no"), now=NOW + timedelta(hours=1))

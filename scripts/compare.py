@@ -16,6 +16,9 @@ Safety, in this order:
    own hooks and scripts still execute on this machine: **a scan is not a guarantee.** Use a container
    or a throw-away VM for candidates you do not trust.
 
+The measuring half (snapshots, diffs, running the verification command, counting tests) lives in
+``measure.py``; its names are re-exported here.
+
 The Claude command is injectable for tests: set ``CT_CLAUDE_BIN`` (a command line, for example
 ``python3 fake_claude.py``) or pass ``claude_cmd`` / ``runner`` to :func:`run_trial`.
 
@@ -28,10 +31,8 @@ Python 3.10+, standard library only.
 from __future__ import annotations
 
 import argparse
-import difflib
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess
@@ -59,15 +60,22 @@ from compare_results import (  # noqa: E402,F401  (re-exported: other scripts an
     write_progress,
     write_run_outputs,
 )
+from measure import (  # noqa: E402,F401  (re-exported: other scripts and tests use them from here)
+    MAX_DIFF_CHARS,
+    MAX_PATCH_BYTES,
+    MAX_SEED_FILE_BYTES,
+    diff_snapshots,
+    parse_test_counts,
+    run_verification,
+    run_verification_full,
+    snapshot,
+)
 
 SCHEMA_VERSION = 1
 DEFAULT_REPETITIONS = 3
 DEFAULT_MODEL = "haiku"  # the cheapest model that can solve a small task
 DEFAULT_TIMEOUT_S = 600
 CLAUDE_TOOLS = ("Read", "Edit", "Write", "Skill")  # Bash is added, limited to the verification command
-MAX_DIFF_CHARS = 30_000
-MAX_SEED_FILE_BYTES = 1_000_000
-MAX_PATCH_BYTES = 200 * 1024  # the stored diff of one run; longer ones are cut and marked truncated
 MAX_CHANGED_FILES_LISTED = 500
 ENTRY_EXTENSIONS = (".html", ".htm", ".svg")
 TASK_KINDS = ("code", "design")
@@ -88,19 +96,24 @@ class TrialError(ValueError):
 # --------------------------------------------------------------------------- trial file
 
 
-def load_trial(path: str | Path) -> dict:
-    path = Path(path).expanduser().resolve()
+def _read_trial_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise TrialError(f"cannot read trial file: {exc}") from exc
     if not isinstance(data, dict):
         raise TrialError("trial.json must contain a JSON object")
-    base = path.parent
+    return data
 
+
+def _check_task(data: dict) -> str:
     task = data.get("task")
     if not isinstance(task, str) or not task.strip():
         raise TrialError("'task' must be a non-empty prompt")
+    return task.strip()
+
+
+def _check_verify(data: dict) -> tuple[str, list[str]]:
     verify = data.get("verify")
     if not isinstance(verify, str) or not verify.strip():
         raise TrialError("'verify' must be a command such as \"python3 -m unittest\" (exit code 0 = success)")
@@ -110,24 +123,37 @@ def load_trial(path: str | Path) -> dict:
         raise TrialError(f"'verify' cannot be parsed: {exc}") from exc
     if not verify_argv:
         raise TrialError("'verify' is empty")
+    return verify.strip(), verify_argv
 
+
+def _check_kind_and_entry(data: dict, base: Path) -> tuple[str, str | None]:
     task_kind = data.get("kind") or "code"
     if task_kind not in TASK_KINDS:
         raise TrialError('\'kind\' must be "code" or "design"')
+    if task_kind != "design":
+        return task_kind, None
     entry = data.get("entry")
-    if task_kind == "design":
-        if not isinstance(entry, str) or not safepath.is_safe(base, entry) or not entry.lower().endswith(ENTRY_EXTENSIONS):
-            raise TrialError("a design trial needs 'entry': a relative .html, .htm or .svg path such as index.html")
-    else:
-        entry = None
+    if not isinstance(entry, str) or not safepath.is_safe(base, entry) or not entry.lower().endswith(ENTRY_EXTENSIONS):
+        raise TrialError("a design trial needs 'entry': a relative .html, .htm or .svg path such as index.html")
+    return task_kind, entry
+
+
+def _check_offer_id(data: dict) -> str | None:
     offer_id = data.get("offer_id")
     if offer_id is not None and not journal.valid_offer_id(offer_id):
         raise TrialError("'offer_id' is not a valid offer id")
+    return offer_id
 
+
+def _check_seed_dir(data: dict, base: Path) -> Path:
     seed = (base / str(data.get("seed_dir", ""))).resolve()
     if not data.get("seed_dir") or not seed.is_dir():
         raise TrialError("'seed_dir' must be an existing folder (relative to trial.json)")
+    return seed
 
+
+def _check_limits(data: dict) -> tuple[int, str, float, float | None]:
+    """repetitions, model, timeout in seconds, optional budget in dollars."""
     repetitions = data.get("repetitions", DEFAULT_REPETITIONS)
     if not isinstance(repetitions, int) or isinstance(repetitions, bool) or not 1 <= repetitions <= 50:
         raise TrialError("'repetitions' must be an integer between 1 and 50")
@@ -140,46 +166,68 @@ def load_trial(path: str | Path) -> dict:
     budget = data.get("budget_usd")
     if budget is not None and (not isinstance(budget, (int, float)) or budget <= 0):
         raise TrialError("'budget_usd' must be a positive number")
+    return repetitions, model, float(timeout), float(budget) if budget is not None else None
 
+
+def _check_arm(raw: object, base: Path, seen: set[str]) -> dict:
+    if not isinstance(raw, dict) or not isinstance(raw.get("name"), str) or not raw["name"].strip():
+        raise TrialError("every arm needs a 'name'")
+    name = raw["name"].strip()
+    kind = raw.get("kind") or ("baseline" if name == "baseline" else None)
+    if kind not in ("baseline", "skill", "plugin"):
+        raise TrialError(f"arm '{name}': 'kind' must be baseline, skill or plugin")
+    if name in seen:
+        raise TrialError(f"duplicate arm name '{name}'")
+    seen.add(name)
+    arm = {"name": name, "kind": kind, "path": None}
+    if kind != "baseline":
+        target = (base / str(raw.get("path", ""))).resolve()
+        if not raw.get("path") or not target.is_dir():
+            raise TrialError(f"arm '{name}': 'path' must be an existing folder (relative to trial.json)")
+        if kind == "skill" and not (target / "SKILL.md").is_file():
+            raise TrialError(f"arm '{name}': a skill folder must contain SKILL.md")
+        arm["path"] = target
+    return arm
+
+
+def _check_arms(data: dict, base: Path) -> list[dict]:
     raw_arms = data.get("arms")
     if not isinstance(raw_arms, list) or not raw_arms:
         raise TrialError("'arms' must be a list that starts with the baseline")
     arms: list[dict] = []
     seen: set[str] = set()
     for raw in raw_arms:
-        if not isinstance(raw, dict) or not isinstance(raw.get("name"), str) or not raw["name"].strip():
-            raise TrialError("every arm needs a 'name'")
-        name = raw["name"].strip()
-        kind = raw.get("kind") or ("baseline" if name == "baseline" else None)
-        if kind not in ("baseline", "skill", "plugin"):
-            raise TrialError(f"arm '{name}': 'kind' must be baseline, skill or plugin")
-        if name in seen:
-            raise TrialError(f"duplicate arm name '{name}'")
-        seen.add(name)
-        arm = {"name": name, "kind": kind, "path": None}
-        if kind != "baseline":
-            target = (base / str(raw.get("path", ""))).resolve()
-            if not raw.get("path") or not target.is_dir():
-                raise TrialError(f"arm '{name}': 'path' must be an existing folder (relative to trial.json)")
-            if kind == "skill" and not (target / "SKILL.md").is_file():
-                raise TrialError(f"arm '{name}': a skill folder must contain SKILL.md")
-            arm["path"] = target
-        arms.append(arm)
+        arms.append(_check_arm(raw, base, seen))
     if "baseline" not in seen or arms[0]["name"] != "baseline" or arms[0]["kind"] != "baseline":
         raise TrialError('the first arm must be the baseline: {"name": "baseline"}')
     if len(arms) < 2:
         raise TrialError("add at least one candidate arm besides the baseline")
+    return arms
+
+
+def load_trial(path: str | Path) -> dict:
+    path = Path(path).expanduser().resolve()
+    data = _read_trial_json(path)
+    base = path.parent
+
+    task = _check_task(data)
+    verify, verify_argv = _check_verify(data)
+    task_kind, entry = _check_kind_and_entry(data, base)
+    offer_id = _check_offer_id(data)
+    seed = _check_seed_dir(data, base)
+    repetitions, model, timeout, budget = _check_limits(data)
+    arms = _check_arms(data, base)
 
     return {
         "name": str(data.get("name") or path.parent.name or "trial")[:80],
-        "task": task.strip(),
-        "verify": verify.strip(),
+        "task": task,
+        "verify": verify,
         "verify_argv": verify_argv,
         "seed_dir": seed,
         "repetitions": repetitions,
         "model": model,
-        "timeout_s": float(timeout),
-        "budget_usd": float(budget) if budget is not None else None,
+        "timeout_s": timeout,
+        "budget_usd": budget,
         "arms": arms,
         "simulated": bool(data.get("simulated", False)),
         "task_kind": task_kind,
@@ -252,96 +300,6 @@ def copy_tree(source: Path, destination: Path, skip: set[str] | None = None) -> 
             if full.is_symlink() or name in skip:
                 continue
             shutil.copy2(full, target_dir / name)
-
-
-def snapshot(root: Path) -> dict[str, bytes | None]:
-    shot: dict[str, bytes | None] = {}
-    for rel, full in visible_files(root).items():
-        try:
-            shot[rel] = full.read_bytes() if full.stat().st_size <= MAX_SEED_FILE_BYTES else None
-        except OSError:
-            shot[rel] = None
-    return shot
-
-
-def diff_snapshots(before: dict[str, bytes | None], after: dict[str, bytes | None]) -> dict:
-    """Files and lines changed between two snapshots, plus unified diffs.
-
-    ``diff`` is the short version kept inside results.json (30 000 characters). ``patch`` is the stored one
-    (at most 200 KB; ``patch_truncated`` says when it was cut). ``files`` lists every changed path.
-    """
-    chunks: list[str] = []
-    changed: list[dict] = []
-    files = added = removed = 0
-    for rel in sorted(set(before) | set(after)):
-        old, new = before.get(rel, b""), after.get(rel, b"")
-        if rel in before and rel in after and old == new:
-            continue
-        files += 1
-        status = "added" if rel not in before else "deleted" if rel not in after else "modified"
-        if (
-            (old is None and rel in before)
-            or (new is None and rel in after)
-            or b"\x00" in (old or b"")[:4096]
-            or b"\x00" in (new or b"")[:4096]
-        ):
-            changed.append({"path": rel, "status": status, "binary": True})
-            chunks.append(f"Binary or large file changed: {rel}\n")
-            continue
-        changed.append({"path": rel, "status": status, "binary": False})
-        old_lines = (old or b"").decode("utf-8", errors="replace").splitlines(keepends=True)
-        new_lines = (new or b"").decode("utf-8", errors="replace").splitlines(keepends=True)
-        header_old = f"a/{rel}" if rel in before else "/dev/null"
-        header_new = f"b/{rel}" if rel in after else "/dev/null"
-        diff = list(difflib.unified_diff(old_lines, new_lines, header_old, header_new, n=2))
-        for line in diff:
-            if line.startswith("+") and not line.startswith("+++"):
-                added += 1
-            elif line.startswith("-") and not line.startswith("---"):
-                removed += 1
-        for line in diff:
-            chunks.append(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n")
-    text = "".join(chunks)
-    patch, patch_truncated = text, False
-    if len(patch.encode("utf-8")) > MAX_PATCH_BYTES:
-        patch = (
-            patch.encode("utf-8")[:MAX_PATCH_BYTES].decode("utf-8", errors="ignore")
-            + f"\n... patch truncated at {MAX_PATCH_BYTES // 1024} KB ...\n"
-        )
-        patch_truncated = True
-    short = text
-    if len(short) > MAX_DIFF_CHARS:
-        short = short[:MAX_DIFF_CHARS] + "\n... diff truncated ...\n"
-    return {
-        "files_changed": files,
-        "lines_added": added,
-        "lines_removed": removed,
-        "diff": short,
-        "patch": patch,
-        "patch_truncated": patch_truncated,
-        "patch_total_bytes": len(text.encode("utf-8")),
-        "files": changed,
-    }
-
-
-def parse_test_counts(output: str) -> dict:
-    """Passed and failed tests from the output of unittest or pytest. ``None`` when it cannot tell."""
-    passed = failed = total = None
-    ran = re.search(r"^Ran (\d+) tests?", output, re.M)  # unittest
-    if ran:
-        total = int(ran.group(1))
-        bad = re.search(r"FAILED \(([^)]*)\)", output)
-        failed = sum(int(n) for n in re.findall(r"(?:failures|errors)=(\d+)", bad.group(1))) if bad else 0
-        passed = max(0, total - failed)
-    else:  # pytest summary line
-        summary = re.findall(r"(\d+) (passed|failed|errors?)\b", output.splitlines()[-1] if output.strip() else "")
-        if summary:
-            counts = {"passed": 0, "failed": 0}
-            for number, word in summary:
-                counts["passed" if word == "passed" else "failed"] += int(number)
-            passed, failed = counts["passed"], counts["failed"]
-            total = passed + failed
-    return {"passed": passed, "failed": failed, "total": total}
 
 
 def scrub(text: str, *secrets: object) -> str:
@@ -427,12 +385,15 @@ def parse_claude_output(stdout: str) -> dict:
         data = next((x for x in reversed(data) if isinstance(x, dict) and x.get("type") == "result"), {})
     if not isinstance(data, dict):
         return {"parsed": False}
-    usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    raw_usage = data.get("usage")
+    usage: dict = raw_usage if isinstance(raw_usage, dict) else {}
 
     def number(value: object) -> float | None:
         return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
-    inputs = sum(number(usage.get(k)) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+    inputs = sum(
+        (number(usage.get(k)) or 0.0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    )
     return {
         "parsed": True,
         "cost_usd": number(data.get("total_cost_usd")),
@@ -443,26 +404,6 @@ def parse_claude_output(stdout: str) -> dict:
         "is_error": bool(data.get("is_error")),
         "subtype": data.get("subtype") if isinstance(data.get("subtype"), str) else None,
     }
-
-
-def run_verification_full(trial: dict, project: Path, timeout: float = 300) -> tuple[int, str, str]:
-    """Exit code, a short tail for results.json and the last 20 000 characters of output (for counting tests)."""
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    try:
-        done = subprocess.run(trial["verify_argv"], cwd=project, env=env, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return (-9, "verification timed out", "")
-    except OSError as exc:
-        message = f"verification command could not start: {exc.__class__.__name__}"
-        return (127, message, "")
-    output = (done.stdout + done.stderr).strip()
-    tail = "\n".join(output.splitlines()[-15:])
-    return (done.returncode, tail[-1500:], output[-20_000:])
-
-
-def run_verification(trial: dict, project: Path, timeout: float = 300) -> tuple[int, str]:
-    code, tail, _ = run_verification_full(trial, project, timeout)
-    return (code, tail)
 
 
 def install_arm(arm: dict, project: Path) -> None:
@@ -598,7 +539,7 @@ def run_trial(
     scratch = Path(tempfile.mkdtemp(prefix="ct-compare-"))
     journal_dir = scratch / "journal"
     journal_dir.mkdir()
-    results = {a["name"]: [] for a in trial["arms"]}
+    results: dict[str, list] = {a["name"]: [] for a in trial["arms"]}
     try:
         seed_code, _ = run_verification(trial, _fresh_copy(trial, scratch))
         warnings = []

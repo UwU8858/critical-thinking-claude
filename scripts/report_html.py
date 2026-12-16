@@ -15,13 +15,14 @@ import os
 import sys
 from html import escape
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import safepath  # noqa: E402
 import stats  # noqa: E402
 
-UI = {
+UI: dict[str, dict[str, Any]] = {
     "en": {
         "title": "Comparison report",
         "lang": "en",
@@ -462,6 +463,8 @@ def render_options(result: dict, ui: dict, na: str, results_dir: Path | None, pr
             continue
         main = representative(runs)
         others = [r for r in runs if r is not main]
+        if main is None:
+            continue
         body = render_option_run(arm, main, ui, na, results_dir, prefix)
         more = "".join(
             f"<details><summary>{escape(ui['attempt'])} #{r['rep']}</summary>"
@@ -480,7 +483,9 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
     """``results_dir`` is the folder holding results.json; with it the page can show stored diffs and design
     previews. ``asset_prefix`` is the path from the report file to that folder (empty when they are the same)."""
     results_dir = Path(results_dir) if results_dir is not None else None
-    lang = lang if lang in UI else (result.get("lang") if result.get("lang") in UI else "en")
+    if lang not in UI:
+        lang = result.get("lang") if result.get("lang") in UI else "en"
+    assert lang is not None
     ui = UI[lang]
     analysis = stats.analyze(result, lang)
     arms = result["arms"]
@@ -493,7 +498,9 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
         return ui["kind_" + arm["kind"]]
 
     # charts
-    success_items, duration_items, cost_items = [], [], []
+    success_items: list[dict] = []
+    duration_items: list[dict] = []
+    cost_items: list[dict] = []
     for arm in arms:
         s = summaries[arm["name"]]
         base = {
