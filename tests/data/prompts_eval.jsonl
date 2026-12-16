@@ -596,3 +596,283 @@
 {"id": 596, "text": "ux research plan to validate the new checkout with real and simulated users", "categories": ["user-research"], "split": "test"}
 {"id": 597, "text": "crea arquetipos de clientes y prueba mi producto con cada uno", "categories": ["user-research"], "split": "test"}
 {"id": 598, "text": "let AI agents play the role of beginners and tell me where they get stuck", "categories": ["ai-llm", "user-research"], "split": "test"}
+{"id": 1001, "text": "ponle pruebas a la funcion calcularIVA, q cubra decimales y numeros negativos", "categories": ["testing"], "split": "dev", "source": "external-writer-1"}
+{"id": 1002, "text": "add playwright e2e for checkout flow, headless, and wire it into the github action so it runs on every PR", "categories": ["testing", "devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1003, "text": "necesito cobertura al 80% en el modulo de pagos, hazme los tests con pytest", "categories": ["testing", "backend-api"], "split": "dev", "source": "external-writer-1"}
+{"id": 1004, "text": "vitest snapshot test for <Button/> all variants", "categories": ["testing", "frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1005, "text": "agrega unit tests pa el servicio de auth, mock del jwt y todo", "categories": ["testing", "backend-api"], "split": "dev", "source": "external-writer-1"}
+{"id": 1006, "text": "tests are flaky on CI but pass locally. make them deterministic, mock Date.now and the network", "categories": ["testing", "debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1007, "text": "TypeError: Cannot read properties of undefined (reading 'map') at Dashboard.jsx:42", "categories": ["debugging", "frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1008, "text": "la app se pone lentisima cuando hay mas de 500 registros, no se por que", "categories": ["debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1009, "text": "why is my docker container exiting with code 137", "categories": ["debugging", "devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1010, "text": "me sale ECONNREFUSED 127.0.0.1:5432 cuando levanto el server, ayuda", "categories": ["debugging", "backend-api"], "split": "dev", "source": "external-writer-1"}
+{"id": 1011, "text": "el boton de guardar no hace nada, ya revise la consola y nada", "categories": ["debugging", "frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1012, "text": "memory leak? node process goes from 200mb to 2gb in like an hour, heap snapshots attached", "categories": ["debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1013, "text": "pip install falla con error: externally-managed-environment", "categories": ["debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1014, "text": "ok so the cron job silently stopped running last tuesday and nobody noticed. logs show nothing after 03:00. can you dig in and figure out why before the weekly report runs again", "categories": ["debugging", "devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1015, "text": "KeyError: 'precio' en la linea 88 de ventas.py, antes jalaba", "categories": ["debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1016, "text": "haz que el navbar se vea bien en celular, esta todo encimado", "categories": ["frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1017, "text": "como centro un div jaja", "categories": ["frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1018, "text": "migrate this form to react-hook-form and add inline validation messages under each field", "categories": ["frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1019, "text": "tailwind classes in Card.tsx are a mess, also need a dark mode toggle", "categories": ["frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1020, "text": "landing page pa mi taqueria con menu, horarios y mapa", "categories": ["frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1021, "text": "sortable table component w/ pagination and sticky header", "categories": ["frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1022, "text": "el modal no cierra con Esc ni al hacer clic afuera", "categories": ["frontend", "debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1023, "text": "crea endpoint POST /api/citas con validacion y guardalo en postgres", "categories": ["backend-api"], "split": "dev", "source": "external-writer-1"}
+{"id": 1024, "text": "add refresh token rotation to the express auth, jwt", "categories": ["backend-api", "security"], "split": "dev", "source": "external-writer-1"}
+{"id": 1025, "text": "necesito una migracion pa agregar columna telefono a la tabla pacientes", "categories": ["backend-api"], "split": "dev", "source": "external-writer-1"}
+{"id": 1026, "text": "rate limit the /login endpoint, 5 tries per min per ip", "categories": ["backend-api", "security"], "split": "dev", "source": "external-writer-1"}
+{"id": 1027, "text": "set up supabase RLS policies so users solo ven sus propias filas", "categories": ["backend-api", "security"], "split": "dev", "source": "external-writer-1"}
+{"id": 1028, "text": "analiza este csv de ventas y dime que mes vendimos mas", "categories": ["data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1029, "text": "haz una regresion logistica con titanic.csv y dame el accuracy", "categories": ["data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1030, "text": "pandas: merge two dfs on email, drop dupes, then groupby month and sum revenue", "categories": ["data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1031, "text": "limpia la columna fecha del excel, hay formatos mezclados 12/03/24, 2024-03-12, etc", "categories": ["data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1032, "text": "is the diff between group A and B significant? t-test or mann whitney? n=40 each", "categories": ["data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1033, "text": "grafica de barras con ventas por sucursal", "categories": ["data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1034, "text": "train xgboost on customers.csv to predict churn, show feature importance", "categories": ["data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1035, "text": "dockerize this flask app, multi-stage, keep the image small", "categories": ["devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1036, "text": "arma un github action que corra lint y tests en cada PR", "categories": ["devops", "testing"], "split": "dev", "source": "external-writer-1"}
+{"id": 1037, "text": "configura nginx como reverse proxy con https letsencrypt", "categories": ["devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1038, "text": "backup diario de la base a s3 con cron y que me avise si falla", "categories": ["devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1039, "text": "how do i deploy this to render, whats the build command", "categories": ["devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1040, "text": "monitoreo: alerta si el server pasa de 90% de cpu", "categories": ["devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1041, "text": "write a README for this repo, install + usage + env vars", "categories": ["docs"], "split": "dev", "source": "external-writer-1"}
+{"id": 1042, "text": "ponle docstrings a todas las funciones de utils.py", "categories": ["docs"], "split": "dev", "source": "external-writer-1"}
+{"id": 1043, "text": "documenta la API con openapi/swagger", "categories": ["docs", "backend-api"], "split": "dev", "source": "external-writer-1"}
+{"id": 1044, "text": "add a CONTRIBUTING.md and a short architecture overview", "categories": ["docs"], "split": "dev", "source": "external-writer-1"}
+{"id": 1045, "text": "this 800 line function is a nightmare, split it up. dont change behavior", "categories": ["refactor"], "split": "dev", "source": "external-writer-1"}
+{"id": 1046, "text": "pasa todo el proyecto de js a typescript", "categories": ["refactor"], "split": "dev", "source": "external-writer-1"}
+{"id": 1047, "text": "convert the class components to hooks", "categories": ["refactor", "frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1048, "text": "limpia este archivo, esta horrible, pero que haga lo mismo", "categories": ["refactor"], "split": "dev", "source": "external-writer-1"}
+{"id": 1049, "text": "hay sql injection en esta query? SELECT * FROM users WHERE id = '\" + id + \"'", "categories": ["security"], "split": "dev", "source": "external-writer-1"}
+{"id": 1050, "text": "revisa si mis dependencias tienen vulnerabilidades conocidas", "categories": ["security"], "split": "dev", "source": "external-writer-1"}
+{"id": 1051, "text": "harden the ssh config on my vps", "categories": ["security", "devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1052, "text": "i accidentally committed .env to main, how do i rotate the keys and scrub it from history", "categories": ["security", "git"], "split": "dev", "source": "external-writer-1"}
+{"id": 1053, "text": "agrega headers CSP y un cors estricto al server", "categories": ["security", "backend-api"], "split": "dev", "source": "external-writer-1"}
+{"id": 1054, "text": "creo que se puede saltar el login cambiando el id en la url, revisalo", "categories": ["security", "backend-api"], "split": "dev", "source": "external-writer-1"}
+{"id": 1055, "text": "git rebase got me into detached HEAD, undo it pls", "categories": ["git"], "split": "dev", "source": "external-writer-1"}
+{"id": 1056, "text": "crea una rama feature/pagos y abre el PR", "categories": ["git"], "split": "dev", "source": "external-writer-1"}
+{"id": 1057, "text": "resolve the merge conflicts in package-lock.json", "categories": ["git"], "split": "dev", "source": "external-writer-1"}
+{"id": 1058, "text": "git push rejected non-fast-forward, que hago", "categories": ["git"], "split": "dev", "source": "external-writer-1"}
+{"id": 1059, "text": "revert the merge of PR 112 but keep the later commits", "categories": ["git"], "split": "dev", "source": "external-writer-1"}
+{"id": 1060, "text": "compare supabase vs firebase vs appwrite for a small clinic app, pros and cons", "categories": ["research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1061, "text": "que alternativas hay a Stripe en mexico?", "categories": ["research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1062, "text": "whats the best OCR lib for spanish documents right now", "categories": ["research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1063, "text": "investiga si vale la pena usar bun en vez de node", "categories": ["research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1064, "text": "que herramientas existen para facturar CFDI por api", "categories": ["research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1065, "text": "is there an open source alternative to Notion i can self host", "categories": ["research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1066, "text": "convierte este word a pdf y juntalo con el otro pdf", "categories": ["documents"], "split": "dev", "source": "external-writer-1"}
+{"id": 1067, "text": "make an excel with a monthly budget, sum formulas and conditional formatting for overspend", "categories": ["documents"], "split": "dev", "source": "external-writer-1"}
+{"id": 1068, "text": "arma una presentacion de 10 laminas del plan de ventas", "categories": ["documents"], "split": "dev", "source": "external-writer-1"}
+{"id": 1069, "text": "extract the tables from invoice.pdf and put them in an xlsx", "categories": ["documents"], "split": "dev", "source": "external-writer-1"}
+{"id": 1070, "text": "llena el formulario pdf con estos datos", "categories": ["documents"], "split": "dev", "source": "external-writer-1"}
+{"id": 1071, "text": "redacta un contrato de arrendamiento en docx", "categories": ["documents"], "split": "dev", "source": "external-writer-1"}
+{"id": 1072, "text": "respondele a mi jefe que no llego a la junta, algo cordial", "categories": ["email"], "split": "dev", "source": "external-writer-1"}
+{"id": 1073, "text": "draft a follow-up email to the client who went quiet after the demo", "categories": ["email"], "split": "dev", "source": "external-writer-1"}
+{"id": 1074, "text": "cold email to dental clinics, 4 lines max", "categories": ["email"], "split": "dev", "source": "external-writer-1"}
+{"id": 1075, "text": "correo para pedirle prorroga a mi maestra", "categories": ["email"], "split": "dev", "source": "external-writer-1"}
+{"id": 1076, "text": "reply to this: 'hey can we move the call to thurs?' say yes but only after 2pm", "categories": ["email"], "split": "dev", "source": "external-writer-1"}
+{"id": 1077, "text": "3 slogans pa mi cafeteria", "categories": ["marketing-copy"], "split": "dev", "source": "external-writer-1"}
+{"id": 1078, "text": "instagram caption for our spring sale, 20% off, playful", "categories": ["marketing-copy"], "split": "dev", "source": "external-writer-1"}
+{"id": 1079, "text": "SEO meta description + title for a page about dental implants in monterrey", "categories": ["marketing-copy"], "split": "dev", "source": "external-writer-1"}
+{"id": 1080, "text": "newsletter de diciembre, tono casual, con promo", "categories": ["marketing-copy"], "split": "dev", "source": "external-writer-1"}
+{"id": 1081, "text": "facebook ads copy for gym promo, 3 variants", "categories": ["marketing-copy"], "split": "dev", "source": "external-writer-1"}
+{"id": 1082, "text": "scrapea los precios de laptops en mercadolibre", "categories": ["scraping"], "split": "dev", "source": "external-writer-1"}
+{"id": 1083, "text": "write a playwright script to crawl all product pages on example.com and dump to json", "categories": ["scraping"], "split": "dev", "source": "external-writer-1"}
+{"id": 1084, "text": "beautifulsoup returns an empty list, the page loads with js", "categories": ["scraping", "debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1085, "text": "bajame todos los links de esta pagina", "categories": ["scraping"], "split": "dev", "source": "external-writer-1"}
+{"id": 1086, "text": "scrape job posts from a site without getting blocked, rotating proxies?", "categories": ["scraping"], "split": "dev", "source": "external-writer-1"}
+{"id": 1087, "text": "baja las reseñas de google maps de 20 restaurantes a un csv", "categories": ["scraping", "data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1088, "text": "expo app crashes on android when opening the camera", "categories": ["mobile", "debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1089, "text": "agrega push notifications a la app de react native", "categories": ["mobile"], "split": "dev", "source": "external-writer-1"}
+{"id": 1090, "text": "flutter listview janky when scrolling", "categories": ["mobile", "debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1091, "text": "how do i get my ios app onto testflight", "categories": ["mobile", "devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1092, "text": "la app android no compila, error de gradle", "categories": ["mobile", "debugging"], "split": "dev", "source": "external-writer-1"}
+{"id": 1093, "text": "build a RAG over my pdfs with chroma", "categories": ["ai-llm"], "split": "dev", "source": "external-writer-1"}
+{"id": 1094, "text": "mejora el prompt del chatbot, responde muy largo", "categories": ["ai-llm"], "split": "dev", "source": "external-writer-1"}
+{"id": 1095, "text": "make an MCP server that exposes my notes folder", "categories": ["ai-llm"], "split": "dev", "source": "external-writer-1"}
+{"id": 1096, "text": "agent loop w/ tool calling, langgraph or just plain python? what would u pick", "categories": ["ai-llm", "research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1097, "text": "chatbot de whatsapp con claude pa mi negocio", "categories": ["ai-llm"], "split": "dev", "source": "external-writer-1"}
+{"id": 1098, "text": "write 20 eval cases for my summarizer prompt and a script to score them", "categories": ["ai-llm", "testing"], "split": "dev", "source": "external-writer-1"}
+{"id": 1099, "text": "my summarizer keeps hallucinating dates, reduce that", "categories": ["ai-llm"], "split": "dev", "source": "external-writer-1"}
+{"id": 1100, "text": "genera subtitulos para este video con whisper", "categories": ["media"], "split": "dev", "source": "external-writer-1"}
+{"id": 1101, "text": "compress this video with ffmpeg to under 25mb", "categories": ["media"], "split": "dev", "source": "external-writer-1"}
+{"id": 1102, "text": "quitale el fondo a estas fotos", "categories": ["media"], "split": "dev", "source": "external-writer-1"}
+{"id": 1103, "text": "recorta el audio del minuto 2 al 4", "categories": ["media"], "split": "dev", "source": "external-writer-1"}
+{"id": 1104, "text": "traduce este texto al ingles", "categories": ["translation"], "split": "dev", "source": "external-writer-1"}
+{"id": 1105, "text": "add i18n to the app, es and en, react-i18next", "categories": ["translation", "frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1106, "text": "translate the strings in locales/es.json to portuguese", "categories": ["translation"], "split": "dev", "source": "external-writer-1"}
+{"id": 1107, "text": "como se dice 'pendiente' en ingles formal", "categories": ["translation"], "split": "dev", "source": "external-writer-1"}
+{"id": 1108, "text": "traduceme este contrato al ingles, es de renta", "categories": ["translation"], "split": "dev", "source": "external-writer-1"}
+{"id": 1109, "text": "make 5 personas for a budgeting app aimed at students", "categories": ["user-research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1110, "text": "simula 10 usuarios probando mi checkout y dime donde se atoran", "categories": ["user-research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1111, "text": "write an interview script for patients about booking appointments", "categories": ["user-research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1112, "text": "plan de pruebas de usabilidad para la app", "categories": ["user-research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1113, "text": "encuesta para saber por que cancelan la suscripcion", "categories": ["user-research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1114, "text": "test my knowledge of history, quiz me", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1115, "text": "dame una prueba de matematicas de 5 ejercicios", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1116, "text": "my cat's name is Docker lol, give me cat toy ideas", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1117, "text": "receta de pozole rojo", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1118, "text": "resuelve: 3x + 5 = 20", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1119, "text": "i feel stuck in my career, any advice", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1120, "text": "cuanto es el 15% de 2300", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1121, "text": "debug my life lol i sleep 4 hours a night", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1122, "text": "como hago un sandwich de pollo", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1123, "text": "git gud at chess, tips for beginners", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1124, "text": "quien gano el mundial 2022", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1125, "text": "explain the monty hall problem", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1126, "text": "mi novia se enojo, que le digo", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1127, "text": "mi pitón (la serpiente) no quiere comer, que hago", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1128, "text": "como se deriva x^2 * sen(x)", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1129, "text": "cuantos dias faltan para navidad", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1130, "text": "i need to deploy my feelings lol", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1131, "text": "itinerario de 3 dias en oaxaca", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1132, "text": "ayudame con la tarea de fisica, un carro que va a 20 m/s frena en 5 s, cual es la aceleracion", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1133, "text": "el deploy a vercel falla con 'Module not found: Can't resolve ./Header' pero local jala bien", "categories": ["debugging", "devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1134, "text": "hazme un test e2e con cypress del flujo de registro, que el email sea fake", "categories": ["testing"], "split": "dev", "source": "external-writer-1"}
+{"id": 1135, "text": "necesito un endpoint /webhooks/stripe que valide la firma y marque la orden como paid", "categories": ["backend-api"], "split": "dev", "source": "external-writer-1"}
+{"id": 1136, "text": "cambia el color del header a navy y que el logo no se vea pixelado en retina", "categories": ["frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1137, "text": "mi dataframe tiene NaN en la columna revenue, como los lleno con la mediana por grupo", "categories": ["data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1138, "text": "haz squash de los commits y push al branch, luego crea el PR con la descripcion en ingles", "categories": ["git"], "split": "dev", "source": "external-writer-1"}
+{"id": 1139, "text": "compara Vercel vs Render vs Fly.io para mi side project, que cuesta menos", "categories": ["research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1140, "text": "escribe un post de linkedin anunciando el launch de nuestra app, tono humilde pero con hype", "categories": ["marketing-copy"], "split": "dev", "source": "external-writer-1"}
+{"id": 1141, "text": "responde este email del cliente: 'when is the invoice due?' dile que el viernes, formal", "categories": ["email"], "split": "dev", "source": "external-writer-1"}
+{"id": 1142, "text": "scrapea la tabla de precios de esta pagina y guardala en csv, usa requests + bs4", "categories": ["scraping", "data"], "split": "dev", "source": "external-writer-1"}
+{"id": 1143, "text": "agrega dark mode a la app de expo, que respete el tema del telefono", "categories": ["mobile"], "split": "dev", "source": "external-writer-1"}
+{"id": 1144, "text": "hazme un system prompt para un agente que agende citas por whatsapp, y que no invente horarios", "categories": ["ai-llm"], "split": "dev", "source": "external-writer-1"}
+{"id": 1145, "text": "quita el fondo y sube el volumen del audio de este reel, luego exportalo en 9:16", "categories": ["media"], "split": "dev", "source": "external-writer-1"}
+{"id": 1146, "text": "traduce el README al español pero deja los code blocks en ingles", "categories": ["translation", "docs"], "split": "dev", "source": "external-writer-1"}
+{"id": 1147, "text": "arma 3 personas y un script de entrevista para usuarios de nuestra app de citas medicas", "categories": ["user-research"], "split": "dev", "source": "external-writer-1"}
+{"id": 1148, "text": "revisa el package.json, creo que tenemos deps con vulnerabilidades y el token de npm esta hardcodeado", "categories": ["security"], "split": "dev", "source": "external-writer-1"}
+{"id": 1149, "text": "refactor este custom hook, tiene 5 useEffect y ya no se entiende, same behavior pls", "categories": ["refactor", "frontend"], "split": "dev", "source": "external-writer-1"}
+{"id": 1150, "text": "agrega un docker-compose con postgres y redis para dev, y documentalo en el README", "categories": ["devops", "docs"], "split": "dev", "source": "external-writer-1"}
+{"id": 1151, "text": "pasame el excel de gastos a pdf bonito, con el logo arriba", "categories": ["documents"], "split": "dev", "source": "external-writer-1"}
+{"id": 1152, "text": "necesito un quiz de 10 preguntas de historia de mexico para mi hijo, nivel primaria", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1153, "text": "mi perro se llama Python y no deja de ladrar en la noche, tips?", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1154, "text": "tell me a joke about programmers", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1155, "text": "what's the capital of australia, and is it canberra or sydney, i always forget", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1156, "text": "dame ideas de regalo para mi mama, cumple 60", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1157, "text": "write a poem about rain", "categories": ["other"], "split": "dev", "source": "external-writer-1"}
+{"id": 1158, "text": "add login with google to the next app, store sessions in redis, and write tests for the callback route", "categories": ["backend-api", "testing", "security"], "split": "dev", "source": "external-writer-1"}
+{"id": 1159, "text": "hazme el dashboard en react con graficas del csv de ventas y que despliegue solo a vercel", "categories": ["frontend", "data", "devops"], "split": "dev", "source": "external-writer-1"}
+{"id": 1160, "text": "haz commit de lo que cambie con mensaje en español", "categories": ["git"], "split": "dev", "source": "external-writer-1"}
+{"id": 2001, "text": "Hola, soy nuevo en el equipo y me pidieron que la página de pagos se vea bien en celulares porque varios clientes nos escribieron que los botones se montan unos sobre otros. Estoy usando React con Tailwind, ¿me ayudas a arreglarlo?", "categories": ["frontend"], "split": "external", "source": "external-writer-2"}
+{"id": 2002, "text": "Tengo un servicio en Node que cada cierto tiempo se queda congelado y tenemos que reiniciarlo a mano. Ya revisé los logs pero no veo nada raro, solo que la memoria sube poco a poco. ¿Puedes ayudarme a encontrar qué lo causa?", "categories": ["debugging"], "split": "external", "source": "external-writer-2"}
+{"id": 2003, "text": "Quiero que cuando alguien se registre en mi página le llegue un código por correo y que sin ese código no pueda entrar. No sé cómo se hace eso, ¿me lo armas?", "categories": ["backend-api", "security"], "split": "external", "source": "external-writer-2"}
+{"id": 2004, "text": "Escribe pruebas para la función que calcula el IVA en la factura, incluyendo los casos de redondeo con centavos, y córrelas hasta que pasen.", "categories": ["testing"], "split": "external", "source": "external-writer-2"}
+{"id": 2005, "text": "Me dejaron un proyecto en Django sin ningún tipo de explicación, ni un archivo que diga cómo instalarlo. ¿Puedes leer el código y escribir una guía para que el siguiente que llegue lo pueda levantar en su computadora?", "categories": ["docs"], "split": "external", "source": "external-writer-2"}
+{"id": 2006, "text": "Tengo un Excel con las ventas de todo el año de mis tres sucursales y quiero saber cuál sucursal está vendiendo menos y en qué meses. Hazme una gráfica sencilla.", "categories": ["data"], "split": "external", "source": "external-writer-2"}
+{"id": 2007, "text": "Quiero comparar Supabase, Firebase y PlanetScale para la app de mi proyecto de titulación. Dime ventajas, desventajas y precio aproximado de cada una, y cuál me recomiendas.", "categories": ["research"], "split": "external", "source": "external-writer-2"}
+{"id": 2008, "text": "Esta función de 300 líneas hace de todo: valida, guarda en la base y manda el correo. Divídela en funciones más chicas sin cambiar lo que hace.", "categories": ["refactor"], "split": "external", "source": "external-writer-2"}
+{"id": 2009, "text": "Ayúdame a hacer un resumen de una hoja con las condiciones del contrato para presentarlo en una diapositiva para el lunes con mi socio.", "categories": ["documents"], "split": "external", "source": "external-writer-2"}
+{"id": 2010, "text": "Escríbele un correo amable a mi proveedor diciéndole que su entrega llegó incompleta y que necesito lo faltante antes del miércoles, sin sonar enojado.", "categories": ["email"], "split": "external", "source": "external-writer-2"}
+{"id": 2011, "text": "Necesito tres frases cortas y pegajosas para anunciar que mi panadería ahora hace pedidos a domicilio, para ponerlas en Instagram.", "categories": ["marketing-copy"], "split": "external", "source": "external-writer-2"}
+{"id": 2012, "text": "Quiero bajar los precios y nombres de todos los productos de la página de mi competencia y guardarlos en una tabla para comparar cada semana.", "categories": ["scraping", "data"], "split": "external", "source": "external-writer-2"}
+{"id": 2013, "text": "La app de la clínica en Android se cierra sola cuando el usuario toma una foto de su receta. Estamos con Expo. ¿Puedes ver por qué?", "categories": ["mobile", "debugging"], "split": "external", "source": "external-writer-2"}
+{"id": 2014, "text": "Quiero que mi asistente de WhatsApp conteste dudas de los clientes usando la información de mi catálogo en PDF y que no invente cosas.", "categories": ["ai-llm"], "split": "external", "source": "external-writer-2"}
+{"id": 2015, "text": "Pásame este video de la boda a un formato más ligero y quítale el ruido del viento al audio, por favor.", "categories": ["media"], "split": "external", "source": "external-writer-2"}
+{"id": 2016, "text": "Quiero saber si los pacientes entienden el formulario de citas. Prepárame diez preguntas para entrevistar a cinco personas mayores y un guion para observar dónde se atoran.", "categories": ["user-research"], "split": "external", "source": "external-writer-2"}
+{"id": 2017, "text": "Cada vez que hago un cambio quiero que se pruebe solo y, si todo sale bien, se publique en el servidor sin que yo tenga que subir archivos a mano.", "categories": ["devops"], "split": "external", "source": "external-writer-2"}
+{"id": 2018, "text": "¿Puedes crear una rama nueva para el cambio del carrito, hacer commit con un mensaje claro y abrir el pull request hacia main?", "categories": ["git"], "split": "external", "source": "external-writer-2"}
+{"id": 2019, "text": "Mi servidor se cayó anoche y no me enteré hasta que un cliente llamó. Quiero que me llegue un aviso al celular cuando algo deje de responder.", "categories": ["devops"], "split": "external", "source": "external-writer-2"}
+{"id": 2020, "text": "Los pedidos duplicados aparecen cuando el cliente da doble clic en pagar. Corrige el problema y agrega una prueba que lo reproduzca.", "categories": ["debugging", "testing", "backend-api"], "split": "external", "source": "external-writer-2"}
+{"id": 2021, "text": "Quiero lograr que mi negocio de repostería salga primero cuando alguien busque 'pasteles en Toluca'. ¿Qué texto debería poner en mi página?", "categories": ["marketing-copy"], "split": "external", "source": "external-writer-2"}
+{"id": 2022, "text": "Hice un modelo para predecir qué clientes cancelan pero la precisión en validación es 0.99 y en producción es pésima. Creo que hay fuga de datos, revisa mi notebook.", "categories": ["data", "debugging"], "split": "external", "source": "external-writer-2"}
+{"id": 2023, "text": "Mi jefa quiere que le muestre en una presentación por qué conviene cambiar de sistema. Armé las notas, ¿me las conviertes en diez diapositivas limpias?", "categories": ["documents"], "split": "external", "source": "external-writer-2"}
+{"id": 2024, "text": "Necesito dar de baja el viejo endpoint /v1/usuarios sin romper a las apps que todavía lo usan, y avisar a los desarrolladores externos con tiempo.", "categories": ["backend-api", "docs"], "split": "external", "source": "external-writer-2"}
+{"id": 2025, "text": "Revisa mi código de inicio de sesión: me preocupa que alguien pueda entrar probando contraseñas sin límite o robando la sesión.", "categories": ["security", "backend-api"], "split": "external", "source": "external-writer-2"}
+{"id": 2026, "text": "Add unit tests for the retry wrapper. Cover timeout, 429, and success-after-2-failures. Run the suite.", "categories": ["testing"], "split": "external", "source": "external-writer-2"}
+{"id": 2027, "text": "Squash last 4 commits, rebase on main, force-with-lease not allowed, just open PR.", "categories": ["git"], "split": "external", "source": "external-writer-2"}
+{"id": 2028, "text": "p95 on /search jumped from 200ms to 2s after yesterday's deploy. Find the cause.", "categories": ["debugging"], "split": "external", "source": "external-writer-2"}
+{"id": 2029, "text": "Extract the pricing logic out of the controller into a service. No behaviour change.", "categories": ["refactor"], "split": "external", "source": "external-writer-2"}
+{"id": 2030, "text": "Dockerize the worker, multi-stage build, non-root user, healthcheck.", "categories": ["devops"], "split": "external", "source": "external-writer-2"}
+{"id": 2031, "text": "Write a migration adding a nullable deleted_at to orders and update the repository methods.", "categories": ["backend-api"], "split": "external", "source": "external-writer-2"}
+{"id": 2032, "text": "Audit this repo for hardcoded secrets and dependencies with known CVEs.", "categories": ["security"], "split": "external", "source": "external-writer-2"}
+{"id": 2033, "text": "Why does the modal flash on first paint? Only Safari. Fix it.", "categories": ["frontend", "debugging"], "split": "external", "source": "external-writer-2"}
+{"id": 2034, "text": "Draft a README: install, env vars, how to run tests, deploy steps.", "categories": ["docs"], "split": "external", "source": "external-writer-2"}
+{"id": 2035, "text": "Compare Playwright vs Cypress for our monorepo. Table, recommendation, 10 lines max.", "categories": ["research", "testing"], "split": "external", "source": "external-writer-2"}
+{"id": 2036, "text": "Build a RAG pipeline over our Confluence export, with citations in answers.", "categories": ["ai-llm"], "split": "external", "source": "external-writer-2"}
+{"id": 2037, "text": "Scrape the listings from this site every night, dedupe, store in sqlite.", "categories": ["scraping"], "split": "external", "source": "external-writer-2"}
+{"id": 2038, "text": "Convert this PDF of invoices to a spreadsheet with one row per line item.", "categories": ["documents", "data"], "split": "external", "source": "external-writer-2"}
+{"id": 2039, "text": "Reply to the customer thread: refund approved, 5-7 business days, apologize once.", "categories": ["email"], "split": "external", "source": "external-writer-2"}
+{"id": 2040, "text": "Generate subtitles for this 40 min interview and burn them into the mp4.", "categories": ["media"], "split": "external", "source": "external-writer-2"}
+{"id": 2041, "text": "Set up i18n for the Next app. Extract strings, add es and pt-BR.", "categories": ["translation", "frontend"], "split": "external", "source": "external-writer-2"}
+{"id": 2042, "text": "Add dark mode toggle that persists, respects system setting.", "categories": ["frontend"], "split": "external", "source": "external-writer-2"}
+{"id": 2043, "text": "Cache invalidation is broken: stale user profile after update. Trace it.", "categories": ["debugging", "backend-api"], "split": "external", "source": "external-writer-2"}
+{"id": 2044, "text": "Rotate the leaked token, scrub it from git history, add a pre-commit secret scanner.", "categories": ["security", "git"], "split": "external", "source": "external-writer-2"}
+{"id": 2045, "text": "Set up a nightly Postgres backup to S3 with 14 day retention and a restore test.", "categories": ["devops"], "split": "external", "source": "external-writer-2"}
+{"id": 2046, "text": "Run a regression analysis on churn vs. support tickets. Report coefficients and plot residuals.", "categories": ["data"], "split": "external", "source": "external-writer-2"}
+{"id": 2047, "text": "Write 5 headline variants for the landing page A/B test. Punchy, under 8 words.", "categories": ["marketing-copy"], "split": "external", "source": "external-writer-2"}
+{"id": 2048, "text": "Flaky test in CI: passes locally, fails 1 in 5 runs. Make it deterministic.", "categories": ["testing", "debugging"], "split": "external", "source": "external-writer-2"}
+{"id": 2049, "text": "Rename getUsr to getUser across the codebase and drop the dead helpers.", "categories": ["refactor"], "split": "external", "source": "external-writer-2"}
+{"id": 2050, "text": "Bump GitHub Actions to cache node_modules; build takes 14 minutes.", "categories": ["devops"], "split": "external", "source": "external-writer-2"}
+{"id": 2051, "text": "Cherry-pick the hotfix onto release/2.3 and tag it.", "categories": ["git"], "split": "external", "source": "external-writer-2"}
+{"id": 2052, "text": "Which vector DB should we use for 5M embeddings on a small budget? Pros and cons.", "categories": ["research", "ai-llm"], "split": "external", "source": "external-writer-2"}
+{"id": 2053, "text": "Review the PR diff for race conditions in the queue consumer.", "categories": ["debugging", "git"], "split": "external", "source": "external-writer-2"}
+{"id": 2054, "text": "Update the docstrings in utils/ to Google style and fix the outdated examples.", "categories": ["docs"], "split": "external", "source": "external-writer-2"}
+{"id": 2055, "text": "Make the data table keyboard accessible and add proper aria labels.", "categories": ["frontend"], "split": "external", "source": "external-writer-2"}
+{"id": 2056, "text": "Write the system prompt for a support agent that refuses refunds over $500 and escalates.", "categories": ["ai-llm"], "split": "external", "source": "external-writer-2"}
+{"id": 2057, "text": "Necesito hacer un EDA del dataset de churn, ver los outliers y luego train un random forest, pero con cross-validation porque el dataset es small.", "categories": ["data"], "split": "external", "source": "external-writer-2"}
+{"id": 2058, "text": "Oye, el pipeline de CI se queda stuck en el step de docker build, ¿puedes revisar los logs y ver qué onda?", "categories": ["devops", "debugging"], "split": "external", "source": "external-writer-2"}
+{"id": 2059, "text": "Haz un refactor del módulo de auth, pero keep the same API pública porque otros equipos dependen de ello.", "categories": ["refactor", "backend-api"], "split": "external", "source": "external-writer-2"}
+{"id": 2060, "text": "Ayúdame a escribir el prompt para un agent que clasifique tickets de soporte, y evaluarlo contra 200 ejemplos que ya tengo etiquetados.", "categories": ["ai-llm", "testing"], "split": "external", "source": "external-writer-2"}
+{"id": 2061, "text": "Revisa el endpoint de /export, está regresando 500 cuando el CSV tiene acentos, creo que es el encoding.", "categories": ["debugging", "backend-api"], "split": "external", "source": "external-writer-2"}
+{"id": 2062, "text": "Escribe el README en inglés y en español, quick start primero, luego configuración.", "categories": ["docs", "translation"], "split": "external", "source": "external-writer-2"}
+{"id": 2063, "text": "Hay que hacer un git bisect para encontrar el commit que rompió el login, y luego agrega un test para que no regrese.", "categories": ["git", "debugging", "testing"], "split": "external", "source": "external-writer-2"}
+{"id": 2064, "text": "Scrapea los precios de MercadoLibre para estos 50 productos y hazme un chart de la variación semanal.", "categories": ["scraping", "data"], "split": "external", "source": "external-writer-2"}
+{"id": 2065, "text": "Mi app de React Native lags en la lista de productos cuando hay más de 500 items, ¿cómo lo optimizo?", "categories": ["mobile", "debugging"], "split": "external", "source": "external-writer-2"}
+{"id": 2066, "text": "Hazme un guion para entrevistar usuarios, but en español neutro y con preguntas no inductivas.", "categories": ["user-research"], "split": "external", "source": "external-writer-2"}
+{"id": 2067, "text": "Ya no recuerdo la contraseña del panel de mi hosting, ¿cómo la recupero sin perder el sitio?", "categories": ["devops"], "split": "external", "source": "external-writer-2"}
+{"id": 2068, "text": "Convierte este reporte de ventas en Word en un deck de 8 slides con las cifras clave.", "categories": ["documents"], "split": "external", "source": "external-writer-2"}
+{"id": 2069, "text": "Crea un mock de la API con respuestas falsas para que el front pueda avanzar mientras el back no está listo.", "categories": ["backend-api", "frontend", "testing"], "split": "external", "source": "external-writer-2"}
+{"id": 2070, "text": "Mis clientas dicen que cuando intentan apartar una cita desde su teléfono, la pantalla se queda en blanco después de elegir la hora. A mí en mi computadora me funciona bien.", "categories": ["debugging", "frontend"], "split": "external", "source": "external-writer-2"}
+{"id": 2071, "text": "Mi sistema de inventario guarda los productos en un archivo de texto y ya no aguanta. Quiero pasarlo a una base de datos de verdad sin perder nada.", "categories": ["backend-api", "data"], "split": "external", "source": "external-writer-2"}
+{"id": 2072, "text": "Soy estudiante y tengo que entregar un proyecto de un sistema de biblioteca. ¿Me puedes explicar cómo organizar las carpetas y empezar con las tablas?", "categories": ["backend-api"], "split": "external", "source": "external-writer-2"}
+{"id": 2073, "text": "Mi tarea pide analizar la encuesta que hicimos en la escuela: promedio, mediana y si hay diferencia entre hombres y mujeres. Está en un CSV.", "categories": ["data"], "split": "external", "source": "external-writer-2"}
+{"id": 2074, "text": "Quiero que cuando alguien llene el formulario de contacto de mi sitio me llegue un aviso a mi correo y se guarde en una hoja.", "categories": ["backend-api", "email"], "split": "external", "source": "external-writer-2"}
+{"id": 2075, "text": "Mi equipo trabaja sobre los mismos archivos y siempre nos pisamos los cambios. ¿Cómo nos organizamos para que no se pierda el trabajo de nadie?", "categories": ["git"], "split": "external", "source": "external-writer-2"}
+{"id": 2076, "text": "Quiero que me digas qué programas existen para llevar la agenda de un consultorio dental, cuáles son baratos y cuáles me pueden dar problemas con los datos de pacientes.", "categories": ["research", "security"], "split": "external", "source": "external-writer-2"}
+{"id": 2077, "text": "Revisa si mi página de login es vulnerable a inyección SQL y a XSS, y dime cómo cerrar los huecos.", "categories": ["security"], "split": "external", "source": "external-writer-2"}
+{"id": 2078, "text": "Cuando le doy a descargar el reporte mensual me sale una pantalla de error y a veces sí baja y a veces no. Es intermitente y no logro reproducirlo.", "categories": ["debugging"], "split": "external", "source": "external-writer-2"}
+{"id": 2079, "text": "Escribe las instrucciones paso a paso, para una persona que no sabe de computadoras, de cómo instalar la app y conectarla a la impresora de tickets.", "categories": ["docs"], "split": "external", "source": "external-writer-2"}
+{"id": 2080, "text": "Escribe un post de LinkedIn anunciando que abrimos una nueva oficina en Querétaro, tono cercano, sin sonar a comunicado.", "categories": ["marketing-copy"], "split": "external", "source": "external-writer-2"}
+{"id": 2081, "text": "Contesta a este cliente que se queja de que el sistema cobró dos veces; dile que ya revisamos y que le devolvemos hoy.", "categories": ["email"], "split": "external", "source": "external-writer-2"}
+{"id": 2082, "text": "Mis fotos del producto salen oscuras y con fondo feo. ¿Puedes dejarlas con fondo blanco y del mismo tamaño para la tienda en línea?", "categories": ["media"], "split": "external", "source": "external-writer-2"}
+{"id": 2083, "text": "Pon la aplicación en mi servidor de DigitalOcean para que mis clientes entren con mi dominio y con candadito de seguridad.", "categories": ["devops"], "split": "external", "source": "external-writer-2"}
+{"id": 2084, "text": "El código que escribió el practicante funciona pero está lleno de cosas repetidas y nadie lo entiende. Ordénalo, que haga exactamente lo mismo.", "categories": ["refactor"], "split": "external", "source": "external-writer-2"}
+{"id": 2085, "text": "Haz que la tabla de pedidos se pueda ordenar por fecha y filtrar por estatus, y que se vea bien en pantallas chicas.", "categories": ["frontend"], "split": "external", "source": "external-writer-2"}
+{"id": 2086, "text": "Compara qué sale más barato para mi chatbot: usar un modelo grande por API o uno chico en mi propio servidor. Dame números.", "categories": ["research", "ai-llm"], "split": "external", "source": "external-writer-2"}
+{"id": 2087, "text": "Necesito saber cuáles de mis productos casi nunca se venden juntos, para poner ofertas. Tengo el historial de tickets en una hoja.", "categories": ["data"], "split": "external", "source": "external-writer-2"}
+{"id": 2088, "text": "Genera las preguntas de una encuesta de satisfacción de 6 preguntas para clientes del gimnasio y cómo interpretar los resultados.", "categories": ["user-research"], "split": "external", "source": "external-writer-2"}
+{"id": 2089, "text": "Me aparece 'Cannot read properties of undefined' en la consola cuando abro el perfil de un usuario nuevo. Aquí está el stack trace.", "categories": ["debugging", "frontend"], "split": "external", "source": "external-writer-2"}
+{"id": 2090, "text": "Our onboarding drop-off is 60% at step 3. Plan a usability test with 6 participants and write the moderator script.", "categories": ["user-research"], "split": "external", "source": "external-writer-2"}
+{"id": 2091, "text": "Profile the nightly ETL, it went from 20 min to 3 hours. What changed?", "categories": ["debugging", "data"], "split": "external", "source": "external-writer-2"}
+{"id": 2092, "text": "Take this slide deck and make it consistent: fonts, spacing, one color palette.", "categories": ["documents"], "split": "external", "source": "external-writer-2"}
+{"id": 2093, "text": "Write a Playwright test for the checkout happy path and one for card declined.", "categories": ["testing", "frontend"], "split": "external", "source": "external-writer-2"}
+{"id": 2094, "text": "Set up Sentry and alerts so I know when errors spike after a release.", "categories": ["devops"], "split": "external", "source": "external-writer-2"}
+{"id": 2095, "text": "Please add a prompt-injection guard to the agent that reads customer emails.", "categories": ["ai-llm", "security"], "split": "external", "source": "external-writer-2"}
+{"id": 2096, "text": "Clean up this 2k line utils file. Group by concern, delete unused, keep tests green.", "categories": ["refactor", "testing"], "split": "external", "source": "external-writer-2"}
+{"id": 2097, "text": "I run a small candle shop. I want a simple way to send my customers a monthly update with new scents. Nothing fancy.", "categories": ["email", "marketing-copy"], "split": "external", "source": "external-writer-2"}
+{"id": 2098, "text": "I have a spreadsheet of my customers and I want to know who bought more than twice last year. Can you list them?", "categories": ["data"], "split": "external", "source": "external-writer-2"}
+{"id": 2099, "text": "My website says 'not secure' in the browser. How do I get rid of that?", "categories": ["devops", "security"], "split": "external", "source": "external-writer-2"}
+{"id": 2100, "text": "Write a docstring and a short usage example for every public function in this module.", "categories": ["docs"], "split": "external", "source": "external-writer-2"}
+{"id": 2101, "text": "Convert the audio recording of my meeting into text and give me the action items.", "categories": ["media", "documents"], "split": "external", "source": "external-writer-2"}
+{"id": 2102, "text": "Parse these 300 supplier PDFs, pull the totals, and put them in one sheet.", "categories": ["documents", "data"], "split": "external", "source": "external-writer-2"}
+{"id": 2103, "text": "Ayúdame a planear un viaje de cinco días a Oaxaca con presupuesto bajo, que no sea todo ruinas.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2104, "text": "Dame una receta de mole que no tarde más de una hora, tengo pollo y chocolate.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2105, "text": "Explain to me how compound interest works, like I'm 15.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2106, "text": "I need a name for my dog, she is brown and very loud.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2107, "text": "Cuál es la capital de Mongolia y cuántos habitantes tiene?", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2108, "text": "Help me write a eulogy for my grandfather, he was a carpenter and loved fishing.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2109, "text": "Mi mamá quiere saber si le conviene más rentar o comprar un departamento en Puebla, y qué tengo que preguntar al notario.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2110, "text": "My python plant leaves are turning yellow. Is it overwatering? Debug my watering schedule.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2111, "text": "Necesito armar el horario de mis clases del semestre sin que se empalmen y que me deje las tardes libres para trabajar.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2112, "text": "Review my CSS for the nails: I do manicure and want to know which color combos are trending for spring.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2113, "text": "Deploy me a good plan to lose 5 kilos before March, I have knee pain so no running.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2114, "text": "Hazme un chiste sobre programadores para la cena de la empresa, pero que lo entienda mi tía.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2115, "text": "Summarize the plot of Don Quixote in five bullet points for my literature class.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2116, "text": "Stuck on a chess endgame: white king e1, rook a1, black king e3. How do I win? Think of it as debugging my strategy.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2117, "text": "Calcula cuánto debo cobrar por hora si quiero ganar 25 mil al mes trabajando 20 horas a la semana como fotógrafo.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2118, "text": "What should I say to my landlord about the broken boiler? Not an email, I'm going to call him tomorrow.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2119, "text": "Explícame la diferencia entre un seguro de vida y un seguro de gastos médicos, no entiendo la letra chica.", "categories": ["other"], "split": "external", "source": "external-writer-2"}
+{"id": 2120, "text": "Give me a workout split for three days a week, using only dumbbells. Make it modular like a good API.", "categories": ["other"], "split": "external", "source": "external-writer-2"}

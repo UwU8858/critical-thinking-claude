@@ -39,54 +39,71 @@ def repo(name, stars, created_days_ago, pushed_days_ago, **extra):
     return data
 
 
+def setUpModule():
+    # The shipped catalog would add its own entries to every search; it has its own tests (CatalogTests).
+    patcher = mock.patch.object(sg.catalog, "candidates", lambda phrases, entries=None: [])
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+
+
+def names(out):
+    return [r["full_name"] for r in out["results"]]
+
+
 class RelevanceAndTransportTests(unittest.TestCase):
     def test_a_popular_but_unrelated_repository_does_not_beat_a_relevant_one(self):
         """Bug: results were ordered by popularity only, so SEO repos led the top five for a PDF request."""
         seo = repo("big/seo-tools", 9000, 700, 3, description="Marketing and SEO toolkit", topics=["claude-skills", "seo"])
         pdf = repo("small/pdf-tables", 300, 400, 10, description="Extract tables from PDF files", topics=["claude-skills", "pdf"])
-        out = sg.search(
-            "extract tables pdf", topics=["claude-skills"], fetch=lambda u, h, t: ({"items": [seo, pdf]}, {}), now=NOW
-        )
-        self.assertEqual([r["full_name"] for r in out["results"]], ["small/pdf-tables", "big/seo-tools"])
+        out = sg.search("extract tables pdf", fetch=lambda u, h, t: ({"items": [seo, pdf]}, {}), now=NOW)
+        self.assertEqual(names(out), ["small/pdf-tables", "big/seo-tools"])
         self.assertGreater(out["results"][0]["relevance"], out["results"][1]["relevance"])
 
-    def test_the_request_own_words_count_for_relevance(self):
-        """The category terms alone are fixed; the words of the actual request must also steer the order."""
-        generic = repo("big/testing-kit", 4000, 500, 3, description="Unit tests helpers", topics=["claude-skills"])
-        match = repo(
-            "small/persona-sim",
-            120,
-            200,
-            5,
-            description="Simulated user personas that try your CLI tool",
-            topics=["claude-skills"],
-        )
-        task = "simulate users with personas to try my CLI tool"
+    def test_relevance_outweighs_stars(self):
+        """Bug (0.5.0): Unity-MCP (4.8k stars, "test" in its description) ranked above a Playwright e2e skill."""
+        unity = repo("big/unity-mcp", 4854, 400, 2, description="AI skills and MCP tools for Unity. Full develop and test loop")
+        e2e = repo("small/e2e-skills", 60, 90, 3, description="Agent skills for Playwright and Cypress end-to-end tests")
         out = sg.search(
             "",
-            terms=["unit tests"],
-            task=task,
-            topics=["claude-skills"],
+            queries=["playwright e2e testing", "end-to-end testing"],
+            tech=["playwright"],
+            task="add end-to-end tests with Playwright for the login flow",
+            fetch=lambda u, h, t: ({"items": [unity, e2e]}, {}),
             now=NOW,
-            fetch=lambda u, h, t: ({"items": [generic, match]}, {}),
+            min_relevance=0.5,
         )
-        self.assertEqual(out["results"][0]["full_name"], "small/persona-sim")
-        self.assertIn("personas tool", sg.task_words(task) + ["personas tool"])
-        self.assertTrue(any(" " in w for w in sg.task_words(task)))  # two-word phrases are included
+        self.assertEqual(names(out), ["small/e2e-skills"])
+
+    def test_generic_category_terms_alone_never_make_a_result_fully_relevant(self):
+        """Bug (0.5.0): "llm", "agents" or "prompt" gave almost every AI repository relevance 1.0."""
+        generic = repo("big/llm-agents", 9000, 300, 2, description="LLM agents, prompts and tools for everything")
+        out = sg.search("", categories=["ai-llm"], fetch=lambda u, h, t: ({"items": [generic]}, {}), now=NOW)
+        self.assertLessEqual(out["results"][0]["relevance"], sg.CATEGORY_PHRASE_WEIGHT)
+        out = sg.search("", categories=["ai-llm"], fetch=lambda u, h, t: ({"items": [generic]}, {}), now=NOW, min_relevance=0.65)
+        self.assertEqual(out["results"], [])
+
+    def test_rare_words_weigh_more_than_common_ones(self):
+        common = [repo(f"x/agent{i}", 50, 100, 5, description="claude agent skill") for i in range(6)]
+        rare = repo("y/pgvector-rag", 50, 100, 5, description="pgvector retrieval for claude")
+        out = sg.search("pgvector claude", fetch=lambda u, h, t: ({"items": common + [rare]}, {}), now=NOW)
+        self.assertEqual(names(out)[0], "y/pgvector-rag")
+        self.assertLess(out["results"][1]["relevance"], 0.5)
 
     def test_results_that_do_not_match_the_request_are_hidden_and_counted(self):
         seo = repo("big/seo-tools", 9000, 700, 3, description="Marketing and SEO toolkit", topics=["claude-skills"])
         pdf = repo("small/pdf-tables", 300, 400, 10, description="Extract tables from PDF files", topics=["claude-skills"])
         fetch = lambda u, h, t: ({"items": [seo, pdf]}, {})  # noqa: E731
-        out = sg.search("extract tables pdf", topics=["claude-skills"], fetch=fetch, now=NOW, min_relevance=0.3)
-        self.assertEqual([r["full_name"] for r in out["results"]], ["small/pdf-tables"])
+        out = sg.search("extract tables pdf", fetch=fetch, now=NOW, min_relevance=0.3)
+        self.assertEqual(names(out), ["small/pdf-tables"])
         self.assertEqual(out["hidden_by_relevance"], 1)
-        out = sg.search("extract tables pdf", topics=["claude-skills"], fetch=fetch, now=NOW)  # library default: keep all
+        out = sg.search("extract tables pdf", fetch=fetch, now=NOW)  # library default: keep all
         self.assertEqual(len(out["results"]), 2)
 
-    def test_without_keywords_the_score_is_plain_popularity(self):
-        self.assertIsNone(sg.score_repo(repo("a/b", 10, 100, 5), NOW)["relevance"])
-        self.assertEqual(sg.relevance(repo("a/b", 10, 100, 5), []), 1.0)
+    def test_a_library_without_agent_words_ranks_below_an_equal_skill(self):
+        lib = repo("a/noisereduce", 500, 400, 5, description="Audio noise reduction in Python", topics=[])
+        skill = repo("b/noise-skill", 500, 400, 5, description="Audio noise reduction skill", topics=[])
+        out = sg.search("audio noise reduction", fetch=lambda u, h, t: ({"items": [lib, skill]}, {}), now=NOW)
+        self.assertEqual(names(out), ["b/noise-skill", "a/noisereduce"])
 
     def test_gh_session_is_used_first_and_the_public_api_is_the_fallback(self):
         url = sg.API_URL + "?q=pdf+topic%3Aclaude-skills&sort=stars&order=desc&per_page=20"
@@ -123,7 +140,7 @@ class RelevanceAndTransportTests(unittest.TestCase):
 
 class ScoreTests(unittest.TestCase):
     def score(self, **kwargs):
-        return sg.score_repo(repo("a/b", **kwargs), NOW)["score"]
+        return sg.score_repo(repo("a/b", **kwargs), NOW)["popularity"]
 
     def test_score_is_bounded(self):
         self.assertGreaterEqual(self.score(stars=0, created_days_ago=2000, pushed_days_ago=2000), 0)
@@ -151,8 +168,8 @@ class ScoreTests(unittest.TestCase):
 
     def test_penalties(self):
         base = self.score(stars=300, created_days_ago=200, pushed_days_ago=10)
-        forked = sg.score_repo(repo("a/b", 300, 200, 10, fork=True), NOW)["score"]
-        archived = sg.score_repo(repo("a/b", 300, 200, 10, archived=True), NOW)["score"]
+        forked = sg.score_repo(repo("a/b", 300, 200, 10, fork=True), NOW)["popularity"]
+        archived = sg.score_repo(repo("a/b", 300, 200, 10, archived=True), NOW)["popularity"]
         self.assertAlmostEqual(forked, base * 0.6, delta=0.05)
         self.assertAlmostEqual(archived, base * 0.2, delta=0.05)
 
@@ -162,7 +179,8 @@ class ScoreTests(unittest.TestCase):
 
     def test_missing_fields_do_not_crash(self):
         result = sg.score_repo({}, NOW)
-        self.assertIn("score", result)
+        self.assertIn("popularity", result)
+        self.assertIn("score", sg.summarize_repo({}, NOW))
 
 
 class SearchTests(unittest.TestCase):
@@ -197,18 +215,20 @@ class SearchTests(unittest.TestCase):
 
     def test_query_construction(self):
         fetch = self.make_fetch([[]])
-        sg.search("pdf extraction", topics=["claude-skills"], fetch=fetch, now=NOW)
+        sg.search("pdf extraction", fetch=fetch, now=NOW)
         first = urllib.parse.parse_qs(urllib.parse.urlparse(fetch.calls[0][0]).query)
-        self.assertEqual(first["q"], ["pdf extraction topic:claude-skills archived:false"])
-        self.assertEqual(first["sort"], ["stars"])
-        self.assertEqual(len(fetch.calls), 2)  # one topic query plus the free-text query
+        self.assertEqual(first["q"], ["pdf extraction skill in:name,description,topics archived:false"])
+        self.assertNotIn("sort", first)  # best match: GitHub's relevance order, not stars
+        second = urllib.parse.parse_qs(urllib.parse.urlparse(fetch.calls[1][0]).query)
+        self.assertEqual(second["q"], ["pdf extraction claude in:name,description,topics archived:false"])
+        self.assertEqual(len(fetch.calls), 2)
 
     def test_token_is_sent_only_when_present(self):
         fetch = self.make_fetch([[]])
         sg.search("x", topics=["t"], include_text_query=False, fetch=fetch, now=NOW)
         self.assertNotIn("Authorization", fetch.calls[0][1])
         sg.search("x", topics=["t"], include_text_query=False, token="tok", fetch=fetch, now=NOW)
-        self.assertEqual(fetch.calls[1][1]["Authorization"], "Bearer tok")
+        self.assertEqual(fetch.calls[-1][1]["Authorization"], "Bearer tok")
 
     def test_min_stars(self):
         fetch = self.make_fetch([[repo("a/small", 2, 10, 1), repo("a/big", 50, 10, 1)]])
@@ -223,6 +243,14 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(len(fetch.calls), 1)
         self.assertEqual(out["errors"][0]["error"], "HTTP 403")
         self.assertEqual(out["results"], [])
+
+    def test_no_network_gives_a_readable_message(self):
+        """0.5.0 printed the raw URLError; now every error and the payload carry a message meant for people."""
+        fetch = self.make_fetch([urllib.error.URLError("[Errno -3] Temporary failure in name resolution")])
+        out = sg.search("pdf", queries=["pdf tables", "pdf forms"], fetch=fetch, now=NOW)
+        self.assertTrue(out["message"].startswith("No network: could not reach GitHub"))
+        self.assertTrue(all(e["message"] for e in out["errors"]))
+        self.assertEqual(len(fetch.calls), 2)  # gives up early instead of waiting for every query to time out
 
     def test_network_error_is_reported_and_search_continues(self):
         fetch = self.make_fetch([urllib.error.URLError("offline"), [repo("a/b", 5, 10, 1)]])
@@ -264,6 +292,21 @@ class CliTests(unittest.TestCase):
         self.assertTrue(data["authenticated"])
         self.assertEqual(seen["Authorization"], "Bearer t0k")
         self.assertEqual(data["results"][0]["full_name"], "a/b")
+
+    def test_authenticated_is_true_when_gh_answered(self):
+        """Bug (0.5.0): searches made through the user's gh session reported "authenticated": false."""
+        done = mock.Mock(returncode=0, stdout=json.dumps({"items": [repo("a/pdf-skill", 50, 100, 2)]}), stderr="")
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"CT_NO_GH": "", "GITHUB_TOKEN": ""}),
+            mock.patch.object(sg.shutil, "which", return_value="/usr/bin/gh"),
+            mock.patch.object(sg.subprocess, "run", return_value=done),
+            redirect_stdout(out),
+        ):
+            sg.main(["pdf", "--no-cache", "--min-trust", "stale"])
+        data = json.loads(out.getvalue())
+        self.assertTrue(data["authenticated"])
+        self.assertEqual(data["via"], "gh")
 
     def test_help(self):
         with self.assertRaises(SystemExit) as ctx, redirect_stdout(io.StringIO()):
@@ -319,18 +362,20 @@ class CategoryAndCacheTests(unittest.TestCase):
         classify = load_script("classify")
         terms = classify.search_terms(["testing"])
         queries = self.queries(terms=terms)
-        self.assertEqual(queries[0], "testing topic:claude-skills archived:false")
-        self.assertIn("unit tests claude skill in:name,description,topics archived:false", queries)
+        self.assertEqual(queries[0], "testing skill in:name,description,topics archived:false")
+        self.assertIn("unit tests claude in:name,description,topics archived:false", queries)
+        self.assertIn("testing topic:claude-skills archived:false", queries)
         for q in queries:
             self.assertTrue(q.isascii())
-        self.assertEqual(len(queries), 3)  # topic + free text + one extra term
+        self.assertEqual(len(queries), 5)  # two phrases x (skill, claude) + one topic query
 
     def test_an_explicit_query_still_leads_and_terms_add_to_it(self):
-        queries = sg.build_queries("pdf extraction", ["claude-skills"], True, ["documents", "pdf"])
-        self.assertEqual(queries[0], "pdf extraction topic:claude-skills archived:false")
-        self.assertEqual(len(queries), 3)  # at most one extra term query: unauthenticated GitHub allows 10 searches a minute
-        self.assertEqual(sg.build_queries("pdf", ["t"], False, None), ["pdf topic:t archived:false"])
-        self.assertLessEqual(len(sg.build_queries("q", ["a"], True, ["1", "2", "3", "4", "5"])), 4)
+        queries = sg.build_queries(["pdf extraction", "pdf"], ["claude-skills"])
+        self.assertEqual(queries[0], "pdf extraction skill in:name,description,topics archived:false")
+        self.assertEqual(queries[-1], "pdf extraction topic:claude-skills archived:false")
+        self.assertEqual(len(queries), 5)
+        phrases, _ = sg.search_phrases(["a b", "c d", "e f", "g h"], None, None, [])
+        self.assertEqual(len(phrases), sg.MAX_PHRASES)  # 3 phrases x 2 = 6 searches: within 10 a minute
 
     def test_every_result_has_a_trust_level(self):
         out = sg.search("x", topics=["claude-skills"], fetch=self.fetch(), now=NOW, include_text_query=False)
@@ -354,7 +399,7 @@ class CategoryAndCacheTests(unittest.TestCase):
         self.assertEqual((len(out["results"]), out["hidden_by_trust"]), (4, 0))
 
     def test_second_search_is_served_from_cache(self):
-        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        kw = dict(topics=[], now=NOW, use_cache=True, include_text_query=False)
         first = sg.search("pdf", fetch=self.fetch(), **kw)
         self.assertEqual((first["cached"], len(self.calls)), (False, 1))
         second = sg.search("pdf", fetch=self.fetch(error=RuntimeError("must not be called")), **kw)
@@ -365,14 +410,14 @@ class CategoryAndCacheTests(unittest.TestCase):
         self.assertTrue((self.tmp / "data" / "cache").is_dir())
 
     def test_cache_respects_limit_min_stars_and_trust_without_new_calls(self):
-        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        kw = dict(topics=[], now=NOW, use_cache=True, include_text_query=False)
         sg.search("pdf", fetch=self.fetch(), **kw)
         out = sg.search("pdf", fetch=self.fetch(error=RuntimeError("no")), limit=1, min_stars=100, min_trust="emerging", **kw)
         self.assertTrue(out["cached"])
         self.assertEqual([r["full_name"] for r in out["results"]], ["big/good"])
 
     def test_cache_expires_after_24_hours(self):
-        kw = dict(topics=["claude-skills"], use_cache=True, include_text_query=False)
+        kw = dict(topics=[], use_cache=True, include_text_query=False)
         sg.search("pdf", fetch=self.fetch(), now=NOW, **kw)
         out = sg.search("pdf", fetch=self.fetch(), now=NOW + timedelta(hours=23), **kw)
         self.assertTrue(out["cached"])
@@ -381,20 +426,20 @@ class CategoryAndCacheTests(unittest.TestCase):
         self.assertEqual(len(self.calls), 2)
 
     def test_different_queries_do_not_share_a_cache_entry(self):
-        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        kw = dict(topics=[], now=NOW, use_cache=True, include_text_query=False)
         sg.search("pdf", fetch=self.fetch(), **kw)
         sg.search("email", fetch=self.fetch(), **kw)
         self.assertEqual(len(self.calls), 2)
 
     def test_refresh_asks_again(self):
-        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        kw = dict(topics=[], now=NOW, use_cache=True, include_text_query=False)
         sg.search("pdf", fetch=self.fetch(), **kw)
         out = sg.search("pdf", fetch=self.fetch(), refresh=True, **kw)
         self.assertFalse(out["cached"])
         self.assertEqual(len(self.calls), 2)
 
     def test_partial_or_failed_answers_are_not_cached(self):
-        kw = dict(topics=["claude-skills"], now=NOW, use_cache=True, include_text_query=False)
+        kw = dict(topics=[], now=NOW, use_cache=True, include_text_query=False)
         sg.search("pdf", fetch=self.fetch(error=urllib.error.URLError("offline")), **kw)
         out = sg.search("pdf", fetch=self.fetch(), **kw)
         self.assertFalse(out["cached"])
@@ -432,7 +477,7 @@ class CategoryAndCacheTests(unittest.TestCase):
         )
         self.assertEqual(code, 0)
         self.assertEqual(data["categories"], ["testing"])
-        self.assertEqual(data["terms"], ["testing", "unit tests"])
+        self.assertIn("tests", " ".join(p["text"] for p in data["phrases"]))  # "pruebas" searched as "tests"
         self.assertTrue(all(q.isascii() and "pruebas" not in q for q in data["queries"]))
         self.assertEqual(sorted(r["full_name"] for r in data["results"]), ["anthropics/skills", "big/good"])
         self.assertEqual((data["min_trust"], data["hidden_by_trust"], data["cached"]), ("emerging", 2, False))
@@ -461,6 +506,38 @@ class CategoryAndCacheTests(unittest.TestCase):
             sg.main([])
         with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
             sg.main(["--task", "gracias"])  # detects "other": nothing to search for
+
+    def test_cli_request_without_a_category_searches_its_own_words(self):
+        """Bug (0.5.0): a request classified as "other" (Mercado Libre prices to Excel) ended in a usage error."""
+        code, data = self.run_cli(
+            ["--task", "quiero sacar los precios de Mercado Libre todos los dias y guardarlos en un excel", "--no-cache"]
+        )
+        self.assertEqual(code, 0)
+        searched = " ".join(p["text"] for p in data["phrases"])
+        self.assertIn("mercado libre", searched)
+        self.assertIn("prices", searched)
+        code, data = self.run_cli(["--task", "zxqv wobble", "--no-cache"])  # nothing known: still its own words
+        self.assertEqual(code, 0)
+        self.assertTrue(data["phrases"])
+
+    def test_cli_technology_steers_the_search_not_a_fixed_category_list(self):
+        """Bug (0.5.0): SwiftUI searched "react native expo" and audio noise searched "video editing; ffmpeg"."""
+        _, data = self.run_cli(["--task", "I want an iOS app in SwiftUI that tracks my gym workouts", "--no-cache"])
+        searched = " ".join(p["text"] for p in data["phrases"])
+        self.assertNotIn("react native", searched)
+        self.assertIn("swiftui", data["technologies"])
+        _, data = self.run_cli(
+            ["--task", "quita el ruido de fondo de estos audios del podcast y normaliza el volumen", "--no-cache"]
+        )
+        self.assertEqual(data["phrases"][0]["text"].split()[:2], ["noise", "audio"])
+
+    def test_cli_claude_queries_and_technologies_lead(self):
+        _, data = self.run_cli(
+            ["--task", "x", "--query", "playwright e2e testing", "--query", "end-to-end testing", "--tech", "playwright"]
+        )
+        self.assertEqual([p["text"] for p in data["phrases"]], ["playwright e2e testing", "end to end testing"])
+        self.assertEqual(data["technologies"], ["playwright"])
+        self.assertTrue(data["queries"][0].startswith("playwright e2e testing skill "))
 
     def test_cli_still_works_with_just_a_query(self):
         code, data = self.run_cli(["pdf", "--topic", "claude-skills", "--no-text-query", "--no-cache", "--min-trust", "stale"])

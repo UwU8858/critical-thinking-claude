@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
-"""Search GitHub for Claude Code skills, plugins and related repositories.
+"""Find Claude Code skills, plugins and related repositories for a task: curated catalog first, then GitHub.
 
-Uses the public repository search API (``GET /search/repositories``). If ``GITHUB_TOKEN`` is set
-it is sent as a bearer token (higher rate limits); without it the script works within the
-unauthenticated limits. Results are ranked by a transparent score (see ``score_repo``) that
-mixes stars, recent activity, approximate growth and how well the name, description and topics match the request. Output is JSON on stdout.
+How a search works (0.6.0):
 
-Since 0.4.0: ``--task "<the user's request>"`` detects the task category (``classify.py``, Spanish or English) and
-searches with that category's English terms, because repositories are in English even when the request is not;
-every result carries a ``trust`` level (``reputation.py``: official, established, emerging, unknown, stale) and,
-by default, results below the configured minimum are hidden; answers are cached for 24 hours in
-``<journal>/cache/`` so repeating a search spends no API calls.
+1. **Search phrases.** Best: the short English queries Claude writes itself (``--query``, repeatable) and the
+   technologies the request names (``--tech``). Without them, ``intent.py`` derives up to three phrases from the
+   request (``--task``, any language): the technology plus the job, the job alone, and the task category's term.
+2. **Curated catalog** (``catalog.py``, no network): Anthropic's skills and the official plugin marketplace. Its
+   entries are ranked together with the GitHub results, by the same relevance.
+3. **GitHub** (``GET /search/repositories``, best-match order): for each phrase, ``<phrase> skill`` and ``<phrase>
+   claude`` in name, description and topics, so the answers are agent skills and plugins, not the libraries themselves.
+4. **Relevance first.** A result's relevance (0..1) is how much of one search phrase its name, description and topics
+   cover, each word weighted by how rare it is among all the results (``claude``, ``agent`` or ``llm`` count for
+   little; ``playwright`` or ``pgvector`` count for a lot). Generic category terms count at most
+   ``CATEGORY_PHRASE_WEIGHT``, so they alone never make a result fully relevant. Results below ``--min-relevance``
+   (default 0.5) are hidden. Popularity (stars, recent activity, growth) only orders results of similar relevance.
+
+Every result carries a ``trust`` level (``reputation.py``); results below the configured minimum are hidden. Answers
+are cached for 24 hours in ``<journal>/cache/``. ``GITHUB_TOKEN`` is used when set; otherwise the GitHub CLI session
+(``gh``) when there is one, otherwise the public API (10 searches a minute). Output is JSON on stdout.
 
 Python 3.10+, standard library only.
 """
@@ -34,28 +42,36 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import classify  # noqa: E402  (sibling modules)
+import catalog  # noqa: E402  (sibling modules)
+import classify  # noqa: E402
+import intent  # noqa: E402
 import journal  # noqa: E402
 import reputation  # noqa: E402
 
 API_URL = "https://api.github.com/search/repositories"
-DEFAULT_TOPICS = ("claude-skills", "claude-code-plugin")  # few queries: the unauthenticated limit is 10 a minute
 SCHEMA_VERSION = 1
 
-# Score weights (they sum to 1) and tuning constants. Documented in the README.
+# Popularity weights (they sum to 1) and tuning constants. Documented in the README.
 W_STARS, W_RECENCY, W_GROWTH = 0.40, 0.30, 0.30
 STARS_FOR_FULL_SCORE = 10_000  # log-scaled: 10k stars saturate the stars component
 RECENCY_HALF_LIFE_DAYS = 90  # activity signal halves every 90 days without a push
 GROWTH_FULL_AT_STARS_PER_30_DAYS = 300  # 300 stars per 30 days saturates the growth component
-CACHE_TTL_SECONDS = reputation.CACHE_TTL_SECONDS  # 24 h
-MAX_TERM_QUERIES = 1  # extra free-text queries built from a category's search terms
 NEWNESS_WINDOW_DAYS = 365  # repositories younger than this get a growth bonus (up to +50%)
 FORK_FACTOR, ARCHIVED_FACTOR = 0.6, 0.2
-RELEVANCE_FLOOR = 0.1  # a repository that matches none of the words keeps 10 % of its popularity score
-RELEVANCE_WORDS_NEEDED = 5  # matching this many distinct words (or all of them, if fewer) counts as fully relevant
-STOP_WORDS = frozenset(
-    "a an and are as at be by claude code for from how in into is it of on or skill skills "
-    "plugin plugins that the this to use using with your".split()
+CACHE_TTL_SECONDS = reputation.CACHE_TTL_SECONDS  # 24 h
+
+# Search plan and relevance.
+MAX_PHRASES = 3  # search phrases used (Claude's queries first, then the derived ones)
+QUERY_SUFFIXES = ("skill", "claude")  # one GitHub query per phrase and suffix: agent skills and Claude tools
+DEFAULT_MIN_RELEVANCE = 0.5
+POPULARITY_SHARE = 0.3  # final score = 100 * relevance * (0.7 + 0.3 * popularity): relevance decides
+CATEGORY_PHRASE_WEIGHT = 0.6  # a generic category term ("testing", "llm") can make a result at most 60 % relevant
+NO_AGENT_FACTOR = 0.85  # a plain library (no skill, plugin, MCP or agent in its name, description or topics)
+AGENT_WORDS = frozenset(
+    "skill skills claude plugin plugins mcp agent agents agentic codex cursor copilot subagent subagents".split()
+)
+FILLER = frozenset(
+    "a an and are as at be by for from how in into is it of on or that the this to use using with your via".split()
 )
 
 Fetcher = Callable[[str, dict, float], tuple[dict, dict]]
@@ -71,77 +87,144 @@ def parse_date(value: str | None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def keywords(*texts: str) -> list[str]:
-    """Distinct lower-case words (3+ letters, no filler) of the query and the category terms."""
-    found: list[str] = []
-    for text in texts:
-        for word in re.findall(r"[a-z0-9+#.]{3,}", (text or "").lower()):
-            if word not in STOP_WORDS and word not in found:
-                found.append(word)
-    return found
+# --------------------------------------------------------------------------- phrases
 
 
-TASK_STOP_WORDS = frozenset(
-    "para como con una uno unos unas que del los las por mis tus sus este esta estos estas quiero necesito haz hacer "
-    "hazme crea crear dame dime puedes the and for with that this from into have make want need create build "
-    "please help can you how what are".split()
-)
+def clean_phrase(text: str, limit: int = 6) -> str:
+    """Lower case, ASCII words only (accents dropped), no GitHub qualifiers or operators, at most ``limit`` words."""
+    words = [w for w in classify.tokens(text or "") if ":" not in w and w not in ("or", "and", "not")]
+    return " ".join(words[:limit])
 
 
-def task_words(task: str | None, limit: int = 8) -> list[str]:
-    """Words and two-word phrases of the user's own request, as written (accents removed). They are matched
-    against English repositories, so a request in English or full of technical terms (``expo``, ``pdf``, ``rag``)
-    helps directly; a Spanish noun simply finds nothing and costs nothing."""
-    plain = [w for w in classify.tokens(task or "") if len(w) >= 3 and w not in TASK_STOP_WORDS and not w.isdigit()]
-    words = list(dict.fromkeys(w for w in plain if len(w) >= 4 or w in ("pdf", "rag", "llm", "mcp", "ios", "api", "sql", "css")))
-    pairs = [f"{a} {b}" for a, b in zip(plain, plain[1:]) if a != b]
-    return (words + pairs)[: limit * 2]
+def search_phrases(
+    queries: list[str] | None, tech: list[str] | None, task: str | None, categories: list[str]
+) -> tuple[list[dict], list[str]]:
+    """The phrases to search for, each ``{"text", "weight", "origin"}``, and the technologies.
+
+    Claude's queries come first (weight 1). Without them the request's own phrases are used (weight 1, the
+    category term ``CATEGORY_PHRASE_WEIGHT``)."""
+    technologies = [clean_phrase(t, 3) for t in (tech or []) if clean_phrase(t, 3)]
+    if task:
+        technologies += [t for t in intent.technologies(task) if t not in technologies]
+    found: list[dict] = []
+    for query in queries or []:
+        text = clean_phrase(query)
+        if text and text not in [p["text"] for p in found]:
+            found.append({"text": text, "weight": 1.0, "origin": "query"})
+    if not found and task:
+        category_terms = {classify.SEARCH_TERMS[c][0] for c in categories if c in classify.SEARCH_TERMS}
+        for text in intent.phrases(task, categories):
+            weight = CATEGORY_PHRASE_WEIGHT if text in category_terms else 1.0
+            found.append({"text": text, "weight": weight, "origin": "category" if weight < 1 else "request"})
+    if not found:
+        for category in categories:
+            terms = classify.SEARCH_TERMS.get(category, ())
+            if terms:
+                found.append({"text": terms[0], "weight": CATEGORY_PHRASE_WEIGHT, "origin": "category"})
+    return found[:MAX_PHRASES], list(dict.fromkeys(technologies))
 
 
-def relevance(repo: dict, words: list[str], core: list[str] | None = None) -> float:
-    """0..1: how well the name, description and topics match. ``core`` (the words of the explicit English query)
-    weighs 70 %: the share of them found. ``words`` (core + category terms + the request's own words) weighs 30 %:
-    matching 5 of them counts as complete. A 5-letter stem also counts, so ``extraction`` finds ``extract``.
-    1.0 with no words."""
-    if not words:
-        return 1.0
-    if core:
-        rest = [w for w in words if w not in core]
-        main = _share(repo, core, len(core))
-        return round(0.7 * main + 0.3 * (_share(repo, rest, min(len(rest), RELEVANCE_WORDS_NEEDED)) if rest else main), 6)
-    return _share(repo, words, min(len(words), RELEVANCE_WORDS_NEEDED))
+def build_queries(phrases: list[str], topics: list[str] | None = None, suffixes: tuple[str, ...] = QUERY_SUFFIXES) -> list[str]:
+    """GitHub queries: each phrase with each suffix, in name, description and topics; plus ``topic:`` queries."""
+    queries = []
+    for phrase in phrases:
+        for suffix in suffixes:
+            queries.append(f"{phrase} {suffix} in:name,description,topics archived:false")
+    for topic in topics or []:
+        for phrase in phrases[:1]:
+            queries.append(f"{phrase} topic:{topic} archived:false")
+    return list(dict.fromkeys(queries))
 
 
-def _share(repo: dict, words: list[str], needed: int) -> float:
-    if not words or needed <= 0:
-        return 0.0
-    haystack = " ".join(
-        [str(repo.get("name") or ""), str(repo.get("description") or ""), " ".join(repo.get("topics") or [])]
-    ).lower()
-    tokens = re.findall(r"[a-z0-9+#.]+", haystack)
-    flat = " ".join(tokens)
-    hits = 0
-    for word in words:
-        if " " in word:  # a two-word phrase must appear as written
-            hits += word in flat
+# --------------------------------------------------------------------------- relevance
+
+_SPLIT = re.compile(r"[a-z0-9+#]+")
+
+
+def repo_tokens(repo: dict) -> tuple[set[str], str]:
+    """Words of the name (``e2e-skills`` -> ``e2e``, ``skills``), description and topics, and the same as one string."""
+    name = str(repo.get("name") or (repo.get("full_name") or "").split("/")[-1])
+    name = re.sub(r"([a-z])([A-Z])", r"\1 \2", name)  # camelCase -> camel Case
+    text = " ".join([name, str(repo.get("description") or ""), " ".join(repo.get("topics") or [])])
+    words = _SPLIT.findall(classify.normalize(text))
+    return set(words), " ".join(words)
+
+
+def _word_matches(word: str, tokens: set[str], flat: str) -> bool:
+    if " " in word:  # a two-word technology must appear as written, or glued (github actions / githubactions)
+        return f" {word} " in f" {flat} " or word.replace(" ", "") in tokens
+    if word in tokens:
+        return True
+    if len(word) <= 5:  # short words must match exactly
+        return False
+    stem = word[:5]  # "extraction" finds "extract"
+    return any(t.startswith(stem) or (len(t) >= 5 and word.startswith(t)) for t in tokens)
+
+
+def phrase_words(text: str) -> list[str]:
+    """Words of a phrase without filler; a two-word technology (``github actions``) stays one word."""
+    words = [w for w in text.split() if w not in FILLER]
+    joined: list[str] = []
+    skip = False
+    for i, word in enumerate(words):
+        if skip:
+            skip = False
             continue
-        stem = word[:5] if len(word) > 5 else word
-        if any(t == word or t.startswith(stem) or (len(t) >= 4 and word.startswith(t[:5])) for t in tokens):
-            hits += 1
-    return min(1.0, hits / needed)
+        pair = f"{word} {words[i + 1]}" if i + 1 < len(words) else ""
+        if pair in intent.TECH_PAIRS:
+            joined.append(pair)
+            skip = True
+        else:
+            joined.append(word)
+    return joined
 
 
-def score_repo(repo: dict, now: datetime | None = None, words: list[str] | None = None, core: list[str] | None = None) -> dict:
-    """Return the score (0-100) of one repository payload plus its components.
+def word_weights(pool: list[tuple[set[str], str]], words: list[str]) -> dict[str, float]:
+    """How rare each word is among the results (0.2..1): ``log(1 + N / (1 + df)) / log(1 + N)``, at least 0.2."""
+    size = len(pool)
+    weights = {}
+    for word in words:
+        if size < 2:
+            weights[word] = 1.0
+            continue
+        df = sum(1 for tokens, flat in pool if _word_matches(word, tokens, flat))
+        weights[word] = max(0.2, math.log(1 + size / (1 + df)) / math.log(1 + size))
+    return weights
+
+
+def relevance(tokens: set[str], flat: str, phrases: list[dict], weights: dict[str, float], tech: list[str]) -> dict:
+    """``{"relevance", "phrase", "agent"}``: the best phrase coverage, times the phrase weight, nudged by technologies."""
+    best, best_phrase = 0.0, None
+    for phrase in phrases:
+        words = phrase_words(phrase["text"])
+        if not words:
+            continue
+        total = sum(weights.get(w, 1.0) for w in words)
+        hit = sum(weights.get(w, 1.0) for w in words if _word_matches(w, tokens, flat))
+        score = (hit / total if total else 0.0) * phrase["weight"]
+        if score > best:
+            best, best_phrase = score, phrase["text"]
+    if tech and best > 0:  # a result about the named technology is more useful
+        named = sum(1 for t in tech if _word_matches(t, tokens, flat))
+        best = 0.85 * best + 0.15 * min(1.0, named / min(len(tech), 2))
+    agent = bool(tokens & AGENT_WORDS) or "claude code" in flat
+    if not agent:
+        best *= NO_AGENT_FACTOR
+    return {"relevance": round(min(1.0, best), 3), "phrase": best_phrase, "agent": agent}
+
+
+# --------------------------------------------------------------------------- popularity
+
+
+def score_repo(repo: dict, now: datetime | None = None) -> dict:
+    """Popularity (0-100) of one repository payload plus its components.
 
     stars_score   = log10(1 + stars) / log10(1 + 10000), capped at 1
     recency_score = 0.5 ** (days_since_last_push / 90)
     growth_score  = min(1, log10(1 + 30 * stars_per_day) / log10(1 + 300) * newness_boost)
         stars_per_day = stars / age_in_days (age floored at 1 day)
         newness_boost = 1 + 0.5 * max(0, 1 - age_in_days / 365)   # young repos with many stars weigh more
-    score = 100 * (0.40 * stars + 0.30 * recency + 0.30 * growth), times 0.6 for forks and 0.2 if archived
-    With ``words`` the score is also multiplied by 0.1 + 0.9 * relevance (see ``relevance``): popularity alone
-    must not put an unrelated repository in the top five.
+    popularity = 100 * (0.40 * stars + 0.30 * recency + 0.30 * growth), times 0.6 for forks and 0.2 if archived
     """
     now = now or datetime.now(timezone.utc)
     stars = max(0, int(repo.get("stargazers_count") or 0))
@@ -159,31 +242,25 @@ def score_repo(repo: dict, now: datetime | None = None, words: list[str] | None 
     growth_score = min(1.0, growth_raw * newness_boost)
 
     score = 100 * (W_STARS * stars_score + W_RECENCY * recency_score + W_GROWTH * growth_score)
-    relevance_score = relevance(repo, words, core) if words is not None else None
-    if relevance_score is not None:
-        score *= RELEVANCE_FLOOR + (1 - RELEVANCE_FLOOR) * relevance_score
     if repo.get("fork"):
         score *= FORK_FACTOR
     if repo.get("archived") or repo.get("disabled"):
         score *= ARCHIVED_FACTOR
-
     return {
-        "score": round(score, 2),
-        "components": {
-            "stars": round(stars_score, 3),
-            "recency": round(recency_score, 3),
-            "growth": round(growth_score, 3),
-        },
-        "relevance": None if relevance_score is None else round(relevance_score, 3),
+        "popularity": round(score, 2),
+        "components": {"stars": round(stars_score, 3), "recency": round(recency_score, 3), "growth": round(growth_score, 3)},
         "age_days": int(age_days),
         "days_since_push": int(idle_days),
         "stars_per_day": round(stars_per_day, 3),
     }
 
 
-def summarize_repo(
-    repo: dict, now: datetime | None = None, words: list[str] | None = None, core: list[str] | None = None
-) -> dict:
+def final_score(relevance_value: float, popularity: float) -> float:
+    """0-100: relevance times a popularity factor between 0.7 and 1."""
+    return round(100 * relevance_value * (1 - POPULARITY_SHARE + POPULARITY_SHARE * popularity / 100), 2)
+
+
+def summarize_repo(repo: dict, now: datetime | None = None, match: dict | None = None) -> dict:
     owner = repo.get("owner") or {}
     license_info = repo.get("license") or {}
     result = {
@@ -201,35 +278,67 @@ def summarize_repo(
         "pushed_at": repo.get("pushed_at"),
         "archived": bool(repo.get("archived")),
         "fork": bool(repo.get("fork")),
+        "source": "github",
     }
-    result.update(score_repo(repo, now, words, core))
-    full_name = repo.get("full_name")
+    result.update(score_repo(repo, now))
+    match = match or {"relevance": 1.0, "phrase": None, "agent": True}
+    result["relevance"] = match["relevance"]
+    result["matched_phrase"] = match["phrase"]
+    result["score"] = final_score(match["relevance"], result["popularity"])
     result["trust"], result["trust_reason"] = reputation.trust_level(
         result["stars"],
         result["pushed_at"],
         result["archived"],
         result["license"],
-        official=reputation.is_official(full_name),
+        official=reputation.is_official(repo.get("full_name")),
         now=now,
     )
     return result
 
 
-def build_queries(query: str, topics: list[str], include_text_query: bool = True, terms: list[str] | None = None) -> list[str]:
-    """One query per topic plus a free-text one. ``terms`` (English category terms) add up to two more free-text
-    queries and replace ``query`` when it is empty."""
-    terms = [" ".join(t.split())[:80] for t in (terms or []) if t and t.strip()]
-    query = " ".join((query or (terms[0] if terms else "")).split())[:200]
-    queries = [f"{query} topic:{topic} archived:false" for topic in topics]
-    if include_text_query:
-        queries.append(f"{query} claude skill in:name,description,topics archived:false")
-    for term in [t for t in terms if t != query][:MAX_TERM_QUERIES]:
-        queries.append(f"{term} claude skill in:name,description,topics archived:false")
-    return queries
+def summarize_entry(entry: dict, match: dict) -> dict:
+    """A catalog entry in the same shape as a GitHub result (``source: "catalog"``)."""
+    return {
+        "full_name": entry["id"],
+        "url": entry.get("url"),
+        "description": entry.get("description"),
+        "stars": None,
+        "license": entry.get("license"),
+        "topics": entry.get("keywords") or [],
+        "owner": entry.get("publisher"),
+        "source": "catalog",
+        "catalog": entry.get("marketplace"),
+        "install": entry.get("install"),
+        "relevance": match["relevance"],
+        "matched_phrase": match["phrase"],
+        "popularity": None,
+        "score": final_score(match["relevance"], 100.0),
+        "trust": "official",
+        "trust_reason": f"listed in {entry.get('marketplace')}",
+    }
 
 
-def cache_key(queries: list[str], per_page: int, task: str | None = None) -> str:
-    payload = [queries, per_page] + ([task_words(task)] if task else [])  # the order depends on the request's words
+def rank(repos: list[dict], entries: list[dict], phrases: list[dict], tech: list[str], now: datetime) -> list[dict]:
+    """Score GitHub repositories and catalog entries against the phrases, best first."""
+    pool = [repo_tokens(r) for r in repos] + [repo_tokens(catalog.as_repo(e)) for e in entries]
+    words = list(dict.fromkeys(w for p in phrases for w in phrase_words(p["text"])))
+    weights = word_weights(pool, words)
+    ranked = []
+    for repo, (tokens, flat) in zip(repos, pool[: len(repos)]):
+        ranked.append(summarize_repo(repo, now, relevance(tokens, flat, phrases, weights, tech)))
+    for entry, (tokens, flat) in zip(entries, pool[len(repos) :]):
+        match = relevance(tokens, flat, phrases, weights, tech)
+        if match["relevance"] > 0:
+            ranked.append(summarize_entry(entry, match))
+    ranked.sort(key=lambda r: (-r["score"], -(r.get("stars") or 0), r["full_name"] or ""))
+    return ranked
+
+
+# --------------------------------------------------------------------------- fetching
+
+
+def cache_key(queries: list[str], per_page: int, phrases: list[dict], tech: list[str]) -> str:
+    payload = [queries, per_page, phrases, tech, catalog.version()]
     return hashlib.sha256(json.dumps(payload).encode("utf-8")).hexdigest()[:24]
 
 
@@ -257,7 +366,7 @@ def gh_get_json(url: str, headers: dict, timeout: float) -> tuple[dict, dict]:
     if done.returncode != 0:
         raise OSError("gh could not answer")
     try:
-        return json.loads(done.stdout), {}
+        return json.loads(done.stdout), {"X-CT-Via": "gh"}
     except ValueError as exc:
         raise OSError("gh printed invalid JSON") from exc
 
@@ -272,8 +381,26 @@ def default_fetch(url: str, headers: dict, timeout: float) -> tuple[dict, dict]:
     return http_get_json(url, headers, timeout)
 
 
+def readable_error(exc: BaseException) -> dict:
+    """``{"error", "reason", "message"}`` for one failed request; ``message`` is meant for people."""
+    if isinstance(exc, urllib.error.HTTPError):
+        if exc.code in (403, 429):
+            message = "GitHub's search limit was reached; wait a minute, or log in with `gh auth login`."
+        else:
+            message = f"GitHub answered HTTP {exc.code}."
+        return {"error": f"HTTP {exc.code}", "reason": str(exc.reason), "message": message}
+    if isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError)):
+        reason = getattr(exc, "reason", exc)
+        return {
+            "error": type(exc).__name__,
+            "reason": str(reason),
+            "message": f"No network: could not reach GitHub ({reason}).",
+        }
+    return {"error": type(exc).__name__, "reason": str(exc), "message": f"The search failed: {exc}."}
+
+
 def search(
-    query: str,
+    query: str = "",
     topics: list[str] | None = None,
     limit: int = 10,
     per_page: int = 20,
@@ -290,15 +417,25 @@ def search(
     min_relevance: float = 0.0,
     use_cache: bool = False,
     refresh: bool = False,
+    queries: list[str] | None = None,
+    tech: list[str] | None = None,
+    use_catalog: bool = True,
 ) -> dict:
     """Run the searches and return the ranked, de-duplicated result payload.
 
-    ``terms``/``categories`` come from ``classify`` (English search terms and the detected task categories).
-    ``min_trust`` hides results below that trust level (None keeps everything; each result carries ``trust``).
-    ``use_cache`` stores/reads the answer for 24 hours in ``<journal>/cache/`` (off by default for library use,
-    on in the command line); ``refresh`` ignores a cached answer but still stores the new one."""
+    ``queries`` (Claude's English phrases; ``query`` counts as one more) and ``tech`` lead; without them, the phrases
+    come from ``task`` and the ``categories``. ``terms`` (older callers) are used as phrases when nothing else is
+    given. ``min_trust`` hides results below that trust level; ``min_relevance`` hides weak matches. ``use_cache``
+    stores/reads the answer for 24 hours in ``<journal>/cache/``; ``refresh`` ignores a cached answer."""
     fetch = fetch or default_fetch  # resolved at call time so tests can patch it
-    topics = list(DEFAULT_TOPICS) if topics is None else topics
+    categories = [c for c in (categories or []) if c != "other"]
+    explicit = ([query] if query and query.strip() else []) + list(queries or [])
+    phrases, technologies = search_phrases(explicit, tech, task, categories)
+    if not phrases and terms:
+        phrases = [{"text": clean_phrase(t), "weight": CATEGORY_PHRASE_WEIGHT, "origin": "category"} for t in terms[:2]]
+    phrase_texts = [p["text"] for p in phrases]
+    suffixes = QUERY_SUFFIXES if include_text_query else QUERY_SUFFIXES[:1]
+    github_queries = build_queries(phrase_texts, topics, suffixes)
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -307,45 +444,44 @@ def search(
     if token:
         headers["Authorization"] = f"Bearer {token}"
 
-    queries = build_queries(query, topics, include_text_query, terms)
     now = now or datetime.now(timezone.utc)
     use_cache = use_cache and journal.journaling_enabled()
-    cache_file = reputation.cache_dir() / f"search-{cache_key(queries, per_page, task)}.json"
-    cached_results = None if (refresh or not use_cache) else reputation.read_cache(cache_file, now, CACHE_TTL_SECONDS)
+    cache_file = reputation.cache_dir() / f"search-{cache_key(github_queries, per_page, phrases, technologies)}.json"
+    cached = None if (refresh or not use_cache) else reputation.read_cache(cache_file, now, CACHE_TTL_SECONDS)
     seen: dict[str, dict] = {}
     errors: list[dict] = []
     remaining = None
-    for q in [] if cached_results is not None else queries:
-        params = {"q": q, "sort": "stars", "order": "desc", "per_page": max(1, min(per_page, 100))}
+    via_gh = False
+    for q in [] if cached is not None else github_queries:
+        params = {"q": q, "per_page": max(1, min(per_page, 100))}  # best match: GitHub's own relevance order
         url = f"{API_URL}?{urllib.parse.urlencode(params)}"
         try:
             data, response_headers = fetch(url, headers, timeout)
-        except urllib.error.HTTPError as exc:
-            errors.append({"query": q, "error": f"HTTP {exc.code}", "reason": str(exc.reason)})
-            if exc.code in (403, 429):  # rate limited: more requests will not help
-                break
-            continue
         except (urllib.error.URLError, OSError, ValueError) as exc:
-            errors.append({"query": q, "error": type(exc).__name__, "reason": str(exc)})
+            errors.append({"query": q, **readable_error(exc)})
+            if isinstance(exc, urllib.error.HTTPError) and exc.code in (403, 429):
+                break  # rate limited: more requests will not help
+            if not isinstance(exc, urllib.error.HTTPError) and len(errors) >= 2 and not seen:
+                break  # no network: do not wait for every query to time out
             continue
         lowered = {k.lower(): v for k, v in (response_headers or {}).items()}
         remaining = lowered.get("x-ratelimit-remaining", remaining)
+        via_gh = via_gh or lowered.get("x-ct-via") == "gh"
         for repo in data.get("items", []):
             name = repo.get("full_name")
             if name and name not in seen:
                 seen[name] = repo
 
-    if cached_results is not None:
-        everything = [r for r in cached_results.get("results", []) if isinstance(r, dict)]
-        remaining = cached_results.get("rate_limit_remaining")
+    if cached is not None:
+        everything = [r for r in cached.get("results", []) if isinstance(r, dict)]
+        remaining = cached.get("rate_limit_remaining")
+        via_gh = bool(cached.get("via_gh"))
     else:
-        words = keywords(query, *(terms or [])) + task_words(task)
-        core = keywords(query)
-        everything = [summarize_repo(r, now, words, core) for r in seen.values()]
-        everything.sort(key=lambda r: (-r["score"], -r["stars"], r["full_name"] or ""))
+        entries = catalog.candidates(phrase_texts + technologies) if use_catalog else []
+        everything = rank(list(seen.values()), entries, phrases, technologies, now)
         if use_cache and not errors:  # a partial answer is never cached
-            reputation.write_cache(cache_file, {"results": everything, "rate_limit_remaining": remaining}, now)
-    results = [r for r in everything if (r.get("stars") or 0) >= min_stars]
+            reputation.write_cache(cache_file, {"results": everything, "rate_limit_remaining": remaining, "via_gh": via_gh}, now)
+    results = [r for r in everything if r.get("source") == "catalog" or (r.get("stars") or 0) >= min_stars]
     hidden = 0
     if min_trust:
         kept = [r for r in results if reputation.meets_minimum(r.get("trust"), min_trust)]
@@ -356,16 +492,19 @@ def search(
         kept = [r for r in results if r.get("relevance") is None or r["relevance"] >= min_relevance]
         hidden_irrelevant = len(results) - len(kept)
         results = kept
-    return {
+    payload = {
         "schema_version": SCHEMA_VERSION,
         "kind": "github-search",
         "query": query,
-        "queries": queries,
-        "authenticated": bool(token),
+        "phrases": phrases,
+        "technologies": technologies,
+        "queries": github_queries,
+        "authenticated": bool(token) or via_gh,
+        "via": "token" if token else ("gh" if via_gh else "public"),
         "rate_limit_remaining": remaining,
-        "categories": categories or [],
+        "categories": categories,
         "terms": terms or [],
-        "cached": cached_results is not None,
+        "cached": cached is not None,
         "min_trust": min_trust,
         "hidden_by_trust": hidden,
         "min_relevance": min_relevance,
@@ -373,32 +512,41 @@ def search(
         "count": min(len(results), limit),
         "results": results[:limit],
         "errors": errors,
-        "note": "Ranking is a popularity, activity and relevance heuristic, not a safety verdict. Scan candidates before use.",
+        "note": "Ranking is relevance first, then popularity and activity; it is not a safety verdict. "
+        "Scan candidates before use.",
     }
+    if errors and not seen:
+        payload["message"] = errors[0]["message"] + (" Catalog results are still shown." if payload["results"] else "")
+    return payload
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="search_github.py",
-        description="Search GitHub for Claude Code skills and plugins and rank them by a transparent "
-        "score (stars, recent activity, approximate growth). Prints JSON.",
-        epilog="Set GITHUB_TOKEN for higher rate limits. Works without it, within unauthenticated limits.",
+        description="Find Claude Code skills and plugins for a task: the curated catalog first, then GitHub, ranked by "
+        "relevance to the request and then by stars and activity. Prints JSON.",
+        epilog="Best: --task with the request as written, plus 2 or 3 --query phrases in English and --tech. "
+        "GITHUB_TOKEN or a logged-in gh raise the rate limit.",
+    )
+    parser.add_argument("query", nargs="?", default="", help="an English search phrase (same as one --query)")
+    parser.add_argument(
+        "--query",
+        action="append",
+        dest="queries",
+        metavar="PHRASE",
+        help="a short English phrase a matching repository would use, e.g. 'playwright e2e testing' (repeatable, "
+        "most specific first)",
     )
     parser.add_argument(
-        "query",
-        nargs="?",
-        default="",
-        help="what the skill/plugin should do, in English, e.g. 'pdf extraction' (optional when --task or --category is given)",
+        "--tech", action="append", metavar="NAMES", help="technologies the request names, comma separated (repeatable)"
     )
-    parser.add_argument(
-        "--task", help="the user's request in any language: its category and English search terms are detected automatically"
-    )
+    parser.add_argument("--task", help="the user's request as written, in any language")
     parser.add_argument(
         "--category",
         action="append",
         dest="categories",
         choices=sorted(classify.SUGGESTIONS),
-        help="task category (repeatable); its English terms are added to the search",
+        help="task category (repeatable); its English term is used when nothing more precise is known",
     )
     parser.add_argument(
         "--min-trust",
@@ -409,19 +557,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--min-relevance",
         type=float,
-        default=0.3,
-        help="hide results whose name, description and topics match the request less than this "
-        "(0 to 1, default 0.3; 0 shows everything)",
+        default=DEFAULT_MIN_RELEVANCE,
+        help=f"hide results that cover less than this share of a search phrase (0 to 1, default "
+        f"{DEFAULT_MIN_RELEVANCE}; 0 shows everything)",
     )
+    parser.add_argument("--no-catalog", action="store_true", help="search GitHub only")
     parser.add_argument("--no-cache", action="store_true", help="do not read or write the 24 h cache")
     parser.add_argument("--refresh", action="store_true", help="ignore the cached answer and ask GitHub again")
-    parser.add_argument(
-        "--topic",
-        action="append",
-        dest="topics",
-        help=f"GitHub topic to search (repeatable). Default: {', '.join(DEFAULT_TOPICS)}",
-    )
-    parser.add_argument("--no-text-query", action="store_true", help="skip the extra free-text query")
+    parser.add_argument("--topic", action="append", dest="topics", help="also search this GitHub topic (repeatable)")
+    parser.add_argument("--no-text-query", action="store_true", help="only the '<phrase> skill' query per phrase")
     parser.add_argument("--limit", type=int, default=10, help="results to return (default 10)")
     parser.add_argument("--per-page", type=int, default=20, help="results fetched per query (max 100)")
     parser.add_argument("--min-stars", type=int, default=0, help="drop repositories below this star count")
@@ -430,15 +574,19 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
     categories = list(args.categories or [])
     if args.task:
         categories += [c for c in classify.categorize(args.task) if c != "other" and c not in categories]
-    terms = classify.search_terms(categories)
-    if not args.query.strip() and not terms:
-        build_parser().error("give a query, or --task/--category that maps to a known category")
+    tech = [t.strip() for value in (args.tech or []) for t in value.split(",") if t.strip()]
+    explicit = [args.query] if args.query.strip() else []
+    explicit += [q for q in (args.queries or []) if q.strip()]
+    phrases, _ = search_phrases(explicit, tech, args.task, categories)
+    if not phrases:
+        parser.error("nothing to search for: give --task with the request, or a --query phrase in English")
     payload = search(
-        args.query,
+        "",
         topics=args.topics,
         limit=max(1, args.limit),
         per_page=args.per_page,
@@ -446,14 +594,17 @@ def main(argv: list[str] | None = None) -> int:
         include_text_query=not args.no_text_query,
         token=os.environ.get("GITHUB_TOKEN") or None,
         timeout=args.timeout,
-        terms=terms,
         categories=categories,
         task=args.task,
         min_trust=args.min_trust or reputation.min_trust_setting(),
         min_relevance=args.min_relevance,
         use_cache=not args.no_cache,
         refresh=args.refresh,
+        queries=explicit,
+        tech=tech,
+        use_catalog=not args.no_catalog,
     )
+    payload["query"] = args.query
     json.dump(payload, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     # Fail only when every query failed and nothing came back.

@@ -57,24 +57,32 @@ SUGGESTIONS: dict[str, str] = {
 SEARCH_TERMS: dict[str, tuple[str, ...]] = {
     "testing": ("testing", "unit tests", "test automation", "pytest jest"),
     "debugging": ("debugging", "bug fixing", "root cause analysis", "error diagnosis"),
-    "frontend": ("frontend", "web design", "react components", "css ui"),
+    "frontend": ("frontend design", "frontend", "web design", "react components", "css ui"),
     "backend-api": ("backend api", "rest api", "database sql", "authentication"),
     "data": ("data analysis", "pandas", "data visualization", "csv excel"),
     "devops": ("devops", "ci cd deployment", "docker", "github actions"),
     "docs": ("documentation", "readme", "technical writing", "docstrings"),
     "refactor": ("refactoring", "code cleanup", "linting", "code quality"),
-    "security": ("security review", "vulnerability scan", "secrets detection", "owasp"),
+    "security": ("security audit", "security review", "vulnerability scan", "secrets detection", "owasp"),
     "git": ("git workflow", "pull request", "commit messages", "code review"),
     "research": ("research", "library comparison", "alternatives", "literature review"),
-    "documents": ("pdf", "docx word", "pptx powerpoint", "xlsx spreadsheet"),
+    "documents": ("documents", "pdf", "docx word", "pptx powerpoint", "xlsx spreadsheet"),
     "email": ("email", "email drafting", "gmail", "inbox"),
-    "marketing-copy": ("marketing copy", "copywriting", "social media", "seo content"),
+    "marketing-copy": ("marketing", "marketing copy", "copywriting", "social media", "seo content"),
     "scraping": ("web scraping", "crawler", "playwright", "beautifulsoup"),
-    "mobile": ("mobile app", "react native expo", "ios android", "app store release"),
-    "ai-llm": ("llm agents", "prompt engineering", "rag embeddings", "mcp server"),
-    "media": ("video editing", "ffmpeg", "audio transcription", "image generation"),
+    "mobile": ("mobile app", "ios android", "react native", "app store release"),
+    "ai-llm": ("llm", "llm agents", "prompt engineering", "rag embeddings", "mcp server"),
+    "media": ("ffmpeg", "video editing", "audio transcription", "image generation"),
     "translation": ("translation", "localization i18n", "subtitles translation", "multilingual"),
-    "user-research": ("usability testing", "simulated users", "user personas", "focus group", "user simulation", "ux research"),
+    "user-research": (
+        "user research",
+        "usability testing",
+        "simulated users",
+        "user personas",
+        "focus group",
+        "user simulation",
+        "ux research",
+    ),
 }
 
 CATEGORY_NAMES: tuple[str, ...] = tuple(SUGGESTIONS) + ("other",)
@@ -167,7 +175,10 @@ STRONG: dict[str, str] = {
         """,
     "scraping": """
         scraper scrapper scraping scrape scrapea scrapear scrapes raspa raspar raspe raspes crawler crawlers
-        crawl beautifulsoup bs4 selenium web_scraping robots.txt
+        crawl beautifulsoup bs4 selenium web_scraping robots.txt sacar_los_precios saca_los_precios sacar_precios
+        monitorear_precios monitorea_los_precios monitorear_los_precios vigilar_precios rastrear_precios
+        extraer_de_la_pagina extrae_de_la_pagina extraer_de_paginas extraer_de_sitios price_tracker price_monitoring
+        track_prices monitor_prices
         """,
     "mobile": """
         expo react_native reactnative swiftui kotlin flutter jetpack_compose android ios iphone ipad xcode

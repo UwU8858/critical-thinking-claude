@@ -202,10 +202,18 @@ class BehaviourTests(unittest.TestCase):
         self.assertEqual(
             classify.categorize("simulate many users with different habits to find bugs in my tool"), ["user-research"]
         )
-        self.assertEqual(classify.search_terms(["user-research"]), ["usability testing", "simulated users"])
+        self.assertEqual(classify.search_terms(["user-research"]), ["user research", "usability testing"])
         self.assertEqual(
             set(classify.SEARCH_TERMS["user-research"]),
-            {"usability testing", "simulated users", "user personas", "focus group", "user simulation", "ux research"},
+            {
+                "user research",
+                "usability testing",
+                "simulated users",
+                "user personas",
+                "focus group",
+                "user simulation",
+                "ux research",
+            },
         )
         self.assertEqual(classify.categorize("write unit tests for the parser"), ["testing"])  # still testing
 
@@ -262,7 +270,9 @@ class BehaviourTests(unittest.TestCase):
 
     def test_search_terms(self):
         self.assertEqual(classify.search_terms(["testing"]), ["testing", "unit tests"])
-        self.assertEqual(classify.search_terms(["devops", "frontend"]), ["devops", "ci cd deployment", "frontend", "web design"])
+        self.assertEqual(
+            classify.search_terms(["devops", "frontend"]), ["devops", "ci cd deployment", "frontend design", "frontend"]
+        )
         self.assertEqual(classify.search_terms(["other"]), [])
         self.assertEqual(classify.search_terms([]), [])
         self.assertEqual(len(classify.search_terms(["testing", "git", "docs", "data"], limit=3)), 3)
@@ -334,7 +344,7 @@ class DatasetTests(unittest.TestCase):
         self.assertEqual(len(texts), len(set(texts)))
         for row in self.rows:
             self.assertTrue(row["text"].strip())
-            self.assertIn(row["split"], ("dev", "test"))
+            self.assertIn(row["split"], ("dev", "test", "external"))
             self.assertTrue(row["categories"])
             for cat in row["categories"]:
                 self.assertIn(cat, classify.CATEGORY_NAMES)
@@ -421,8 +431,9 @@ class EvalScriptTests(unittest.TestCase):
         with redirect_stdout(out):
             self.assertEqual(ev.main(["--json"]), 0)
         data = json.loads(out.getvalue())
-        self.assertEqual(set(data["splits"]), {"dev", "test"})
+        self.assertEqual(set(data["splits"]), {"dev", "test", "external"})
         self.assertNotIn("errors", data["splits"]["test"])
+        self.assertNotIn("errors", data["splits"]["external"])
         self.assertGreaterEqual(data["splits"]["test"]["macro_f1"], 0.85)
         out = io.StringIO()
         with redirect_stdout(out):
@@ -430,9 +441,22 @@ class EvalScriptTests(unittest.TestCase):
         self.assertIn("macro F1", out.getvalue())
         self.assertIn("backend-api", out.getvalue())
 
+    def test_min_f1_fails_below_the_minimum(self):
+        with redirect_stdout(io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(ev.main(["--split", "test", "--min-f1", "0.5"]), 0)
+            self.assertEqual(ev.main(["--split", "test", "--min-f1", "1.01"]), 1)
+
+    def test_external_split_comes_from_other_writers(self):
+        """The external split was written by someone who never saw the rules, so it is a fair check."""
+        external = [r for r in self.rows if r["split"] == "external"] if hasattr(self, "rows") else []
+        rows = external or [r for r in ev.load_dataset() if r["split"] == "external"]
+        self.assertGreaterEqual(len(rows), 100)
+        self.assertTrue(all(r.get("source", "").startswith("external") for r in rows))
+
     def test_errors_are_only_listed_for_dev(self):
         with mock.patch("sys.stderr", io.StringIO()):
             self.assertEqual(ev.main(["--split", "test", "--errors"]), 2)
+            self.assertEqual(ev.main(["--split", "external", "--errors"]), 2)
             self.assertEqual(ev.main(["--errors"]), 2)
         out = io.StringIO()
         with redirect_stdout(out):
