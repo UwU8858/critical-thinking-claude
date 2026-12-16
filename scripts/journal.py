@@ -30,6 +30,7 @@ import sys
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import classify  # noqa: E402  (sibling module)
@@ -317,7 +318,7 @@ def run_hook(command: str) -> None:
 
 
 def build_recommendation_entry(data: dict) -> dict:
-    options = []
+    options: list[dict[str, Any]] = []
     for option in (data.get("options") or [])[:5]:
         if not isinstance(option, dict):
             continue

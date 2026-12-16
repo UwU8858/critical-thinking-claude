@@ -42,6 +42,8 @@ def load_categorizer(journal_path: str | None = None):
     if journal_path:
         path = Path(journal_path).resolve()
         spec = importlib.util.spec_from_file_location("journal_under_test", path)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load {path} as a Python module")
         module = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = module
         spec.loader.exec_module(module)
