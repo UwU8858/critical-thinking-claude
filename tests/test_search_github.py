@@ -616,6 +616,32 @@ class IndexInSearchTests(unittest.TestCase):
         self.assertNotIn("score", result)
         self.assertEqual(len(text.strip().splitlines()), 3)
 
+    def brief_cli(self, error, entries):
+        def failing(url, headers, timeout):
+            raise error
+
+        out = io.StringIO()
+        with (
+            mock.patch.object(sg.index, "candidates", lambda phrases, limit=50, path=None: [(e, 1.0) for e in entries]),
+            mock.patch.object(sg, "default_fetch", failing),
+            redirect_stdout(out),
+        ):
+            code = sg.main(["--query", "pdf table extraction", "--tech", "pdf", "--brief", "--no-cache"])
+        return code, json.loads(out.getvalue())
+
+    def test_brief_with_network_errors_still_prints_valid_json(self):
+        rate_limit = urllib.error.HTTPError("https://api.github.com/x", 403, "rate limit", {}, None)
+        for error in (urllib.error.URLError("no route"), rate_limit):
+            code, data = self.brief_cli(error, [self.ENTRY])
+            self.assertEqual(code, 0, error)
+            self.assertTrue(data["errors"])
+            self.assertEqual([r["full_name"] for r in data["results"]], ["idx/pdf-tables-skill"])
+
+    def test_brief_with_errors_and_no_results_is_valid_json_and_fails(self):
+        code, data = self.brief_cli(urllib.error.URLError("no route"), [])
+        self.assertEqual((code, data["results"]), (1, []))
+        self.assertTrue(data["errors"])
+
     def test_the_category_claude_names_replaces_the_rules(self):
         seen = {}
 

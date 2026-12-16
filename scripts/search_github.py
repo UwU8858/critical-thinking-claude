@@ -724,7 +724,8 @@ def main(argv: list[str] | None = None) -> int:
             payload.pop(key, None)
     if args.brief:  # one candidate per line: short to read, still valid JSON
         results = payload.pop("results")
-        head = json.dumps(payload, ensure_ascii=False)[:-1]
+        payload["results"] = results  # kept for the exit code below
+        head = json.dumps({k: v for k, v in payload.items() if k != "results"}, ensure_ascii=False)[:-1]
         lines = ",\n".join(json.dumps(r, ensure_ascii=False) for r in results)
         sys.stdout.write(f'{head}, "results": [\n{lines}\n]}}\n' if results else f'{head}, "results": []}}\n')
     else:
