@@ -226,7 +226,7 @@ So popularity only orders results of similar relevance. Stars use a logarithmic 
 drown everything else; `stars_per_day` is the approximate growth (the search API has no star history). **None of this
 says anything about safety.**
 
-**Measured.** `python3 scripts/eval_search.py` replays recorded GitHub answers for 57 hand-labeled requests and
+**Measured.** `python3 scripts/eval_search.py` replays recorded GitHub answers for 57 requests (15 from an outside review, 42 written for the evaluation); the candidates were labeled partly by hand and partly by Claude subagents (see [evals.md](evals.md)), and
 reports precision@5 and useful@5 (requests with at least one useful result in the first five) for a tuning split and
 a held-out split (`--details` lists results for the tuning split only); `--picks` scores the choices Claude made from
 the first 20 candidates. Method, numbers and limits: [evals.md](evals.md).
@@ -283,7 +283,8 @@ difference? It costs about $Y". `offer.py run <id>` only prints the estimate; `o
   evidence", and it says how many runs per arm would be needed to detect the difference seen.
 - **Diffs** show one representative run of the baseline and of each candidate side by side.
 - The last line is a direct recommendation with its evidence level, for example "install X; in this test it went
-  from 1/3 to 3/3 and cost 20 % less (weak evidence, N=3)".
+  from 1/3 to 3/3 and cost 20 % less (evidence: clear, N=10)". When the evidence is not enough it says "no conclusion
+  yet about X" instead of "install", and asks for more runs.
 
 **Statistical limits.** Small samples prove very little: with 3 runs per arm the smallest possible Fisher p-value
 is 0.10, so a "clear improvement" is impossible at N=3 and "not enough evidence" is the normal, honest answer.

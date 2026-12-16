@@ -6,9 +6,12 @@ The plugin has no dependencies: Python 3.10+ and the standard library only. Plea
 
 ```bash
 python -m unittest discover        # all tests, no network, no real Claude
-pip install ruff && ruff check .   # lint
-python scripts/eval_categorize.py  # classifier quality (dev and test splits)
-claude plugin validate .           # manifest check
+pip install ruff==0.17.7 mypy==2.4.1
+ruff check . && ruff format --check .   # lint and format
+mypy                                     # types
+python scripts/eval_categorize.py --split test --min-f1 0.90        # classifier quality
+python scripts/eval_search.py --split holdout --mode claude --min 0.55   # search quality (recorded answers)
+claude plugin validate .                 # manifest check
 ```
 
 ## Rules
@@ -28,7 +31,7 @@ claude plugin validate .           # manifest check
 2. Use the next free `id`. Keep the split near 60 % `dev` / 40 % `test`.
 3. Tune rules in `scripts/classify.py` against `dev` only (`python scripts/eval_categorize.py --split dev --errors`).
    `test` is the final number: do not read its mistakes.
-4. Macro F1 on `test` must stay at or above 0.93.
+4. Macro F1 on `test` must stay at or above 0.90 (the CI threshold).
 
 ## Adding a category
 

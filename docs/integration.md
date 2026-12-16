@@ -307,8 +307,8 @@ The `results.json` file. Example with invented data (one run per arm, diffs shor
                       "detail": "...", "need_n_text": "...", "p_value": 1.0, "rate_diff": 1.0, "need_n": 6,
                       "duration_diff": { "mean": 1.1, "low": 1.1, "high": 1.1 },
                       "cost_diff": null, "duration_change": 0.09, "cost_change": null }],
-    "recommendation": { "action": "install", "candidate": "test-first-fixer", "strength": "weak",
-                        "text": "Recommendation: install test-first-fixer; in this test it went from 0/1 to 1/1 ..." }
+    "recommendation": { "action": "inconclusive", "candidate": "test-first-fixer", "strength": "weak",
+                        "text": "Recommendation: no conclusion yet about test-first-fixer; in this test it went from 0/1 to 1/1 ..." }
   }
 }
 ```
@@ -326,7 +326,7 @@ The `results.json` file. Example with invented data (one run per arm, diffs shor
 | `analysis.comparisons[].verdict` | string | see the `verdicts` values above |
 | `analysis.comparisons[].p_value` | number or null | Fisher exact test, two-sided |
 | `analysis.comparisons[].need_n` | integer or null | runs per arm needed to detect the observed difference (80 % power) |
-| `analysis.recommendation.action` | `install` / `optional` / `none` | `optional`: same success rate but surely cheaper |
+| `analysis.recommendation.action` | `install` / `optional` / `inconclusive` / `none` | `install` only when the verdict is clear; `inconclusive`: better numbers but not enough evidence; `optional`: same success rate but surely cheaper |
 
 Intervals are 95 %: Wilson for rates, percentile bootstrap (4000 resamples, fixed seed) for means and differences.
 The statistics are recomputed from `arms[].runs` by `stats.py`, so a consumer may ignore `analysis`.

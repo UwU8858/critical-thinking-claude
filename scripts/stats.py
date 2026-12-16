@@ -159,6 +159,8 @@ TEXT = {
         "strength_strong": "evidence: clear, N={n}",
         "strength_weak": "weak evidence, N={n}",
         "rec_install": "Recommendation: install {name}; in this test it went from {b_s}/{b_n} to {c_s}/{c_n}{extra} ({strength}).",
+        "rec_inconclusive": "Recommendation: no conclusion yet about {name}; in this test it went from {b_s}/{b_n} to "
+        "{c_s}/{c_n}{extra} ({strength}), which is not enough evidence to say it helps. Run more times before deciding.",
         "rec_install_efficiency": "Recommendation: install {name} only if you value efficiency; it passed the same as the baseline "
         "({c_s}/{c_n}){extra} ({strength}).",
         "rec_none": "Recommendation: do not install anything for this task; no candidate beat the baseline in this test "
@@ -188,6 +190,8 @@ TEXT = {
         "strength_strong": "evidencia clara, N={n}",
         "strength_weak": "evidencia débil, N={n}",
         "rec_install": "Recomendación: instala {name}; en esta prueba pasó de {b_s}/{b_n} a {c_s}/{c_n}{extra} ({strength}).",
+        "rec_inconclusive": "Recomendación: aún sin conclusión sobre {name}; en esta prueba pasó de {b_s}/{b_n} a "
+        "{c_s}/{c_n}{extra} ({strength}), lo que no basta para decir que ayuda. Corre más veces antes de decidir.",
         "rec_install_efficiency": "Recomendación: instala {name} solo si te importa la eficiencia; acertó igual que el baseline "
         "({c_s}/{c_n}){extra} ({strength}).",
         "rec_none": "Recomendación: no instales nada para esta tarea; ningún candidato superó al baseline en esta prueba "
@@ -365,6 +369,13 @@ def recommend(summaries: dict[str, dict], comparisons: list[dict], lang: str = "
     rate_diff = cand["rate"] - baseline["rate"]
     cost_ci = best.get("cost_diff")
     cheaper_for_sure = bool(cost_ci and cost_ci["high"] < 0)
+    if rate_diff > 0 and best["verdict"] == "insufficient":  # a better number is not yet evidence: do not say "install"
+        return {
+            "action": "inconclusive",
+            "candidate": best["name"],
+            "strength": "weak",
+            "text": text(lang, "rec_inconclusive", **numbers),
+        }
     if rate_diff > 0:
         return {
             "action": "install",

@@ -228,8 +228,7 @@ Así la popularidad solo ordena resultados de relevancia parecida. Las estrellas
 repositorio gigante no tape a los demás; `stars_per_day` es el crecimiento aproximado. **Nada de esto dice algo
 sobre seguridad.**
 
-**Medido.** `python3 scripts/eval_search.py` repite respuestas grabadas de GitHub para 57 peticiones etiquetadas a
-mano y da la precisión@5 y la utilidad@5 (pedidos con al menos un resultado útil entre los cinco primeros) de una
+**Medido.** `python3 scripts/eval_search.py` repite respuestas grabadas de GitHub para 57 peticiones (15 de una revisión externa, 42 escritas para la evaluación); los candidatos se etiquetaron en parte a mano y en parte con subagentes de Claude (ver [evals.md](evals.md)) y da la precisión@5 y la utilidad@5 (pedidos con al menos un resultado útil entre los cinco primeros) de una
 parte para ajustar y otra reservada (`--details` solo lista la parte para ajustar); `--picks` califica lo que Claude
 eligió de los 20 primeros candidatos. Método, cifras y límites: [evals.md](evals.md) (en inglés).
 `--impl ruta/a/search_github.py` mide otra versión; `--record` pide a GitHub las respuestas que falten.
@@ -286,7 +285,8 @@ reporte tiene la sección «What each option produced». Los formatos están en 
   e indica cuántas corridas por brazo harían falta para detectar la diferencia observada.
 - Los **diffs** muestran una corrida representativa del baseline y de cada candidato, lado a lado.
 - La última línea es una recomendación directa con su nivel de evidencia, por ejemplo «instala X; en esta prueba
-  pasó de 1/3 a 3/3 y costó 20 % menos (evidencia débil, N=3)».
+  pasó de 1/10 a 10/10 y costó 20 % menos (evidencia clara, N=10)». Si la evidencia no basta, dice «aún sin conclusión
+  sobre X» en vez de «instala» y pide más corridas.
 
 **Límites estadísticos.** Con pocas corridas casi nada se puede demostrar: con 3 por brazo el menor valor p de
 Fisher posible es 0.10, así que con N=3 una «mejora clara» es imposible y «sin evidencia suficiente» es la

@@ -163,7 +163,7 @@ only **adds** fields: `schema_version` stays 1 and no JSON field was renamed or 
   macro F1: 0.944.
 - `search_github.py` uses `gh api` when the GitHub CLI is logged in (30 searches a minute) and runs at most four
   queries instead of seven, so the unauthenticated limit of 10 a minute is not hit by the second search.
-- `evals/`: ten activation cases for `claude plugin eval` (six where the skill should fire, four where it should not).
+- `evals/`: ten activation cases for `claude plugin eval` (six where the skill should fire, four where it should not); four more were added later, so there are 14 today.
 - `.claude-plugin/icon.png`, `SECURITY.md`, `CONTRIBUTING.md`, issue and pull request templates, Dependabot, ruff
   (`pyproject.toml`), `docs/glossary.md`.
 - CI: Ubuntu, macOS and Windows with Python 3.10 to 3.14, actions pinned by commit SHA, ruff, the classifier check, and

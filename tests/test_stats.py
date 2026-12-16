@@ -116,6 +116,15 @@ class VerdictTests(unittest.TestCase):
         self.assertIn("weak evidence, N=3", analysis["recommendation"]["text"])
         self.assertIn("20 % less", analysis["recommendation"]["text"])
 
+    def test_not_enough_evidence_never_says_install(self):
+        _, analysis = self.verdict((1, 3), (3, 3))
+        rec = analysis["recommendation"]
+        self.assertEqual((rec["action"], rec["strength"]), ("inconclusive", "weak"))
+        self.assertNotIn("install", rec["text"].replace("not enough evidence to say it helps", ""))
+        self.assertIn("no conclusion", rec["text"])
+        es = stats.analyze(make_result((1, 3), (3, 3)), "es")["recommendation"]["text"]
+        self.assertNotIn("instala", es)
+
     def test_clear_improvement_with_enough_runs(self):
         comparison, analysis = self.verdict((1, 10), (10, 10))
         self.assertEqual(comparison["verdict"], "clear_improvement")
@@ -145,7 +154,7 @@ class VerdictTests(unittest.TestCase):
         analysis = stats.analyze(make_result((1, 3), (3, 3)), "es")
         self.assertEqual(analysis["comparisons"][0]["label"], "Sin evidencia suficiente")
         self.assertIn("con N=3 hace falta una diferencia muy grande", analysis["comparisons"][0]["detail"])
-        self.assertTrue(analysis["recommendation"]["text"].startswith("Recomendación: instala helper"))
+        self.assertTrue(analysis["recommendation"]["text"].startswith("Recomendación: aún sin conclusión sobre helper"))
 
     def test_missing_baseline_is_an_error(self):
         with self.assertRaises(ValueError):
