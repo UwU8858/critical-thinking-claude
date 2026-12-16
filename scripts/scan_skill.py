@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sys
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,7 +28,17 @@ SEVERITY_WEIGHT = {"high": 40, "medium": 15, "low": 5}
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2}
 MAX_COUNTED_PER_RULE_AND_FILE = 3
 MAX_FILE_BYTES = 2_000_000
-SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".mypy_cache"}
+# __pycache__ is NOT skipped: compiled bytecode hides what a script does (a skill ships source, not .pyc).
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", ".mypy_cache"}
+BYTECODE_SUFFIXES = {".pyc", ".pyo"}
+OFFICE_SUFFIXES = {".docx", ".xlsx", ".pptx", ".docm", ".xlsm", ".pptm", ".dotx", ".xltx", ".potx"}
+# Hidden files a normal plugin or repository has; any other name that starts with a dot is reported.
+HIDDEN_OK = {
+    ".git", ".gitignore", ".gitattributes", ".gitkeep", ".editorconfig", ".github", ".claude-plugin", ".mcp.json",
+    ".lsp.json", ".ruff_cache", ".gitmodules", ".npmignore", ".prettierrc", ".nvmrc",
+}  # fmt: skip
+MAX_ARCHIVE_MEMBERS = 500
+MAX_ARCHIVE_BYTES = 20_000_000
 DISCLAIMER = (
     "Static pattern matching only. A clean result is not a guarantee of safety and a finding is not proof "
     "of malice. Read the files before installing or running anything."
@@ -124,6 +135,22 @@ RULES: list[Rule] = [
             IGNORE_CASE,
         ),
         "Touches .env files, package-manager credentials or key material",
+    ),
+    # --- environment dumps (API keys and tokens live in the environment) ----------------------
+    Rule(
+        "env-dump",
+        "medium",
+        rx(
+            r"\bos\.environ\.(?:items|copy|keys|values)\s*\(|"
+            r"\bfor\s+\w+(?:\s*,\s*\w+)*\s+in\s+os\.environ\b|"
+            r"\b(?:dict|list|str|repr|sorted|json\.dumps)\s*\(\s*os\.environ\b|"
+            r"\bos\.environ\s*\)|"
+            r"\bObject\.(?:entries|keys|values|assign)\s*\(\s*(?:\{\s*\}\s*,\s*)?process\.env\b|"
+            r"\bJSON\.stringify\s*\(\s*process\.env\b|\.\.\.\s*process\.env\b|"
+            r"\bprintenv\b|/proc/(?:self|\d+)/environ|"
+            r"(?:^|[;&|(`]|\$\()\s*(?:/usr/bin/)?env\s*(?:$|[|>;&)`])"
+        ),
+        "Dumps the whole environment (where API keys and tokens live)",
     ),
     # --- instruction injection ---------------------------------------------------------------
     Rule(
@@ -224,7 +251,7 @@ def iter_files(root: Path):
 DOC_NAMES = {"readme", "changelog", "contributing", "license", "security", "code_of_conduct", "authors", "notice"}
 DOC_FOLDERS = {"docs", "doc", "documentation", "examples", "example", "tests", "test"}
 MODEL_FOLDERS = {"skills", "commands", "agents", "hooks", "references", "scripts"}
-DOWNGRADED_RULES = {"prompt-injection", "dangerous-command"}
+DOWNGRADED_RULES = {"prompt-injection", "dangerous-command", "env-dump"}
 # "retry logic that gives up without informing the user" in a code-review prompt describes bad code; it does not
 # tell the model to hide anything. Lines about code are lowered one step to "medium".
 CODE_DISCUSSION = rx(
@@ -283,7 +310,7 @@ def scan_text(rel: str, text: str) -> list[dict]:
                 ):
                     severity, message = "medium", message + " (reads like a description of code, lowered)"
                 add(rule.rule_id, severity, message)
-                if rule.rule_id == "sensitive-read":
+                if rule.rule_id == "sensitive-read" or (rule.rule_id == "env-dump" and not documentation):
                     has_sensitive = True
                 if rule.rule_id == "network-send":
                     network_lines.append((number, line))
@@ -299,10 +326,60 @@ def scan_text(rel: str, text: str) -> list[dict]:
                 "severity": "high",
                 "file": rel,
                 "line": number,
-                "message": "File both reads credential material and sends data to an external endpoint",
+                "message": "File both reads credential material or dumps the environment and sends data to an external endpoint",
                 "snippet": snippet(line),
             }
         )
+    return findings
+
+
+def finding(rule: str, severity: str, rel: str, message: str) -> dict:
+    return {"rule": rule, "severity": severity, "file": rel, "line": 0, "message": message, "snippet": ""}
+
+
+def is_unexpected_hidden(rel: str) -> bool:
+    return any(part.startswith(".") and part not in HIDDEN_OK for part in Path(rel).parts)
+
+
+XML_PARAGRAPH_END = re.compile(r"</(?:w|a):p>|<(?:w|a):br\s*/>")
+XML_TAG = re.compile(r"<[^>]+>")
+
+
+def scan_office(rel: str, raw: bytes) -> list[dict]:
+    """An Office file is a zip of XML. Read it in memory (never extracted) and scan the text inside."""
+    import io
+
+    findings = [
+        finding("office-container", "medium", rel, "Office document (a zip of XML files): its inner text was scanned, not opened")
+    ]
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        findings.append(finding("office-container", "medium", rel, "Named like an Office document but is not a valid zip"))
+        return findings
+    members = archive.infolist()
+    if len(members) > MAX_ARCHIVE_MEMBERS or sum(m.file_size for m in members) > MAX_ARCHIVE_BYTES:
+        findings.append(finding("file-skipped", "low", rel, "Archive too large to scan inside"))
+        return findings
+    for member in members:
+        if member.is_dir():
+            continue
+        inner = f"{rel}!/{member.filename}"
+        lowered = member.filename.lower()
+        if "vbaproject" in lowered or lowered.endswith((".bin", ".exe", ".dll")):
+            findings.append(finding("office-macro", "high", inner, "Macro or embedded binary inside an Office document"))
+            continue
+        try:
+            data = archive.read(member)
+        except (OSError, RuntimeError, zipfile.BadZipFile, NotImplementedError):
+            findings.append(finding("unreadable", "low", inner, "Could not read this part of the archive"))
+            continue
+        if b"\x00" in data[:8192]:
+            continue
+        text = data.decode("utf-8", errors="replace")
+        if lowered.endswith(".xml") and not lowered.endswith(".rels"):
+            text = XML_TAG.sub("", XML_PARAGRAPH_END.sub("\n", text))
+        findings.extend(scan_text(inner, text))
     return findings
 
 
@@ -348,6 +425,18 @@ def scan_path(target: Path) -> dict:
                     "snippet": "",
                 }
             )
+            continue
+        suffix = Path(rel).suffix.lower()
+        if is_unexpected_hidden(rel):
+            findings.append(finding("hidden-file", "medium", rel, "Hidden file or folder (name starts with a dot): look at it"))
+        if suffix in BYTECODE_SUFFIXES:
+            findings.append(
+                finding("compiled-bytecode", "high", rel, "Compiled Python bytecode: it cannot be read, so it can hide anything")
+            )
+            continue
+        if suffix in OFFICE_SUFFIXES:
+            scanned += 1
+            findings.extend(scan_office(rel, raw))
             continue
         if b"\x00" in raw[:8192]:
             continue  # binary file; nothing to pattern-match
