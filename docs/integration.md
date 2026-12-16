@@ -513,11 +513,15 @@ has the fields above plus `status` (`ok`, `not_found`, `rate_limited`, `unreacha
 `forks`, `created_at`, `archived`, `open_issues`, `cached` and `summary`. Recommendation entries accept the same
 optional `stars`, `pushed_at`, `license`, `owner_type` and `trust`.
 
+Since 0.7.1: results that are the same plugin listed by several marketplaces are reduced to the copy with most stars,
+and with `--tech` at least three candidates that name the technology are shown even when they cover little of the
+phrase (they carry `tech_match_only: true`). `analysis.recommendation.action` can now be `inconclusive`.
+
 Since 0.7.0 (only additions): a `search_github.py` result may have `source: "index"` (it came from the offline
 candidate index `data/index.jsonl.gz`), `kind` (`skill`, `plugin`, `mcp` or `repo`) and, for a plugin of a
 third-party marketplace (`full_name` `owner/repo:plugin`), `install`. `--brief` prints the same payload with short
 results (`rank`, `full_name`, `kind`, `description`, `topics`, `stars`, `pushed_at`, `trust`, `source`, `url`,
-`install`), one per line, without `terms`, `note`, `categories` and `query`. Recommendation entries accept an
+`install`, and `tech_match_only` when it was kept only because it names the requested technology), one per line, without `terms`, `note`, `categories` and `query`. Recommendation entries accept an
 optional `categories` list (the categories Claude chose; unknown names are dropped).
 
 Status changes: `pending` to `running` when `--yes` starts the run, then `done` or `failed`; `pending` or

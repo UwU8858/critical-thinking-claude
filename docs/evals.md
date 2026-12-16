@@ -9,6 +9,7 @@ Everything here can be reproduced offline from files in this repository. Numbers
 |---|---|---|
 | 0.6.0 (script, GitHub and catalog) | 0.336 | 70 % |
 | 0.7.0, script only (adds the index) | 0.602 | 96 % |
+| 0.7.1, script only (mirrors removed, technology safety net) | 0.591 | 96 % |
 | **0.7.0, Claude chooses from the first 20** | **0.701** | **100 %** |
 
 The 0.6.0 row is the old `search_github.py` replayed on the same recorded answers and today's labels
@@ -75,7 +76,13 @@ request with the holdout score in its description.
 | 0.6.0 script | 0.336 | 0.696 (16 of 23) |
 | 0.7.0 script, rule-based queries (`--task` only) | 0.513 | 0.913 |
 | 0.7.0 script, Claude's queries | 0.602 | 0.957 (22 of 23) |
-| 0.7.0, Claude chooses | **0.701** | **1.000 (23 of 23)** |
+| 0.7.1 script, Claude's queries | 0.591 | 0.957 (22 of 23) |
+| 0.7.0, Claude chooses (picks recorded on the 0.7.0 candidates, unchanged in 0.7.1) | **0.701** | **1.000 (23 of 23)** |
+
+0.7.1 removes copies of the same plugin listed by several marketplaces. The precision@5 of the script went down
+(0.602 to 0.591 on the holdout) because copies that were useful were counted twice; the useful result
+did not change, and on `dev` and on all 57 requests "at least one useful" went up (0.853 to 0.912 and 0.895 to
+0.930). Two candidates that the technology safety net brought back are not labeled yet and count as not useful.
 
 The index is what moved the script: six live GitHub searches return few of the candidates that would do the job,
 and 296 of the 328 useful candidates now known for the holdout requests are in the index (many were only found

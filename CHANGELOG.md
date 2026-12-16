@@ -6,6 +6,44 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-16
+
+Fixes from an independent final evaluation. No new features; JSON files only gain values (`schema_version` stays 1).
+
+### Fixed
+- A test that depended on the real clock failed from 16 December (`reputation.py` CLI summary): the clock is fixed now.
+- `search_github.py --brief` crashed with `KeyError: 'results'` when a search reported errors (no network, GitHub
+  rate limit). It prints valid JSON and keeps the exit code.
+- `compare` / `report`: with "not enough evidence" the last line no longer says "install X"; the recommendation is
+  `inconclusive` ("no conclusion yet about X ... run more times").
+
+### Security scanner (`scan_skill.py`)
+An outside check showed it passed 3 of 4 hostile skills of a public test set. Now it:
+- no longer skips `__pycache__` and marks `.pyc` / `.pyo` bytecode as high risk;
+- has a rule for environment dumps (`os.environ.items()`, `dict(os.environ)`, `process.env` as a whole, `printenv`,
+  `env |`, `/proc/self/environ`); with a network send in the same file it becomes an `exfiltration-chain`;
+- reports hidden files and folders (names starting with a dot, apart from usual ones such as `.gitignore`);
+- opens Office files (`.docx`, `.xlsx`, `.pptx` and macro variants) in memory and scans the text inside; macros and
+  embedded binaries are high risk.
+Tests use small invented samples. It is still a heuristic filter, not a guarantee.
+
+### Search
+- Copies of the same plugin in mirror marketplaces (same description, or same plugin name with a similar description)
+  are reduced to the copy with most stars; the official catalog is never reduced. Same name with a different text is
+  kept: it may be another plugin.
+- With `--tech X`, at least three candidates that name the technology are kept even if they cover little of the
+  phrase (marked `tech_match_only`; they still need the minimum trust). The WhatsApp case that hid a 8.1k-star
+  repository is a test.
+- Official catalog entries already faced the same relevance threshold; a test now says so.
+- Measured on the recorded answers (holdout, Claude's queries): precision@5 0.602 to 0.591, at least one useful 0.957
+  (same); on all 57 requests precision@5 0.534 to 0.532 and at least one useful 0.895 to 0.930. Claude's recorded choices: 0.701 (unchanged). Both are above the CI minimums.
+
+### Honesty and repository
+- `docs/reference.md` no longer says "57 hand-labeled": 57 requests, candidates labeled partly by hand and partly by
+  Claude subagents. The 0.3.0 entry says 14 evaluation cases today (10 at the time, 4 added later).
+- `CONTRIBUTING.md` lists the real checks (`ruff format --check`, `mypy`, `eval_search.py --min`) and the 0.90 threshold.
+- CI also runs every Monday (`schedule`), so a calendar or dependency change shows up without a push.
+
 ## [0.7.0] - 2026-12-16
 
 Recommends what helps: an offline index of about 20,000 candidates, and Claude chooses from them. Only **adds**

@@ -85,6 +85,9 @@ GENERIC_WORDS = frozenset(
 )
 INDEX_LIMIT = 50  # index entries taken into the ranking (the best BM25 matches of the phrases)
 INDEX_ORDER_HALF = 10.0  # for index entries, BM25 position 10 counts half of position 0 (like GitHub's order)
+MIRROR_SIMILARITY = 0.5  # share of words two descriptions of the same plugin name must have in common
+MIRROR_MIN_DESCRIPTION = 20  # characters of description before two listings count as the same plugin
+TECH_MIN_SHOWN = 3  # with --tech, at least this many candidates that name the technology are kept (see search())
 CATALOG_POPULARITY = 70.0  # catalog entries have no stars; they count as well-known but not as the most popular
 NO_AGENT_FACTOR = 0.85  # a plain library (no skill, plugin, MCP or agent in its name, description or topics)
 AGENT_WORDS = frozenset(
@@ -370,6 +373,47 @@ def summarize_entry(entry: dict, match: dict) -> dict:
     }
 
 
+def _normal_text(text: str) -> str:
+    return " ".join(_SPLIT.findall(classify.normalize(text or "")))
+
+
+def _similar(a: str, b: str) -> bool:
+    """Two descriptions that share at least half of their words (a copy, maybe with a line added or removed)."""
+    first, second = set(a.split()), set(b.split())
+    return bool(first and second) and len(first & second) / len(first | second) >= MIRROR_SIMILARITY
+
+
+def drop_mirrors(ranked: list[dict]) -> list[dict]:
+    """Marketplaces that copy each other list the same plugin many times. A marketplace plugin (``owner/repo:plugin``)
+    is a copy of another result when they share the description, or share the plugin name and a similar description (the
+    same name with a different text may be another plugin). Of a group of copies, keep the one with most stars; ties keep
+    the better rank. Catalog entries (the official marketplaces) are never dropped. ``ranked`` is best first."""
+    info: list[tuple[str, str] | None] = []  # (plugin name, normal description) of what may be a copy
+    for result in ranked:
+        name = result.get("full_name") or ""
+        plugin = _normal_text(name.split(":", 1)[1]) if ":" in name else ""
+        description = _normal_text(result.get("description") or "")
+        info.append(None if result.get("source") == "catalog" else (plugin, description))
+    dropped: set[int] = set()
+    for i, first in enumerate(info):
+        if first is None or i in dropped:
+            continue
+        for j in range(i + 1, len(info)):
+            second = info[j]
+            if second is None or j in dropped:
+                continue
+            if not (first[0] or second[0]):  # at least one must be a marketplace plugin
+                continue
+            same_text = len(first[1]) >= MIRROR_MIN_DESCRIPTION and first[1] == second[1]
+            same_plugin = bool(first[0]) and first[0] == second[0] and _similar(first[1], second[1])
+            if same_text or same_plugin:
+                loser = j if (ranked[i].get("stars") or 0) >= (ranked[j].get("stars") or 0) else i
+                dropped.add(loser)
+                if loser == i:
+                    break
+    return [r for position, r in enumerate(ranked) if position not in dropped]
+
+
 def rank(
     repos: list[dict],
     entries: list[dict],
@@ -394,7 +438,7 @@ def rank(
         if match["relevance"] > 0:
             ranked.append(summarize_entry(entry, match))
     ranked.sort(key=lambda r: (-r["score"], -(r.get("stars") or 0), r["full_name"] or ""))
-    return ranked
+    return drop_mirrors(ranked)
 
 
 # --------------------------------------------------------------------------- fetching
@@ -573,6 +617,10 @@ def search(
     hidden_irrelevant = 0
     if min_relevance > 0:  # results with no relevance score (cached by an older version) are kept
         kept = [r for r in results if r.get("relevance") is None or r["relevance"] >= min_relevance]
+        kept_ids = {id(r) for r in kept}
+        weak = [r for r in results if id(r) not in kept_ids]
+        if technologies and weak:  # the technology is the one thing sure to matter: do not hide all of it
+            kept = keep_technology_matches(kept, weak, technologies)
         hidden_irrelevant = len(results) - len(kept)
         results = kept
     payload = {
@@ -605,7 +653,40 @@ def search(
     return payload
 
 
-BRIEF_FIELDS = ("full_name", "kind", "description", "topics", "stars", "pushed_at", "trust", "source", "url", "install")
+def names_technology(result: dict, tech: list[str]) -> bool:
+    tokens, flat = repo_tokens(result)
+    return any(_word_matches(t, tokens, flat) for t in tech)
+
+
+def keep_technology_matches(kept: list[dict], weak: list[dict], tech: list[str]) -> list[dict]:
+    """Candidates that name the requested technology but cover little of the phrase (``whatsapp`` for "whatsapp bot that
+    answers customers") are better than nothing: bring back the best of them, with their reputation, until
+    ``TECH_MIN_SHOWN`` of the kept results name it. Results are marked ``tech_match_only``."""
+    have = sum(1 for r in kept if names_technology(r, tech))
+    extra: list[dict] = []
+    for result in weak:  # already best first
+        if have + len(extra) >= TECH_MIN_SHOWN:
+            break
+        if names_technology(result, tech):
+            extra.append({**result, "tech_match_only": True})
+    merged = kept + extra
+    merged.sort(key=lambda r: (-r["score"], -(r.get("stars") or 0), r["full_name"] or ""))
+    return merged
+
+
+BRIEF_FIELDS = (
+    "full_name",
+    "kind",
+    "description",
+    "topics",
+    "stars",
+    "pushed_at",
+    "trust",
+    "source",
+    "url",
+    "install",
+    "tech_match_only",
+)
 
 
 def brief_result(result: dict, rank_number: int) -> dict:

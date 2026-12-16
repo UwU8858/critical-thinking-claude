@@ -1,6 +1,6 @@
 [project]
 name = "critical-thinking-claude"
-version = "0.7.0"
+version = "0.7.1"
 description = "Claude Code plugin: check whether a skill already solves your task, and whether it is safe, before you build it."
 requires-python = ">=3.10"
 license = { text = "MIT" }

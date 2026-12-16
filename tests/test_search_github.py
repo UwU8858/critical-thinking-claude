@@ -552,6 +552,114 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class CheapRankingTests(unittest.TestCase):
+    """0.7.1: mirror marketplaces, the relevance threshold for official entries, and the technology safety net."""
+
+    def entry(self, ident, stars, description, **extra):
+        return {
+            "id": ident,
+            "kind": "plugin",
+            "description": description,
+            "topics": ["claude-code-plugin"],
+            "stars": stars,
+            "pushed": "2026-05",
+            "created": "2025-10",
+            "license": "MIT",
+            "owner_type": "User",
+            **extra,
+        }
+
+    def search(self, entries, live=(), **kwargs):
+        kwargs.setdefault("min_trust", "emerging")
+        kwargs.setdefault("min_relevance", 0.3)
+        with mock.patch.object(sg.index, "candidates", lambda phrases, limit=50, path=None: [(e, 1.0) for e in entries]):
+            return sg.search(fetch=lambda u, h, t: ({"items": list(live)}, {}), now=NOW, **kwargs)
+
+    def test_mirror_marketplaces_keep_only_the_copy_with_most_stars(self):
+        text = "Extract tables from PDF files into Excel sheets"
+        entries = [
+            self.entry("mirror/one:pdf-tables", 40, text, marketplace="mirror-one"),
+            self.entry("origin/tools:pdf-tables", 900, text, marketplace="origin-tools"),
+            self.entry("mirror/two:pdf-tables", 70, text, marketplace="mirror-two"),
+        ]
+        out = self.search(entries, queries=["pdf table extraction"], tech=["pdf"])
+        self.assertEqual(names(out), ["origin/tools:pdf-tables"])
+
+    def test_same_description_under_another_name_is_a_mirror_too(self):
+        text = "Extract tables from PDF files into Excel sheets"
+        entries = [
+            self.entry("a/b:pdf-tables", 50, text, marketplace="m1"),
+            self.entry("c/d:pdf-table-reader", 300, text, marketplace="m2"),
+        ]
+        out = self.search(entries, queries=["pdf table extraction"], tech=["pdf"])
+        self.assertEqual(names(out), ["c/d:pdf-table-reader"])
+
+    def test_same_plugin_name_with_a_different_text_is_another_plugin(self):
+        entries = [
+            self.entry("a/b:pdf-tables", 50, "Extract tables from PDF files into Excel sheets", marketplace="m1"),
+            self.entry("c/d:pdf-tables", 300, "Fill and sign forms inside scanned documents", marketplace="m2"),
+        ]
+        out = self.search(entries, queries=["pdf table extraction"], tech=["pdf"], min_relevance=0)
+        self.assertEqual(sorted(names(out)), ["a/b:pdf-tables", "c/d:pdf-tables"])
+
+    def test_different_plugins_with_different_text_are_not_mirrors(self):
+        entries = [
+            self.entry("a/b:pdf-tables", 50, "Extract tables from PDF files into Excel sheets", marketplace="m1"),
+            self.entry("c/d:pdf-merge", 300, "Merge and split PDF files, extract pages as tables", marketplace="m2"),
+        ]
+        out = self.search(entries, queries=["pdf table extraction"], tech=["pdf"])
+        self.assertEqual(sorted(names(out)), ["a/b:pdf-tables", "c/d:pdf-merge"])
+
+    def test_official_entries_face_the_same_relevance_threshold(self):
+        catalog_entry = {
+            "id": "official-thing",
+            "name": "official-thing",
+            "kind": "plugin",
+            "description": "Extract the version number of a plugin",
+            "keywords": ["plugin"],
+            "marketplace": "claude-plugins-official",
+            "install": "/plugin install official-thing@claude-plugins-official",
+        }
+        with mock.patch.object(sg.catalog, "candidates", lambda phrases, entries=None: [catalog_entry]):
+            out = self.search([], queries=["pdf table extraction"], tech=["pdf"])
+            self.assertEqual(names(out), [])
+            self.assertEqual(out["hidden_by_relevance"], 1)
+            out = self.search([], queries=["pdf table extraction"], tech=["pdf"], min_relevance=0)
+            self.assertEqual(names(out), ["official-thing"])
+
+    def whatsapp_entries(self):
+        return [
+            self.entry(f"dev{n}/wa-{name}", stars, f"{desc} WhatsApp", kind="repo")
+            for n, (name, stars, desc) in enumerate(
+                [
+                    ("waha", 8100, "HTTP API for"),
+                    ("bridge", 900, "Bridge for"),
+                    ("client", 300, "Client library for"),
+                    ("kit", 150, "Toolkit for"),
+                ]
+            )
+        ]
+
+    def test_a_named_technology_is_never_all_hidden(self):
+        kwargs = {"queries": ["whatsapp customer support assistant"], "tech": ["whatsapp"]}
+        out = self.search(self.whatsapp_entries(), **kwargs)
+        shown = names(out)
+        self.assertGreaterEqual(len(shown), 3)
+        self.assertEqual(shown[0], "dev0/wa-waha")
+        self.assertTrue(all(r.get("tech_match_only") for r in out["results"]))
+        self.assertEqual(out["hidden_by_relevance"], 4 - len(shown))
+
+    def test_without_a_technology_weak_matches_stay_hidden(self):
+        out = self.search(self.whatsapp_entries(), queries=["whatsapp customer support assistant"])
+        self.assertEqual(names(out), [])
+
+    def test_technology_candidates_still_need_the_minimum_trust(self):
+        entries = [self.entry("x/wa-tiny", 3, "tiny WhatsApp thing", kind="repo")] + self.whatsapp_entries()[:2]
+        out = self.search(entries, queries=["whatsapp customer support assistant"], tech=["whatsapp"])
+        self.assertNotIn("x/wa-tiny", names(out))
+        self.assertEqual(len(names(out)), 2)
+
+
 class IndexInSearchTests(unittest.TestCase):
     """The offline candidate index (0.7.0) feeds the same ranking as GitHub's answers."""
 

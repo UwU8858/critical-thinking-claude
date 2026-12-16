@@ -309,7 +309,7 @@ class ReportHtmlTests(CompareBase):
             "helper-skill",
             "Not enough evidence",
             "Not run (high risk)",
-            "Recommendation: install helper-skill",
+            "Recommendation: no conclusion yet about helper-skill",
             "weak evidence, N=2",
             "+import re",
             'class="diff"',
@@ -350,7 +350,7 @@ class ReportHtmlTests(CompareBase):
         page = report_html.render(self.make_result(simulated=True), "es")
         self.assertIn('lang="es"', page)
         self.assertIn("Datos simulados", page)
-        self.assertIn("Recomendación: instala helper-skill", page)
+        self.assertIn("Recomendación: aún sin conclusión sobre helper-skill", page)
 
     def test_cli_writes_the_file(self):
         results = self.tmp / "results.json"
