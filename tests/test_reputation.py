@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from tests.helpers import load_script
+from tests.helpers import POSIX_ONLY, load_script
 
 rp = load_script("reputation")
 
@@ -342,6 +342,7 @@ class CacheTests(Base):
         info, fetch = self.look(payload(stars=301), now=NOW - timedelta(days=2))
         self.assertEqual(len(fetch.calls), 1)
 
+    @POSIX_ONLY
     def test_cache_lives_in_the_journal_folder_with_private_permissions(self):
         self.look(payload())
         self.assertEqual(rp.cache_dir(), self.tmp / "data" / "cache")
@@ -368,7 +369,8 @@ class SettingsTests(Base):
     def test_file_then_environment(self):
         rp.set_min_trust("established")
         self.assertEqual(rp.min_trust_setting(), "established")
-        self.assertEqual((self.tmp / "data" / "config.json").stat().st_mode & 0o777, 0o600)
+        if os.name == "posix":
+            self.assertEqual((self.tmp / "data" / "config.json").stat().st_mode & 0o777, 0o600)
         with mock.patch.dict(os.environ, {"CT_MIN_TRUST": "unknown"}):
             self.assertEqual(rp.min_trust_setting(), "unknown")
         with mock.patch.dict(os.environ, {"CT_MIN_TRUST": "bogus"}):

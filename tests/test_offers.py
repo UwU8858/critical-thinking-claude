@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from tests.helpers import FIXTURES, load_script
+from tests.helpers import FIXTURES, POSIX_ONLY, load_script
 
 offer = load_script("offer")
 journal = load_script("journal")
@@ -138,6 +138,7 @@ class CreateTests(OfferBase):
         self.assertFalse(self.data.exists())
 
 
+@POSIX_ONLY
 class RootPermissionTests(OfferBase):
     def mode(self, path):
         return path.stat().st_mode & 0o777

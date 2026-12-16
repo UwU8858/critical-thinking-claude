@@ -54,6 +54,16 @@ class CompareBase(unittest.TestCase):
         return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
 
 
+class CommandSplitTests(unittest.TestCase):
+    def test_windows_paths_keep_their_backslashes(self):
+        """Bug on Windows: POSIX splitting turned C:\\Python\\python.exe into C:Pythonpython.exe."""
+        line = 'C:\\Python313\\python.exe "C:\\a b\\fake_claude.py" --x'
+        self.assertEqual(compare.split_command(line, posix=False),
+                         ["C:\\Python313\\python.exe", "C:\\a b\\fake_claude.py", "--x"])
+        self.assertEqual(compare.split_command("python3 -m unittest", posix=True), ["python3", "-m", "unittest"])
+        self.assertEqual(compare.split_command("python3 'a b.py'", posix=True), ["python3", "a b.py"])
+
+
 class RefusalTests(CompareBase):
     def test_refuses_without_yes_and_prints_the_estimate(self):
         trial = self.write_trial([{"name": "baseline"}, self.skill_arm()], repetitions=3)

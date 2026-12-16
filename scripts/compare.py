@@ -104,7 +104,7 @@ def load_trial(path: str | Path) -> dict:
     if not isinstance(verify, str) or not verify.strip():
         raise TrialError("'verify' must be a command such as \"python3 -m unittest\" (exit code 0 = success)")
     try:
-        verify_argv = shlex.split(verify)
+        verify_argv = split_command(verify)
     except ValueError as exc:
         raise TrialError(f"'verify' cannot be parsed: {exc}") from exc
     if not verify_argv:
@@ -344,10 +344,18 @@ def scrub(text: str, *secrets: object) -> str:
 # --------------------------------------------------------------------------- Claude
 
 
+def split_command(text: str, posix: bool | None = None) -> list[str]:
+    """Split a command line. On Windows backslashes are path separators, so the POSIX rules would eat them
+    (``C:\\Python\\python.exe`` must stay one piece)."""
+    posix = os.name != "nt" if posix is None else posix
+    parts = shlex.split(text, posix=posix)
+    return [p[1:-1] if not posix and len(p) > 1 and p[0] == p[-1] and p[0] in "\"'" else p for p in parts]
+
+
 def claude_command() -> list[str]:
     """The command that starts Claude. Override with ``CT_CLAUDE_BIN`` (a command line)."""
     override = os.environ.get("CT_CLAUDE_BIN", "").strip()
-    return shlex.split(override) if override else ["claude"]
+    return split_command(override) if override else ["claude"]
 
 
 def build_claude_args(trial: dict, arm: dict, budget_cap: float) -> list[str]:
