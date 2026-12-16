@@ -515,7 +515,15 @@ class CliTests(Base):
         self.assertEqual(data["min_trust"], "emerging")
 
     def test_summary_and_source_flag(self):
-        with mock.patch.object(rp, "default_fetch", return_value=payload(stars=2500)):
+        class FixedDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return NOW
+
+        with (
+            mock.patch.object(rp, "datetime", FixedDatetime),
+            mock.patch.object(rp, "default_fetch", return_value=payload(stars=2500)),
+        ):
             code, data = self.run_cli(["someone/x", "--source", "claude-plugins-official"])
         self.assertEqual(data["results"][0]["trust"], "official")
         self.assertTrue(data["results"][0]["summary"].startswith("★ 2.5k, updated 10 days ago"))
