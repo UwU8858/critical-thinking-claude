@@ -147,9 +147,6 @@ class TrapTests(unittest.TestCase):
         self.assertNotIn("data", self.cats("escribe un helm chart"))
         self.assertIn("data", self.cats("haz un chart de barras"))
 
-    def test_weather_comparison_is_not_research(self):
-        self.assertEqual(self.cats("compara el clima de dos ciudades"), ["other"])
-
     def test_a_test_server_is_not_testing(self):
         self.assertNotIn("testing", self.cats("falla en el servidor de pruebas, hay un deadlock"))
 
@@ -303,9 +300,6 @@ class TerseEngineerTests(unittest.TestCase):
         for text in self.JOKES:
             with self.subTest(text=text):
                 self.assertEqual(classify.categorize(text), ["other"])
-
-    def test_weather_comparison_is_not_research(self):
-        self.assertEqual(classify.categorize("compara el clima de dos ciudades"), ["other"])
 
 
 class JournalIntegrationTests(unittest.TestCase):

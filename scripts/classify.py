@@ -373,7 +373,7 @@ NEGATIVE: dict[str, list[tuple[str, float]]] = {
 }
 
 # Clear non-software contexts: a distinct hit lowers EVERY category (jokes, chess, weather, pets, personal life).
-NON_TECH = "clima chess ajedrez futbol soccer feelings sentimientos horoscopo my_life mi_vida my_cat my_dog mi_gato mi_perro"
+NON_TECH = "chess ajedrez futbol soccer feelings sentimientos horoscopo my_life mi_vida my_cat my_dog mi_gato mi_perro"
 
 # Phrases whose tokens do not count for the category (traps).
 EXCLUDE: dict[str, list[str]] = {
