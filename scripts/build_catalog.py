@@ -129,6 +129,7 @@ def build() -> dict:
                 }
             )
     return {
+        "schema_version": 1,
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "sources": [f"https://github.com/{repo}", f"https://github.com/{SKILLS_REPO}"],
         "entries": sorted(entries, key=lambda e: e["id"]),

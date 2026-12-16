@@ -19,8 +19,8 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
       - name: Run unit tests
@@ -30,24 +30,32 @@ jobs:
           python scripts/scan_skill.py skills/
           python scripts/scan_skill.py examples/
       - name: Check the task classifier against the evaluation set
-        run: python scripts/eval_categorize.py --split test
+        run: |
+          python scripts/eval_categorize.py --split test --min-f1 0.90
+          python scripts/eval_categorize.py --split external --min-f1 0.65
+      - name: Check the search against recorded GitHub answers (held-out requests)
+        run: python scripts/eval_search.py --split holdout --mode claude --min 0.33
 
   lint:
     name: lint and repository checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Ruff
         run: |
-          python -m pip install ruff==0.17.7
+          python -m pip install ruff==0.17.7 mypy==2.4.1
           ruff check .
+          ruff format --check .
+      - name: Mypy
+        run: mypy
       - name: No test file may be hidden by .gitignore
         run: |
           # v0.4.0 shipped without its dataset because "*.jsonl" was ignored. Any file a test could need must be committable.
           for probe in tests/data/new.jsonl tests/data/new.json tests/fixtures/new.py tests/fixtures/dir/new.md; do
             if git check-ignore -q "$probe"; then echo "$probe is ignored by .gitignore"; exit 1; fi
           done
-          git ls-files --error-unmatch tests/data/prompts_eval.jsonl
+          git ls-files --error-unmatch tests/data/prompts_eval.jsonl tests/data/search_eval/prompts.jsonl \
+            tests/data/search_eval/responses.json tests/data/search_eval/labels.json data/catalog.json

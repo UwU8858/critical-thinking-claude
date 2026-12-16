@@ -54,7 +54,7 @@ flowchart LR
 | `scripts/journal.py` | Writes and summarizes the journal. Subcommands: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `classify`, `export`. |
 | `scripts/classify.py` | Detects the task category of a request (Spanish, English or both) and gives its English search terms. |
 | `scripts/eval_categorize.py` | Measures the classifier against `tests/data/prompts_eval.jsonl` (precision, recall, F1). |
-| `scripts/search_github.py` | Searches GitHub repositories with the task's category terms, ranks them with a transparent score, labels their trust and caches answers for 24 h. |
+| `scripts/search_github.py` | Searches the curated catalog and GitHub with Claude's English queries (or phrases derived from the request), ranks by relevance first, labels trust and caches answers for 24 h. |
 | `scripts/reputation.py` | Stars, last push, license and owner of a repository, and a trust level: official, established, emerging, unknown, stale. |
 | `scripts/scan_skill.py` | Static risk scanner for a skill or plugin folder. |
 | `scripts/report.py` | One JSON document with the profile, latest recommendations, latest scans and latest comparisons. |
@@ -138,10 +138,11 @@ audio, images), translation (translation and localization) and user-research (us
 users). The text the journal stored is already redacted, so markers such as `[EMAIL]` are ignored. Each one has English search terms, because repositories are in English even when you
 write in Spanish: `search_github.py --task "<your request>"` uses them.
 
-It is measured with `python3 scripts/eval_categorize.py` on 598 invented requests (60 % dev for tuning, 40 % test for
-the final number; Spanish, English, spanglish, typos, very short and very long, with traps). On the test split the
-macro F1 went from 0.430 (0.3.1) to **0.944** (with 20 categories since 0.5.0; it was 0.934 with 15), and no category got worse. The dataset and the rules were written by the
-same author, so expect a little less on real prompts; add your own misses to the dataset.
+It is measured with `python3 scripts/eval_categorize.py` on 878 requests (Spanish, English, spanglish, typos, very
+short and very long, with traps) in three splits: `dev` for tuning, `test` written by the author of the rules, and
+`external` (120 requests) written and labeled by someone who never saw the rules and never used for tuning. Macro F1
+in 0.6.0: dev 0.968, test **0.943**, external **0.685**. The gap is real: other people phrase things the rules do not
+know, so expect about 0.7 on real prompts; add your own misses to the dataset.
 
 ### Trust: stars and reputation
 
@@ -164,12 +165,33 @@ variable or `{"min_trust": "established"}` in `~/.critical-thinking/config.json`
 the message you read, shows the stars: "Found X (★ 1.2k, updated 2 weeks ago, MIT) for this." Stars are a popularity
 signal, not a safety verdict: the scanner and reading the files still come first.
 
-### How GitHub results are ranked
+### How results are found and ranked
 
-`search_github.py` runs at most four queries (`<query> topic:claude-skills`, `topic:claude-code-plugin`, one free-text
-query and one with the category's English terms), through `gh api` when the GitHub CLI is logged in (30 searches a
-minute) and the public API otherwise (10 a minute). It de-duplicates the repositories and sorts them by `score` (0 to
-100):
+**Search phrases.** The skill asks Claude to write 2 or 3 short English queries (technology plus job, job alone, a
+broader wording) and to list the technologies the request names: `search_github.py --query "playwright e2e testing"
+--query "end-to-end testing" --tech playwright --task "<request>"`. Without `--query`, `scripts/intent.py` derives up to
+three phrases from the request in any language (Spanish words are translated with a small glossary; a request with no
+known category still gets phrases from its own words).
+
+**Sources.** First the offline catalog `data/catalog.json`: the official Anthropic plugin marketplace and
+`anthropics/skills` (`source: "catalog"`, `trust: "official"`, with the `install` command; rebuild it with
+`python3 scripts/build_catalog.py`). Then GitHub, in best-match order: for each phrase, `<phrase> skill` and
+`<phrase> claude` in name, description and topics (at most six searches), through `gh api` when the GitHub CLI is
+logged in (30 a minute) and the public API otherwise (10 a minute).
+
+**Relevance first.** `relevance` (0 to 1) asks whether a result's name, description and topics cover the *job* of the
+phrases: their words that are not technologies. Each word weighs by how rare it is among all the results (inverse
+document frequency), so `claude`, `agent` or `llm` count for little, and generic words (`bot`, `tool`, `automation`)
+count 0.3. Half comes from the best single phrase and half from all the phrases' job words together, so a result that
+only shares "telegram bot" ranks below one that also covers "price alert". Then:
+
+- a result that names none of the request's technologies keeps half of its relevance;
+- one that names none of the agent words (skill, plugin, claude, agent, mcp...) keeps 0.85;
+- one low in GitHub's own best-match order for the phrases keeps down to 0.7;
+- a phrase that only comes from the task category counts at most 0.6, so a generic term alone never makes a result
+  fully relevant.
+
+Results below `--min-relevance` (default 0.3) are hidden (`hidden_by_relevance`).
 
 ```text
 stars_score   = min(1, log10(1 + stars) / log10(1 + 10000))
@@ -177,20 +199,21 @@ recency_score = 0.5 ^ (days_since_last_push / 90)                  # half-life o
 stars_per_day = stars / max(1, age_in_days)
 newness_boost = 1 + 0.5 * max(0, 1 - age_in_days / 365)            # up to +50% for repositories under a year old
 growth_score  = min(1, log10(1 + 30 * stars_per_day) / log10(1 + 300) * newness_boost)
+popularity    = 100 * (0.40 * stars_score + 0.30 * recency_score + 0.30 * growth_score)
+popularity   *= 0.6 if fork;  popularity *= 0.2 if archived
 
-score = 100 * (0.40 * stars_score + 0.30 * recency_score + 0.30 * growth_score)
-score *= 0.6 if fork;  score *= 0.2 if archived
-score *= 0.1 + 0.9 * relevance                                     # see below
+score = 100 * relevance * (0.7 + 0.3 * popularity / 100)            # catalog entries count popularity as 70
 ```
 
-`relevance` (0 to 1) says how well the name, description and topics match the request: 70 % is the share of the words
-of your English query that appear, 30 % comes from the category terms and the request's own words and word pairs
-(five matches count as complete). Popularity alone therefore cannot put an unrelated repository in the top five, and
-results below `--min-relevance` (default 0.3) are hidden: `hidden_by_relevance` says how many.
+So popularity only orders results of similar relevance. Stars use a logarithmic scale so a huge repository does not
+drown everything else; `stars_per_day` is the approximate growth (the search API has no star history). **None of this
+says anything about safety.**
 
-Stars use a logarithmic scale so a huge repository does not drown everything else. `stars_per_day` is
-the approximate growth (the search API has no star history). New repositories with many stars score higher
-on growth. The score is a popularity and activity heuristic. **It says nothing about safety.**
+**Measured.** `python3 scripts/eval_search.py` replays recorded GitHub answers for 57 hand-labeled requests and
+reports precision@5 and useful@5 (requests with at least one useful result in the first five) for a tuning split and
+a held-out split (`--details` lists results for the tuning split only). In 0.6.0, with Claude's queries, the
+held-out split gives precision@5 0.354 and useful@5 0.773 (0.5.0: 0.210 and 0.545); see the CHANGELOG.
+`--impl path/to/search_github.py` measures another version; `--record` asks GitHub for answers that are missing.
 
 ## Compare before you install
 

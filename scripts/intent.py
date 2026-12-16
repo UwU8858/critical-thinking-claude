@@ -469,7 +469,8 @@ def _english_like(word: str) -> bool:
         return False
     if not re.fullmatch(r"[a-z][a-z0-9-]*", word):
         return False
-    return not word.endswith(("cion", "ciones", "mente", "ndo", "amos", "emos", "imos", "ar", "er", "ir", "os", "as"))
+    # Only clearly Spanish endings: "-er", "-os" or "-ar" would also drop parser, server, photos and calendar.
+    return not word.endswith(("cion", "ciones", "mente", "ndo", "amos", "emos", "imos", "ados", "idos", "aron", "ieron"))
 
 
 def is_spanish(text: str) -> bool:

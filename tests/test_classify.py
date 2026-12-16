@@ -493,3 +493,16 @@ class EvalScriptTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SourceTests(unittest.TestCase):
+    def test_rule_tables_have_no_repeated_keys(self):
+        """Bug (0.6.0 draft): ``NEGATIVE`` listed "documents" and "data" twice, so the first lists were silently lost."""
+        import ast
+
+        tree = ast.parse((ROOT / "scripts" / "classify.py").read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Dict):
+                keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
+                repeated = sorted({k for k in keys if keys.count(k) > 1})
+                self.assertEqual(repeated, [], f"repeated keys at line {node.lineno}")

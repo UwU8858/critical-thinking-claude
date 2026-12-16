@@ -10,11 +10,16 @@ How a search works (0.6.0):
    entries are ranked together with the GitHub results, by the same relevance.
 3. **GitHub** (``GET /search/repositories``, best-match order): for each phrase, ``<phrase> skill`` and ``<phrase>
    claude`` in name, description and topics, so the answers are agent skills and plugins, not the libraries themselves.
-4. **Relevance first.** A result's relevance (0..1) is how much of one search phrase its name, description and topics
-   cover, each word weighted by how rare it is among all the results (``claude``, ``agent`` or ``llm`` count for
-   little; ``playwright`` or ``pgvector`` count for a lot). Generic category terms count at most
-   ``CATEGORY_PHRASE_WEIGHT``, so they alone never make a result fully relevant. Results below ``--min-relevance``
-   (default 0.5) are hidden. Popularity (stars, recent activity, growth) only orders results of similar relevance.
+4. **Relevance first.** A result's relevance (0..1) says whether its name, description and topics cover the *job* of
+   the search phrases (their words that are not technologies), each word weighted by how rare it is among all the
+   results and generic words (``bot``, ``tool``, ``automation``) by ``GENERIC_WORD_WEIGHT``: half from the best
+   single phrase, half from all the phrases' job words together. A result that names none of the request's
+   technologies keeps ``TECH_MISS_FACTOR``; one that does not look like an agent skill or plugin, ``NO_AGENT_FACTOR``;
+   one low in GitHub's own best-match order for the phrases, down to ``1 - GITHUB_ORDER_SHARE``. Generic category
+   terms count at most ``CATEGORY_PHRASE_WEIGHT``, so they alone never make a result fully relevant. Results below
+   ``--min-relevance`` (default 0.3) are hidden. Score = 100 x relevance x (0.7 + 0.3 x popularity / 100), so
+   popularity (stars, recent activity, growth; catalog entries count ``CATALOG_POPULARITY``) only orders results of
+   similar relevance.
 
 Every result carries a ``trust`` level (``reputation.py``); results below the configured minimum are hidden. Answers
 are cached for 24 hours in ``<journal>/cache/``. ``GITHUB_TOKEN`` is used when set; otherwise the GitHub CLI session
@@ -63,9 +68,21 @@ CACHE_TTL_SECONDS = reputation.CACHE_TTL_SECONDS  # 24 h
 # Search plan and relevance.
 MAX_PHRASES = 3  # search phrases used (Claude's queries first, then the derived ones)
 QUERY_SUFFIXES = ("skill", "claude")  # one GitHub query per phrase and suffix: agent skills and Claude tools
-DEFAULT_MIN_RELEVANCE = 0.5
+DEFAULT_MIN_RELEVANCE = 0.3
 POPULARITY_SHARE = 0.3  # final score = 100 * relevance * (0.7 + 0.3 * popularity): relevance decides
 CATEGORY_PHRASE_WEIGHT = 0.6  # a generic category term ("testing", "llm") can make a result at most 60 % relevant
+BEST_PHRASE_SHARE = 0.5  # relevance = half the best phrase, half the coverage of all the phrases' words
+TECH_MISS_FACTOR = 0.5  # a result that names none of the request's technologies keeps half its relevance
+GITHUB_ORDER_SHARE = 0.3  # share of relevance from GitHub's best-match position for the phrases
+GITHUB_ORDER_HALF = 5.0  # position 5 in a GitHub answer counts half of position 0
+GITHUB_ORDER_DECAY = 0.8  # each later (broader) phrase counts 80 % of the one before
+GENERIC_WORD_WEIGHT = 0.3  # words that say little about the job
+GENERIC_WORDS = frozenset(
+    """bot bots app apps tool tools automation automate automated generator builder assistant workflow workflows
+    management manager platform service services system integration integrations server client helper helpers kit
+    toolkit framework library utility utilities solution simple quick easy best awesome complete full""".split()
+)
+CATALOG_POPULARITY = 70.0  # catalog entries have no stars; they count as well-known but not as the most popular
 NO_AGENT_FACTOR = 0.85  # a plain library (no skill, plugin, MCP or agent in its name, description or topics)
 AGENT_WORDS = frozenset(
     "skill skills claude plugin plugins mcp agent agents agentic codex cursor copilot subagent subagents".split()
@@ -192,25 +209,51 @@ def word_weights(pool: list[tuple[set[str], str]], words: list[str]) -> dict[str
     return weights
 
 
+def split_words(words: list[str], tech: list[str]) -> tuple[list[str], list[str]]:
+    """``(technology words, job words)`` of a phrase: ``playwright e2e testing`` -> ``[playwright]``, ``[e2e, testing]``."""
+    named = set(tech)
+    techs = [w for w in words if w in named or w in intent.TECH or w in intent.TECH_PAIRS]
+    return techs, [w for w in words if w not in techs]
+
+
 def relevance(tokens: set[str], flat: str, phrases: list[dict], weights: dict[str, float], tech: list[str]) -> dict:
-    """``{"relevance", "phrase", "agent"}``: the best phrase coverage, times the phrase weight, nudged by technologies."""
+    """``{"relevance", "phrase", "agent"}`` of one result: does it do the job, with the technology asked for?
+
+    *Job*: the phrases' words that are not technologies (``price alert``, ``e2e testing``), each weighted by how rare
+    it is among the results, and generic ones (``bot``, ``tool``, ``automation``) by ``GENERIC_WORD_WEIGHT``. Half is
+    the best single phrase covered, half the coverage of all the phrases' job words, so a result that only shares
+    the broad phrase ``telegram bot`` ranks below one that also covers ``price alert``.
+    *Technology*: when the request names technologies, a result that names none keeps ``TECH_MISS_FACTOR``.
+    A phrase without job words (``pdf docx``) counts its technology words as the job."""
+
+    def weight(word: str) -> float:
+        return weights.get(word, 1.0) * (GENERIC_WORD_WEIGHT if word in GENERIC_WORDS else 1.0)
+
     best, best_phrase = 0.0, None
+    union: dict[str, float] = {}  # word -> its weight times the largest weight of a phrase that has it
     for phrase in phrases:
         words = phrase_words(phrase["text"])
         if not words:
             continue
-        total = sum(weights.get(w, 1.0) for w in words)
-        hit = sum(weights.get(w, 1.0) for w in words if _word_matches(w, tokens, flat))
+        techs, job = split_words(words, tech)
+        job = job or techs
+        total = sum(weight(w) for w in job)
+        hit = sum(weight(w) for w in job if _word_matches(w, tokens, flat))
         score = (hit / total if total else 0.0) * phrase["weight"]
         if score > best:
             best, best_phrase = score, phrase["text"]
-    if tech and best > 0:  # a result about the named technology is more useful
+        for word in job:
+            union[word] = max(union.get(word, 0.0), weight(word) * phrase["weight"])
+    total = sum(weight(w) for w in union)  # without the phrase weights, so category terms alone stay below 1
+    covered = sum(v for w, v in union.items() if _word_matches(w, tokens, flat)) / total if total else 0.0
+    value = BEST_PHRASE_SHARE * best + (1 - BEST_PHRASE_SHARE) * covered
+    if tech and value > 0:
         named = sum(1 for t in tech if _word_matches(t, tokens, flat))
-        best = 0.85 * best + 0.15 * min(1.0, named / min(len(tech), 2))
+        value *= TECH_MISS_FACTOR + (1 - TECH_MISS_FACTOR) * min(1.0, named / min(len(tech), 2))
     agent = bool(tokens & AGENT_WORDS) or "claude code" in flat
     if not agent:
-        best *= NO_AGENT_FACTOR
-    return {"relevance": round(min(1.0, best), 3), "phrase": best_phrase, "agent": agent}
+        value *= NO_AGENT_FACTOR
+    return {"relevance": round(min(1.0, value), 3), "phrase": best_phrase, "agent": agent}
 
 
 # --------------------------------------------------------------------------- popularity
@@ -312,20 +355,31 @@ def summarize_entry(entry: dict, match: dict) -> dict:
         "relevance": match["relevance"],
         "matched_phrase": match["phrase"],
         "popularity": None,
-        "score": final_score(match["relevance"], 100.0),
+        "score": final_score(match["relevance"], CATALOG_POPULARITY),
         "trust": "official",
         "trust_reason": f"listed in {entry.get('marketplace')}",
     }
 
 
-def rank(repos: list[dict], entries: list[dict], phrases: list[dict], tech: list[str], now: datetime) -> list[dict]:
+def rank(
+    repos: list[dict],
+    entries: list[dict],
+    phrases: list[dict],
+    tech: list[str],
+    now: datetime,
+    prior: dict[str, float] | None = None,
+) -> list[dict]:
     """Score GitHub repositories and catalog entries against the phrases, best first."""
     pool = [repo_tokens(r) for r in repos] + [repo_tokens(catalog.as_repo(e)) for e in entries]
     words = list(dict.fromkeys(w for p in phrases for w in phrase_words(p["text"])))
     weights = word_weights(pool, words)
     ranked = []
     for repo, (tokens, flat) in zip(repos, pool[: len(repos)]):
-        ranked.append(summarize_repo(repo, now, relevance(tokens, flat, phrases, weights, tech)))
+        match = relevance(tokens, flat, phrases, weights, tech)
+        if prior is not None:  # GitHub's own best-match position for the phrases can only lower relevance
+            position = prior.get(repo.get("full_name") or "", 0.0)
+            match["relevance"] = round(match["relevance"] * (1 - GITHUB_ORDER_SHARE + GITHUB_ORDER_SHARE * position), 3)
+        ranked.append(summarize_repo(repo, now, match))
     for entry, (tokens, flat) in zip(entries, pool[len(repos) :]):
         match = relevance(tokens, flat, phrases, weights, tech)
         if match["relevance"] > 0:
@@ -449,10 +503,11 @@ def search(
     cache_file = reputation.cache_dir() / f"search-{cache_key(github_queries, per_page, phrases, technologies)}.json"
     cached = None if (refresh or not use_cache) else reputation.read_cache(cache_file, now, CACHE_TTL_SECONDS)
     seen: dict[str, dict] = {}
+    prior: dict[str, float] = {}  # how high GitHub's own best-match order put each repository (0..1)
     errors: list[dict] = []
     remaining = None
     via_gh = False
-    for q in [] if cached is not None else github_queries:
+    for index, q in enumerate([] if cached is not None else github_queries):
         params = {"q": q, "per_page": max(1, min(per_page, 100))}  # best match: GitHub's own relevance order
         url = f"{API_URL}?{urllib.parse.urlencode(params)}"
         try:
@@ -467,10 +522,14 @@ def search(
         lowered = {k.lower(): v for k, v in (response_headers or {}).items()}
         remaining = lowered.get("x-ratelimit-remaining", remaining)
         via_gh = via_gh or lowered.get("x-ct-via") == "gh"
-        for repo in data.get("items", []):
+        phrase_rank = index // max(1, len(suffixes))  # earlier phrases are the more specific ones
+        for position, repo in enumerate(data.get("items", [])):
             name = repo.get("full_name")
             if name and name not in seen:
                 seen[name] = repo
+            if name:
+                value = (GITHUB_ORDER_DECAY**phrase_rank) / (1 + position / GITHUB_ORDER_HALF)
+                prior[name] = max(prior.get(name, 0.0), value)
 
     if cached is not None:
         everything = [r for r in cached.get("results", []) if isinstance(r, dict)]
@@ -478,7 +537,7 @@ def search(
         via_gh = bool(cached.get("via_gh"))
     else:
         entries = catalog.candidates(phrase_texts + technologies) if use_catalog else []
-        everything = rank(list(seen.values()), entries, phrases, technologies, now)
+        everything = rank(list(seen.values()), entries, phrases, technologies, now, prior)
         if use_cache and not errors:  # a partial answer is never cached
             reputation.write_cache(cache_file, {"results": everything, "rate_limit_remaining": remaining, "via_gh": via_gh}, now)
     results = [r for r in everything if r.get("source") == "catalog" or (r.get("stars") or 0) >= min_stars]

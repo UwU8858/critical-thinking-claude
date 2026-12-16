@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "tests" / "data" / "search_eval"
 K = 5
 MODES = ("task", "claude")
+EXTRA_ARGS: list[str] = []  # passed to every search (``--no-catalog`` in tests)
 
 
 def load_jsonl(path: Path) -> list[dict]:
@@ -130,13 +131,21 @@ def trim(item: dict) -> dict:
 def load_impl(path: Path | None) -> ModuleType:
     """``search_github`` of this checkout, or of another copy (its folder must hold its sibling modules)."""
     path = (path or ROOT / "scripts" / "search_github.py").resolve()
+    siblings = {p.stem for p in path.parent.glob("*.py")}
+    saved = {name: sys.modules.pop(name) for name in list(sys.modules) if name in siblings}  # use its own siblings
     sys.path.insert(0, str(path.parent))
-    spec = importlib.util.spec_from_file_location("search_under_test", path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec = importlib.util.spec_from_file_location(f"search_under_test_{abs(hash(path))}", path)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"cannot load {path}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(path.parent))
+        for name in siblings:
+            sys.modules.pop(name, None)
+        sys.modules.update(saved)
     return module
 
 
@@ -150,7 +159,7 @@ def fixed_datetime(moment: datetime) -> type:
 
 
 def argv_for(prompt: dict, mode: str, impl: ModuleType) -> list[str]:
-    argv = ["--task", prompt["text"], "--limit", str(K), "--no-cache"]
+    argv = ["--task", prompt["text"], "--limit", str(K), "--no-cache", *EXTRA_ARGS]
     if mode == "claude":
         queries = prompt.get("queries") or []
         if "--query" in impl.build_parser().format_help():  # 0.6.0 and later
@@ -179,11 +188,34 @@ def run_one(impl: ModuleType, prompt: dict, mode: str, fetch: Replay, now: datet
     return json.loads(out.getvalue())
 
 
-def precision(shown: list[str], labels: dict) -> tuple[float, int, list[str]]:
-    """precision@5 as defined above, the number of acceptable results shown, and the unlabeled ones."""
+def offerable(responses: dict, now: datetime, minimum: str = "emerging") -> set[str]:
+    """Recorded repositories the default trust policy lets the search show (catalog entries always pass)."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import reputation  # noqa: PLC0415  (the current version: the policy is the yardstick, not the code under test)
+
+    allowed = set()
+    for name, repo in responses.get("repos", {}).items():
+        trust, _ = reputation.trust_level(
+            repo.get("stargazers_count"),
+            repo.get("pushed_at"),
+            repo.get("archived"),
+            (repo.get("license") or {}).get("spdx_id"),
+            official=reputation.is_official(name),
+            now=now,
+        )
+        if reputation.meets_minimum(trust, minimum):
+            allowed.add(name)
+    return allowed
+
+
+def precision(shown: list[str], labels: dict, allowed: set[str] | None = None) -> tuple[float, int, list[str]]:
+    """precision@5 as defined above, the number of acceptable results shown, and the unlabeled ones.
+
+    ``allowed``: the results the trust policy lets through (``None`` = all). An acceptable result the policy hides
+    (a 3-star repository) cannot be asked of the ranking, so it does not count as a known acceptable result."""
     top = shown[:K]
     hits = sum(1 for name in top if labels.get(name, 0) >= 1)
-    known = sum(1 for value in labels.values() if value >= 1)
+    known = sum(1 for name, value in labels.items() if value >= 1 and (allowed is None or ":" in name or name in allowed))
     denominator = max(len(top), min(K, known))
     unlabeled = [name for name in top if name not in labels]
     return (1.0 if denominator == 0 else hits / denominator), hits, unlabeled
@@ -191,6 +223,7 @@ def precision(shown: list[str], labels: dict) -> tuple[float, int, list[str]]:
 
 def evaluate(impl: ModuleType, prompts: list[dict], responses: dict, labels: dict, modes: tuple[str, ...], record=None) -> dict:
     now = datetime.fromisoformat(responses.get("now") or "2026-12-16T00:00:00+00:00")
+    allowed = offerable(responses, now)
     rows = []
     missing: set[str] = set()
     with tempfile.TemporaryDirectory() as journal_dir:
@@ -206,7 +239,9 @@ def evaluate(impl: ModuleType, prompts: list[dict], responses: dict, labels: dic
                     payload = run_one(impl, prompt, mode, fetch, now)
                     missing.update(fetch.missing)
                     shown = [r.get("full_name") for r in payload.get("results", []) if r.get("full_name")]
-                    value, hits, unlabeled = precision(shown, labels.get(str(prompt["id"]), {}))
+                    mine = labels.get(str(prompt["id"]), {})
+                    value, hits, unlabeled = precision(shown, mine, allowed)
+                    reachable = any(v >= 1 and (":" in n or n in allowed) for n, v in mine.items())
                     rows.append(
                         {
                             "id": prompt["id"],
@@ -215,6 +250,7 @@ def evaluate(impl: ModuleType, prompts: list[dict], responses: dict, labels: dic
                             "mode": mode,
                             "p_at_5": round(value, 3),
                             "hits": hits,
+                            "reachable": reachable,
                             "shown": shown[:K],
                             "unlabeled": unlabeled,
                             "pool": [r.get("full_name") for r in payload.get("results", [])],
@@ -224,24 +260,35 @@ def evaluate(impl: ModuleType, prompts: list[dict], responses: dict, labels: dic
 
 
 def summary(rows: list[dict]) -> dict:
+    """Per split and mode: mean precision@5, and useful@5 = share of requests with at least one acceptable result in
+    the first five, among the requests where the trust policy lets at least one acceptable result through."""
     table: dict[str, dict] = {}
     for row in rows:
         for split in (row["split"], "all"):
-            cell = table.setdefault(f"{split}/{row['mode']}", {"n": 0, "sum": 0.0, "unlabeled": 0})
+            cell = table.setdefault(f"{split}/{row['mode']}", {"n": 0, "sum": 0.0, "unlabeled": 0, "reach": 0, "hit": 0})
             cell["n"] += 1
             cell["sum"] += row["p_at_5"]
             cell["unlabeled"] += len(row["unlabeled"])
-    return {key: {"n": c["n"], "p_at_5": round(c["sum"] / c["n"], 3), "unlabeled": c["unlabeled"]} for key, c in table.items()}
+            if row["reachable"]:
+                cell["reach"] += 1
+                cell["hit"] += row["hits"] > 0
+    return {
+        key: {
+            "n": c["n"],
+            "p_at_5": round(c["sum"] / c["n"], 3),
+            "useful_at_5": round(c["hit"] / c["reach"], 3) if c["reach"] else None,
+            "unlabeled": c["unlabeled"],
+        }
+        for key, c in table.items()
+    }
 
 
 def wide_queries(impl: ModuleType, prompt: dict, mode: str) -> list[str]:
-    """For recording: the queries the search makes plus variants (no suffix, first two words) for later tuning."""
+    """For recording: besides the queries the search makes, the first phrase without suffix (for later tuning)."""
     explicit = list(prompt.get("queries") or []) if mode == "claude" else []
     cats = [c for c in impl.classify.categorize(prompt["text"]) if c != "other"]
     phrases, _ = impl.search_phrases(explicit, prompt.get("tech") if mode == "claude" else None, prompt["text"], cats)
-    texts = [p["text"] for p in phrases]
-    texts += [" ".join(t.split()[:2]) for t in texts if len(t.split()) > 2]
-    return impl.build_queries(list(dict.fromkeys(texts)), None, ("skill", "claude", ""))
+    return impl.build_queries([p["text"] for p in phrases[:1]], None, ("",))
 
 
 def record(impl: ModuleType, prompts: list[dict], responses: dict, wide: bool) -> int:
@@ -269,12 +316,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min", type=float, help="exit 1 if precision@5 of the chosen split and mode is lower")
     parser.add_argument("--details", action="store_true", help="per-request results (refused for the holdout split)")
     parser.add_argument("--json", action="store_true", help="print everything as JSON")
+    parser.add_argument("--no-catalog", action="store_true", help="search GitHub answers only, not the catalog")
     parser.add_argument("--record", action="store_true", help="ask GitHub for missing answers and save them")
     parser.add_argument("--wide", action="store_true", help="with --record: also record query variants")
     args = parser.parse_args(argv)
     if args.details and args.split != "dev":
         parser.error("--details only for --split dev: the holdout split must not be used for tuning")
 
+    EXTRA_ARGS[:] = ["--no-catalog"] if args.no_catalog else []
     prompts, responses, labels = load_data(args.data)
     impl = load_impl(args.impl)
     if args.record:
@@ -290,10 +339,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.json:
         print(json.dumps({"summary": table, **result}, ensure_ascii=False, indent=1))
     else:
-        print(f"{'split/mode':<16} {'n':>4} {'p@5':>6} {'unlabeled':>9}")
+        print(f"{'split/mode':<16} {'n':>4} {'p@5':>6} {'useful@5':>9} {'unlabeled':>9}")
         for key in sorted(table):
             cell = table[key]
-            print(f"{key:<16} {cell['n']:>4} {cell['p_at_5']:>6.3f} {cell['unlabeled']:>9}")
+            useful = "-" if cell["useful_at_5"] is None else f"{cell['useful_at_5']:.3f}"
+            print(f"{key:<16} {cell['n']:>4} {cell['p_at_5']:>6.3f} {useful:>9} {cell['unlabeled']:>9}")
         if result["missing_queries"]:
             print(f"\n{len(result['missing_queries'])} queries were never recorded (they answered nothing).")
         if args.details:

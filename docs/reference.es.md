@@ -55,7 +55,7 @@ flowchart LR
 | `scripts/journal.py` | Escribe y resume la bitácora: `log-prompt`, `log-skill`, `log-recommendation`, `summary`, `classify`, `export`. |
 | `scripts/classify.py` | Detecta la categoría de una tarea (español, inglés o mezcla) y da sus términos de búsqueda en inglés. |
 | `scripts/eval_categorize.py` | Mide el clasificador con `tests/data/prompts_eval.jsonl` (precisión, exhaustividad, F1). |
-| `scripts/search_github.py` | Busca repositorios en GitHub con los términos de la categoría, los ordena con una puntuación transparente, etiqueta su confianza y guarda las respuestas 24 h. |
+| `scripts/search_github.py` | Busca en el catálogo curado y en GitHub con las búsquedas en inglés de Claude (o frases sacadas de la petición), ordena primero por relevancia, etiqueta la confianza y guarda las respuestas 24 h. |
 | `scripts/reputation.py` | Estrellas, último push, licencia y dueño de un repositorio, y un nivel de confianza: official, established, emerging, unknown, stale. |
 | `scripts/scan_skill.py` | Escáner estático de riesgo para una carpeta de skill o plugin. |
 | `scripts/report.py` | Un solo JSON con el perfil, las últimas recomendaciones, los últimos escaneos y las últimas comparaciones. |
@@ -139,10 +139,11 @@ email, marketing-copy, scraping, mobile (Expo, React Native, iOS, Android), ai-l
 usuarios simulados). El texto que guarda la bitácora ya está tachado de secretos, así que marcas como `[EMAIL]` se ignoran. Cada una trae términos de búsqueda en inglés, porque los repositorios están en
 inglés aunque escribas en español: `search_github.py --task "<tu petición>"` los usa.
 
-Se mide con `python3 scripts/eval_categorize.py` sobre 598 pedidos inventados (60 % dev para ajustar, 40 % test para
-la cifra final; español, inglés, spanglish, faltas de ortografía, muy cortos y muy largos, con trampas). En el test
-la F1 macro pasó de 0.430 (0.3.1) a **0.944** (con 20 categorías desde la 0.5.0; con 15 eran 0.934) y ninguna categoría empeoró. El conjunto y las reglas los escribió la
-misma persona, así que con pedidos reales espera algo menos; agrega tus fallos al conjunto.
+Se mide con `python3 scripts/eval_categorize.py` sobre 878 pedidos (español, inglés, spanglish, faltas de ortografía,
+muy cortos y muy largos, con trampas) en tres partes: `dev` para ajustar, `test` escrita por quien escribió las reglas
+y `external` (120 pedidos), escrita y etiquetada por alguien que nunca vio las reglas y nunca usada para ajustar. F1
+macro en la 0.6.0: dev 0.968, test **0.943**, external **0.685**. La diferencia es real: otras personas lo dicen de
+formas que las reglas no conocen, así que con pedidos reales espera cerca de 0.7; agrega tus fallos al conjunto.
 
 ### Confianza: estrellas y reputación
 
@@ -165,11 +166,33 @@ estén instalados en tu máquina. Cambia el mínimo con `--min-trust emerging|es
 lees, muestra las estrellas: «Found X (★ 1.2k, updated 2 weeks ago, MIT) for this.» Las estrellas miden popularidad,
 no seguridad: primero van el escáner y leer los archivos.
 
-### Cómo se ordenan los resultados de GitHub
+### Cómo se buscan y se ordenan los resultados
 
-`search_github.py` hace como máximo cuatro búsquedas (`<consulta> topic:claude-skills`, `topic:claude-code-plugin`,
-una de texto libre y una con los términos en inglés de la categoría), con `gh api` si la CLI de GitHub tiene sesión
-(30 búsquedas por minuto) y con la API pública si no (10 por minuto). Quita repetidos y ordena por `score` (0 a 100):
+**Frases de búsqueda.** La skill le pide a Claude 2 o 3 búsquedas cortas en inglés (tecnología más tarea, la tarea
+sola, otra forma de decirlo) y la lista de tecnologías que nombra la petición: `search_github.py --query "playwright
+e2e testing" --query "end-to-end testing" --tech playwright --task "<petición>"`. Sin `--query`, `scripts/intent.py`
+saca hasta tres frases de la petición en cualquier idioma (traduce las palabras en español con un glosario pequeño; una
+petición sin categoría conocida igual busca con sus propias palabras).
+
+**Fuentes.** Primero el catálogo sin red `data/catalog.json`: el marketplace oficial de plugins de Anthropic y
+`anthropics/skills` (`source: "catalog"`, `trust: "official"`, con el comando `install`; se regenera con
+`python3 scripts/build_catalog.py`). Luego GitHub, en orden de mejor coincidencia: por cada frase, `<frase> skill` y
+`<frase> claude` en nombre, descripción y temas (seis búsquedas como máximo), con `gh api` si la CLI de GitHub tiene
+sesión (30 por minuto) y con la API pública si no (10 por minuto).
+
+**Primero la relevancia.** `relevance` (0 a 1) pregunta si el nombre, la descripción y los temas cubren el *trabajo*
+de las frases: sus palabras que no son tecnologías. Cada palabra pesa según qué tan rara es entre todos los
+resultados, así que `claude`, `agent` o `llm` pesan poco, y las palabras genéricas (`bot`, `tool`, `automation`)
+cuentan 0.3. La mitad sale de la mejor frase y la otra mitad de las palabras de trabajo de todas las frases juntas, así
+que un resultado que solo comparte "telegram bot" queda debajo de uno que además cubre "price alert". Luego:
+
+- un resultado que no nombra ninguna de las tecnologías del pedido conserva la mitad de su relevancia;
+- uno que no dice ninguna palabra de agentes (skill, plugin, claude, agent, mcp...) conserva 0.85;
+- uno que aparece abajo en el orden de GitHub para las frases conserva hasta 0.7;
+- una frase que solo viene de la categoría cuenta como máximo 0.6, así que un término genérico nunca hace relevante
+  del todo a un resultado.
+
+Lo que queda por debajo de `--min-relevance` (0.3 por omisión) se oculta (`hidden_by_relevance`).
 
 ```text
 stars_score   = min(1, log10(1 + estrellas) / log10(1 + 10000))
@@ -177,22 +200,21 @@ recency_score = 0.5 ^ (días_desde_el_último_push / 90)             # vida medi
 stars_per_day = estrellas / max(1, edad_en_días)
 newness_boost = 1 + 0.5 * max(0, 1 - edad_en_días / 365)           # hasta +50% si tiene menos de un año
 growth_score  = min(1, log10(1 + 30 * stars_per_day) / log10(1 + 300) * newness_boost)
+popularity    = 100 * (0.40 * stars_score + 0.30 * recency_score + 0.30 * growth_score)
+popularity   *= 0.6 si es fork;  popularity *= 0.2 si está archivado
 
-score = 100 * (0.40 * stars_score + 0.30 * recency_score + 0.30 * growth_score)
-score *= 0.6 si es fork;  score *= 0.2 si está archivado
-score *= 0.1 + 0.9 * relevance                                     # ver abajo
+score = 100 * relevance * (0.7 + 0.3 * popularity / 100)            # el catálogo cuenta popularidad 70
 ```
 
-`relevance` (0 a 1) dice qué tanto coinciden el nombre, la descripción y los temas con tu petición: el 70 % es la
-proporción de las palabras de tu consulta en inglés que aparecen, y el 30 % viene de los términos de la categoría y de
-las palabras y pares de palabras de tu petición (cinco coincidencias cuentan como completo). Así la popularidad sola
-no mete en el top cinco a un repositorio que no tiene que ver, y lo que queda por debajo de `--min-relevance` (0.3 por
-omisión) se oculta: `hidden_by_relevance` dice cuántos.
+Así la popularidad solo ordena resultados de relevancia parecida. Las estrellas van en escala logarítmica para que un
+repositorio gigante no tape a los demás; `stars_per_day` es el crecimiento aproximado. **Nada de esto dice algo
+sobre seguridad.**
 
-Las estrellas van en escala logarítmica para que un repositorio gigante no tape a los demás. `stars_per_day` es
-el crecimiento aproximado (la API de búsqueda no da el historial de estrellas). Los repositorios nuevos con muchas
-estrellas pesan más en el crecimiento. La puntuación mide popularidad y actividad. **No dice nada sobre
-seguridad.**
+**Medido.** `python3 scripts/eval_search.py` repite respuestas grabadas de GitHub para 57 peticiones etiquetadas a
+mano y da la precisión@5 y la utilidad@5 (pedidos con al menos un resultado útil entre los cinco primeros) de una
+parte para ajustar y otra reservada (`--details` solo lista la parte para ajustar). En la 0.6.0, con las consultas de
+Claude, la parte reservada da precisión@5 0.354 y utilidad@5 0.773 (0.5.0: 0.210 y 0.545); ver el CHANGELOG.
+`--impl ruta/a/search_github.py` mide otra versión; `--record` pide a GitHub las respuestas que falten.
 
 ## Compara antes de instalar
 

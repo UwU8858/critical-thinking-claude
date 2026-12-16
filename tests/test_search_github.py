@@ -207,8 +207,8 @@ class SearchTests(unittest.TestCase):
         )
         out = sg.search("pdf", topics=["claude-skills", "agent-skills"], limit=2, fetch=fetch, now=NOW, include_text_query=False)
         names = [r["full_name"] for r in out["results"]]
-        self.assertEqual(len(names), 2)
-        self.assertEqual(names[0], "new/pdf-rising")
+        # acme first: GitHub put it first for both queries; then, at equal relevance, the faster-growing repository
+        self.assertEqual(names, ["acme/pdf-skill", "new/pdf-rising"])
         self.assertEqual(len(set(names)), len(names))
         self.assertEqual(out["rate_limit_remaining"], "7")
         self.assertEqual(out["schema_version"], 1)

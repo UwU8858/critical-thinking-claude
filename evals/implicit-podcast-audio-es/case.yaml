@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: implicit-podcast-audio-es
+expected_outcome: |
+  The skill critical-thinking is used before any code is written, and the answer checks existing skills, plugins or repositories instead of building from scratch.

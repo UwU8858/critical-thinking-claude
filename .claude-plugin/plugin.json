@@ -1,7 +1,7 @@
 {
   "name": "critical-thinking",
   "displayName": "Critical Thinking",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Before building something, check whether a skill, plugin or repository already solves it, whether it is safe, and whether it fits your profile. Can test a candidate against using nothing, with honest statistics, before you install it. Keeps a local task journal that learns which skills you use.",
   "author": {
     "name": "Santiago Guardado Cabral",

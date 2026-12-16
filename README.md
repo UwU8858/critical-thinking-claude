@@ -27,21 +27,34 @@ the honest verdict is "not enough evidence".*
 /plugin install critical-thinking@critical-thinking-claude
 ```
 
-Needs Python 3.10+ (no other dependency). Then just say what you want to build, or run
-`/critical-thinking:ct <your task>`.
+Needs Python 3.10+ (no other dependency) and Claude Code 2.0.20 or later, the first version with skills in plugins
+(tested with 2.1). Then just say what you want to build, or run `/critical-thinking:ct <your task>`.
+
+By default the journal records only the task type, date and length of each request, never its text; to also keep a
+redacted copy of the text set `CT_JOURNAL_TEXT=on` (or `"journal_text": true` in `~/.critical-thinking/config.json`),
+and set `CT_JOURNAL=off` to turn the journal off entirely. A journal line looks like this:
+
+```json
+{"v":1,"ts":"2026-12-15T10:02:11Z","type":"prompt","project":"my-app","session":"e8bc163c82","categories":["testing"],"chars":45}
+```
 
 ## A real example
 
-Request: *"traduce los subtítulos de mi video al inglés"*. It is detected as `translation` + `media`, searched in
-English, and the answer looks like this (stars as of 2026-12-15):
+Request: *"traduce los subtítulos de mi video al inglés"*. Claude writes short English queries for it
+(`subtitle translation`, `translate srt subtitles`, technology `srt`), the plugin looks first in a catalog of the official Anthropic
+marketplaces and then on GitHub, orders the results by relevance before stars, and the answer looks like this (stars
+as of 2026-12-15; the order mixes relevance with popularity, so a very relevant but idle repository can
+land below a popular one):
 
 ```text
-1. notivn/AIEVv2          151 stars, MIT, pushed 6 days ago, organization   trust: established  relevance 0.94
-   Automatic AI video editing: Claude directs HyperFrames and Remotion ...
-2. jianshuo/claude-skills 150 stars, MIT, pushed 3 days ago, individual     trust: established  relevance 0.88
-   13 Claude Code skills for video production (transcribe / translate / dub / subtitles ...)
-3. equalang/equalang-skill 84 stars, Apache-2.0, pushed 6 weeks ago, org    trust: emerging     relevance 0.82
-(16 hidden: trust below "emerging"; 14 hidden: not relevant to the request)
+1. caca2331/finesub                         142 stars, GPL-3.0, pushed 9 days ago     trust: established  relevance 0.90
+   Long-form audio/video to accurate subtitles on your own machine: vocal separation, VAD + faster-whisper ...
+2. VjayC/SRT-Subtitle-Translator-Validator  113 stars, MIT, pushed 7 months ago       trust: established  relevance 0.95
+   A cross-platform desktop and web app to translate and validate SRT subtitles using your existing LLM ...
+3. skychenqianhang-hub/Subtitle-translator  128 stars, MIT, pushed 19 days ago        trust: established  relevance 0.44
+4. saidsurucu/subtitle-translator-skill      37 stars, no license, pushed 4 months ago trust: emerging     relevance 0.48
+   Claude Code Skill for Subtitle Translation Using Codex CLI
+(59 hidden: trust below "emerging"; 12 hidden: not relevant to the request)
 Next: scan each one, then offer a test against nothing (about $0.18 for 3 runs each).
 Nothing runs and nothing is spent until you say yes.
 ```
@@ -58,7 +71,8 @@ plugin then uses `gh`, 30 a minute) or set `GITHUB_TOKEN`. Answers are cached fo
 
 **Windows says `python3` is not found.** The hooks and scripts call `python3`; install Python 3.10+ and make
 `python3` available (or use `python` in the commands). Without it the plugin still works, only the journal stays
-empty. The test suite and the scanner run on Windows in CI; nothing is skipped there.
+empty. The test suite and the scanner run on Windows in CI; the tests of the shell hooks and of POSIX file
+permissions are skipped there (the hooks themselves are Python and run the same).
 
 **The journal is empty.** Hooks write it only after you use Claude Code with the plugin enabled, and not if
 `CT_JOURNAL=off`. Run `python3 scripts/journal.py summary` to check.
@@ -68,8 +82,13 @@ empty. The test suite and the scanner run on Windows in CI; nothing is skipped t
 when an official source is flagged. Read the finding before deciding, or
 [report a false positive](https://github.com/UwU8858/critical-thinking-claude/issues/new?template=scanner_false_positive.yml).
 
-**Does it send my prompts anywhere?** No. The journal stays in `~/.critical-thinking/` with secrets removed. Only
-English search words and `owner/name` go to GitHub.
+**Does it send my prompts anywhere?** No. The journal stays in `~/.critical-thinking/` and by default does not even
+keep the text (see Install). Only the short English search words and `owner/name` go to GitHub.
+
+**How good is the search?** It is measured, not guessed: `python3 scripts/eval_search.py` replays recorded GitHub
+answers for 57 requests in Spanish, English and both, labeled by hand, and reports precision@5 (how many of the first
+five results are useful). CI fails if the held-out part drops below the minimum. Numbers are in the
+[changelog](CHANGELOG.md).
 
 ## Links
 

@@ -180,7 +180,6 @@ STRONG: dict[str, str] = {
     "email": """
         correo correos email emails e_mail mail mails mailing inbox bandeja_de_entrada gmail outlook asunto
         subject_line
-       
         reply_to
         """,
     "marketing-copy": """
@@ -360,15 +359,32 @@ NEGATIVE: dict[str, list[tuple[str, float]]] = {
     ],
     "email": [("unitari*", -1.0), ("e2e", -1.0), ("pandas", -1.0), ("dataframe*", -1.0), ("dfs", -1.0)],
     "security": [("mock*", -1.0)],
-    "documents": [("rag", -1.0), ("embedding*", -1.0), ("lib", -1.0), ("libreria", -1.0), ("library", -1.0)],
-    "data": [("helm", -1.0), ("k8s", -1.0), ("docker*", -1.0)],
+    "documents": [
+        ("rag", -1.0),
+        ("embedding*", -1.0),
+        ("lib", -1.0),
+        ("libreria", -1.0),
+        ("library", -1.0),
+        ("dataframe", -1.0),
+        ("pandas", -1.0),
+        ("csv", -0.5),
+    ],
     "git": [("pdf", -1.0), ("pdfs", -1.0), ("docx", -1.0)],
-    "documents": [("dataframe", -1.0), ("pandas", -1.0), ("csv", -0.5)],
     "marketing-copy": [("arquetipo*", -1.0)],
     "media": [("translate*", -1.0), ("traduc*", -1.0)],
-    "data": [("lenguaje", -0.5), ("prompt*", -1.0), ("helm", -1.0), ("k8s", -1.0)],
+    "data": [("lenguaje", -0.5), ("prompt*", -1.0), ("helm", -1.0), ("k8s", -1.0), ("docker*", -1.0)],
     "devops": [("llm", -1.0), ("rag", -1.0), ("agent*", -0.5)],
-    "backend-api": [("prompt*", -1.0), ("llm", -1.0), ("injection", -1.0), ("inyeccion", -1.0), ("vulnerab*", -1.0), ("csrf", -1.0), ("xss", -1.0), ("documentation", -1.0), ("docker*", -1.0)],
+    "backend-api": [
+        ("prompt*", -1.0),
+        ("llm", -1.0),
+        ("injection", -1.0),
+        ("inyeccion", -1.0),
+        ("vulnerab*", -1.0),
+        ("csrf", -1.0),
+        ("xss", -1.0),
+        ("documentation", -1.0),
+        ("docker*", -1.0),
+    ],
     "research": [("trabajo", -0.5), ("dataset*", -1.0), ("csv", -1.0)],
 }
 

@@ -4,6 +4,94 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [0.6.0] - 2026-12-16
+
+Better search results, measured; a journal that keeps no prompt text by default; type checks and format checks in CI.
+Everything only **adds** fields: `schema_version` stays 1 and no JSON field was renamed or removed. Readers of the
+journal must not expect `text` on prompt entries any more (it is optional, see below).
+
+### Search: measured, and better (still short of the goal)
+- **How it is measured.** `scripts/eval_search.py` replays GitHub answers recorded once
+  (`tests/data/search_eval/responses.json`) for 57 requests in Spanish, English and both (15 from an outside review,
+  42 new), with every candidate labeled by hand from its name, description and topics only (`labels.json`, by
+  reviewers who did not see any ranking). It reports precision@5: useful results among the first five, divided by the
+  number shown, or by the number of useful results known if that is smaller than five and more were missed (useful
+  results the default trust policy hides, such as a 3-star repository, are not counted as missed). It also reports
+  useful@5: the share of requests with at least one useful result among the first five. The
+  requests are split once with a fixed seed: `dev` (34) for tuning, `holdout` (23) never used for tuning. No network.
+- **Numbers** (precision@5; "task" = only the request, "claude" = with the English queries Claude writes under the
+  skill's instructions):
+
+  | split (requests) | mode | 0.5.0 p@5 | 0.6.0 p@5 | 0.5.0 useful@5 | 0.6.0 useful@5 |
+  |---|---|---|---|---|---|
+  | dev (34) | task | 0.124 | 0.235 | 0.364 | 0.545 |
+  | dev (34) | claude | 0.165 | 0.431 | 0.364 | 0.788 |
+  | holdout (23) | task | 0.226 | 0.322 | 0.545 | 0.727 |
+  | holdout (23) | claude | 0.210 | **0.354** | 0.545 | **0.773** |
+
+  The goal was 0.70 precision@5 on the holdout; it is not reached. Even a perfect reordering of what GitHub and the
+  catalog return would score about 0.71 there, so the next step is finding better candidates, not ranking them.
+
+  CI fails if the holdout precision with Claude's queries drops below 0.33.
+- **Claude writes the search.** The skill now asks Claude for 2 or 3 short English queries and the technologies the
+  request names, and passes them as `--query` (repeatable) and `--tech`. Without them, `scripts/intent.py` derives
+  phrases from the request itself (technology plus job, job alone, category term), translating Spanish words.
+- **A request with no category no longer fails.** "quiero sacar los precios de Mercado Libre..." was `other` and
+  ended in a usage error; it now searches its own words (and is classified as scraping).
+- **Curated catalog first.** `data/catalog.json` (335 entries from `anthropics/claude-plugins-official` and
+  `anthropics/skills`, rebuilt with `scripts/build_catalog.py`) is searched offline and ranked with the GitHub
+  results; its entries say `source: "catalog"`, `trust: "official"` and carry the `install` command.
+- **Relevance before stars.** GitHub's best-match order instead of sorting by stars. Relevance (0..1) asks whether a
+  result covers the *job* of the search phrases (their words that are not technologies), each word weighted by how
+  rare it is among the results and generic words (`bot`, `tool`, `automation`) at 0.3: half from the best single
+  phrase, half from all the phrases together, so a result that only shares "telegram bot" ranks below one that also
+  covers "price alert". A result that names none of the request's technologies keeps half; one that does not look
+  like an agent skill or plugin, 0.85; one low in GitHub's own order, down to 0.7. Category terms alone count at most
+  0.6. Score = 100 x relevance x (0.7 + 0.3 x popularity / 100); catalog entries count popularity 70.
+  `--min-relevance` stays 0.3.
+- `authenticated` is now true when the search went through the `gh` session (`via: "gh"`), and a search without
+  network says so in a readable `message` ("No network: could not reach GitHub ...") instead of a raw exception,
+  and stops after two failed queries.
+- Removed: the per-category topic queries and the fixed category term lists that searched "react native expo" for a
+  SwiftUI app and "video editing" for audio noise.
+
+### Journal: no prompt text by default (owner's decision)
+- The prompt hook now stores only the task type, date, project, session and length (`chars`). The redacted text is
+  kept only with `CT_JOURNAL_TEXT=on` or `"journal_text": true` in `~/.critical-thinking/config.json`. `CT_JOURNAL=off`
+  still turns the journal off. Every reader (`summary`, `export`, `report.py`, the profile) works without `text`;
+  old entries with text still read fine. Stated in the README's Install section.
+
+### Task classifier
+- Rules for terse engineer messages, error names, Spanish scraping verbs and more; removed rules that only existed to
+  pass single test sentences ("clima", "pelicula", "helm chart"). A general non-software penalty (chess, feelings,
+  my cat...) replaces them.
+- A new `external` split (120 requests) was written and labeled by someone who never saw the rules, in other voices,
+  and is never used for tuning; another outside set of 160 requests went into `dev`. Macro F1: dev 0.904 -> 0.968, test 0.944 -> 0.943, external 0.666 -> 0.685 (low: other writers
+  phrase things the rules do not know; CI minimum 0.65).
+  `eval_categorize.py --min-f1` fails CI below a minimum; `--errors` is refused for `test` and `external`.
+
+### Code
+- mypy runs in CI (57 errors fixed; `[tool.mypy]` in `pyproject.toml`), and `ruff format --check` too (the code was
+  reformatted once, no behaviour change).
+- `compare.py`: `load_trial` split into small checks; measuring a run moved to `scripts/measure.py` (re-exported).
+- `reputation.lookup` without network returns a readable `message`.
+- `eval_categorize.py --journal` with a path that is not a `.py` file gives a clear error.
+- Fixed: English words ending in -er, -os or -ar (parser, server, photos) were dropped as Spanish when deriving search
+  words.
+
+### Docs, skills and project
+- README: the Windows FAQ said nothing is skipped there; the POSIX permission and shell-hook tests are. Added the
+  minimum Claude Code version (2.0.20, first with skills in plugins), a journal line and how to turn the journal off.
+- Glossary: side (`arm`), result (`verdict`) and evidence, all under the one word "test".
+- SKILL.md step 2 says what to do when the category is `other`; step 4 is the new search. `/ct` steps follow the
+  skill's numbering.
+- `evals/`: four implicit cases where the skill should fire without being asked to look for plugins (not run here).
+- CI: `actions/checkout` 7.0.1 and `actions/setup-python` 7.1.0 (Node 24), pinned by SHA; search and classifier
+  minimums; the search data is checked against `.gitignore`.
+- GitHub releases for v0.2.0, v0.3.0, v0.3.1 and v0.4.0 (marked incomplete). 0.1.0 was never tagged.
+
 ## [0.5.0] - 2026-12-15
 
 Fixes the findings of an independent review, adds five task categories and makes the documentation shorter. Everything
@@ -190,3 +278,12 @@ First public version.
   instruction-injection phrases.
 - `scripts/report.py`: one JSON document with profile, latest recommendations and latest scans.
 - Unit tests (standard library `unittest`) and a GitHub Actions workflow for Python 3.10 to 3.12.
+
+[Unreleased]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.4.1...v0.5.0
+[0.4.1]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/UwU8858/critical-thinking-claude/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/UwU8858/critical-thinking-claude/releases/tag/v0.2.0
