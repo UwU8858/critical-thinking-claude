@@ -18,6 +18,7 @@ The schema is versioned: see ``docs/integration.md``. Read-only; nothing is writ
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -55,9 +56,12 @@ def trust_policy() -> dict:
     return {
         "min_trust": reputation.min_trust_setting(),
         "levels": list(reversed(reputation.TRUST_LEVELS)),
-        "thresholds": {"established_min_stars": reputation.ESTABLISHED_MIN_STARS,
-                       "emerging_min_stars": reputation.EMERGING_MIN_STARS,
-                       "active_days": reputation.ACTIVE_DAYS, "stale_days": reputation.STALE_DAYS},
+        "thresholds": {
+            "established_min_stars": reputation.ESTABLISHED_MIN_STARS,
+            "emerging_min_stars": reputation.EMERGING_MIN_STARS,
+            "active_days": reputation.ACTIVE_DAYS,
+            "stale_days": reputation.STALE_DAYS,
+        },
     }
 
 
@@ -79,9 +83,14 @@ def build_report(limit: int = 10, days: int | None = None, top: int = 10) -> dic
         "recommendations": {"total": len(recommendations), "latest": newest(recommendations, limit)},
         "scans": {"total": len(scans), "latest": newest(scans, limit)},
         "comparisons": {"total": len(comparisons), "latest": newest(comparisons, limit)},
-        "offers": {"total": len(offers), "pending": sum(1 for o in offers if o.get("status") == "pending"),
-                   "latest": [with_reputation(o) for o in sorted(
-                       offers, key=lambda o: (str(o.get("created_at") or ""), o["id"]), reverse=True)[:limit]]},
+        "offers": {
+            "total": len(offers),
+            "pending": sum(1 for o in offers if o.get("status") == "pending"),
+            "latest": [
+                with_reputation(o)
+                for o in sorted(offers, key=lambda o: (str(o.get("created_at") or ""), o["id"]), reverse=True)[:limit]
+            ],
+        },
         "trust_policy": trust_policy(),
     }
 
@@ -90,11 +99,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="report.py",
         description="Print one JSON document with the profile summary, the latest recommendations, "
-                    "the latest scan results and the latest comparison trials.",
+        "the latest scan results and the latest comparison trials.",
         epilog="Data lives in ~/.critical-thinking/ (override: CT_JOURNAL_DIR). Read-only.",
     )
     parser.add_argument("--json", action="store_true", help="accepted for symmetry; output is always JSON")
-    parser.add_argument("--limit", type=int, default=10, help="recommendations, scans, comparisons and offers to include (default 10)")
+    parser.add_argument(
+        "--limit", type=int, default=10, help="recommendations, scans, comparisons and offers to include (default 10)"
+    )
     parser.add_argument("--days", type=int, default=None, help="limit the profile to the last N days")
     parser.add_argument("--top", type=int, default=10, help="items per profile list (default 10)")
     return parser

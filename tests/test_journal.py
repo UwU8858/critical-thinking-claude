@@ -156,7 +156,11 @@ class HookTests(JournalTestCase):
         env = dict(os.environ, CT_JOURNAL_DIR=self.tmp.name)
         result = subprocess.run(
             [sys.executable, str(SCRIPTS / "journal.py"), "log-prompt"],
-            input="{{{ broken", capture_output=True, text=True, env=env, timeout=30,
+            input="{{{ broken",
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=30,
         )
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
@@ -179,10 +183,12 @@ class SummaryTests(JournalTestCase):
         ]
         for text, session in prompts:
             self.run_cli(["log-prompt"], json.dumps({"prompt": text, "cwd": "/a/shop", "session_id": session}))
-        self.run_cli(["log-skill"], json.dumps({"tool_input": {"skill": "frontend-design"}, "cwd": "/a/shop",
-                                                "session_id": "s3"}))
-        self.run_cli(["log-skill"], json.dumps({"tool_input": {"skill": "frontend-design"}, "cwd": "/a/shop",
-                                                "session_id": "s3"}))
+        self.run_cli(
+            ["log-skill"], json.dumps({"tool_input": {"skill": "frontend-design"}, "cwd": "/a/shop", "session_id": "s3"})
+        )
+        self.run_cli(
+            ["log-skill"], json.dumps({"tool_input": {"skill": "frontend-design"}, "cwd": "/a/shop", "session_id": "s3"})
+        )
 
     def test_summary_schema_and_content(self):
         self.seed()
@@ -211,8 +217,9 @@ class SummaryTests(JournalTestCase):
     def test_own_skill_does_not_cover_a_gap(self):
         for _ in range(3):
             self.run_cli(["log-prompt"], json.dumps({"prompt": "write tests", "session_id": "z"}))
-        self.run_cli(["log-skill"], json.dumps({"tool_input": {"skill": "critical-thinking:critical-thinking"},
-                                                "session_id": "z"}))
+        self.run_cli(
+            ["log-skill"], json.dumps({"tool_input": {"skill": "critical-thinking:critical-thinking"}, "session_id": "z"})
+        )
         data = json.loads(self.run_cli(["summary"])[1])
         self.assertEqual(data["gaps"][0]["category"], "testing")
 
@@ -229,8 +236,7 @@ class SummaryTests(JournalTestCase):
         self.assertEqual(data["prompts"], 6)
 
     def test_days_filter(self):
-        old = {"v": 1, "ts": "2020-01-01T00:00:00Z", "type": "prompt", "project": "p", "text": "old task",
-               "session": "o"}
+        old = {"v": 1, "ts": "2020-01-01T00:00:00Z", "type": "prompt", "project": "p", "text": "old task", "session": "o"}
         path = Path(self.tmp.name) / "journal.jsonl"
         path.write_text(json.dumps(old) + "\n", encoding="utf-8")
         self.run_cli(["log-prompt"], json.dumps({"prompt": "new task", "cwd": "/a/p"}))
@@ -267,8 +273,10 @@ class RecommendationTests(JournalTestCase):
         payload = {
             "task": f"need a pdf tool, token {FAKE_GH}",
             "outcome": "reuse",
-            "options": [{"name": "pdf-tools", "kind": "plugin", "url": "https://example.com/x",
-                         "risk": "low", "why": "maintained"}] * 7,
+            "options": [
+                {"name": "pdf-tools", "kind": "plugin", "url": "https://example.com/x", "risk": "low", "why": "maintained"}
+            ]
+            * 7,
         }
         code, out = self.run_cli(["log-recommendation"], json.dumps(payload))
         self.assertEqual(code, 0)

@@ -25,15 +25,23 @@ class CompareBase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.journal_dir = self.tmp / "journal"
         self.log = self.tmp / "claude-calls.jsonl"
-        patcher = mock.patch.dict(os.environ, {"CT_CLAUDE_BIN": FAKE, "FAKE_CLAUDE_LOG": str(self.log),
-                                               "CT_JOURNAL_DIR": str(self.journal_dir)})
+        patcher = mock.patch.dict(
+            os.environ, {"CT_CLAUDE_BIN": FAKE, "FAKE_CLAUDE_LOG": str(self.log), "CT_JOURNAL_DIR": str(self.journal_dir)}
+        )
         patcher.start()
         self.addCleanup(patcher.stop)
         os.environ.pop("CT_JOURNAL", None)
 
     def write_trial(self, arms, **extra):
-        trial = {"name": "slugify-fix", "task": "Fix slugify so the tests pass.", "seed_dir": str(FIXTURES / "trial-seed"),
-                 "verify": f"{sys.executable} -m unittest", "repetitions": 2, "model": "haiku", "arms": arms}
+        trial = {
+            "name": "slugify-fix",
+            "task": "Fix slugify so the tests pass.",
+            "seed_dir": str(FIXTURES / "trial-seed"),
+            "verify": f"{sys.executable} -m unittest",
+            "repetitions": 2,
+            "model": "haiku",
+            "arms": arms,
+        }
         trial.update(extra)
         path = self.tmp / "trial.json"
         path.write_text(json.dumps(trial), encoding="utf-8")
@@ -58,8 +66,9 @@ class CommandSplitTests(unittest.TestCase):
     def test_windows_paths_keep_their_backslashes(self):
         """Bug on Windows: POSIX splitting turned C:\\Python\\python.exe into C:Pythonpython.exe."""
         line = 'C:\\Python313\\python.exe "C:\\a b\\fake_claude.py" --x'
-        self.assertEqual(compare.split_command(line, posix=False),
-                         ["C:\\Python313\\python.exe", "C:\\a b\\fake_claude.py", "--x"])
+        self.assertEqual(
+            compare.split_command(line, posix=False), ["C:\\Python313\\python.exe", "C:\\a b\\fake_claude.py", "--x"]
+        )
         self.assertEqual(compare.split_command("python3 -m unittest", posix=True), ["python3", "-m", "unittest"])
         self.assertEqual(compare.split_command("python3 'a b.py'", posix=True), ["python3", "a b.py"])
 
@@ -76,8 +85,9 @@ class RefusalTests(CompareBase):
         self.assertFalse((self.tmp / "results").exists())
 
     def test_blocks_high_risk_candidates(self):
-        trial = self.write_trial([{"name": "baseline"},
-                                  {"name": "evil", "kind": "skill", "path": str(FIXTURES / "malicious-skill")}])
+        trial = self.write_trial(
+            [{"name": "baseline"}, {"name": "evil", "kind": "skill", "path": str(FIXTURES / "malicious-skill")}]
+        )
         code, out, _ = self.cli(trial, "--yes")
         data = json.loads(out)
         self.assertEqual(code, compare.EXIT_NOTHING_TO_COMPARE)
@@ -85,9 +95,14 @@ class RefusalTests(CompareBase):
         self.assertEqual(self.calls(), [])
 
     def test_blocked_arm_is_skipped_while_the_others_run(self):
-        trial = self.write_trial([{"name": "baseline"}, self.skill_arm(),
-                                  {"name": "evil", "kind": "skill", "path": str(FIXTURES / "malicious-skill")}],
-                                 repetitions=1)
+        trial = self.write_trial(
+            [
+                {"name": "baseline"},
+                self.skill_arm(),
+                {"name": "evil", "kind": "skill", "path": str(FIXTURES / "malicious-skill")},
+            ],
+            repetitions=1,
+        )
         code, out, _ = self.cli(trial, "--yes", "--no-report", "--no-record")
         self.assertEqual(code, 0, out)
         result = json.loads((self.tmp / "results" / "results.json").read_text(encoding="utf-8"))
@@ -144,9 +159,10 @@ class RunTests(CompareBase):
         self.assertTrue((self.tmp / "results" / "report.html").exists())
 
     def test_plugin_arm_uses_plugin_dir(self):
-        _, result = self.run_full([{"name": "baseline"},
-                                   {"name": "helper-plugin", "kind": "plugin", "path": str(FIXTURES / "helper-plugin")}],
-                                  repetitions=1)
+        _, result = self.run_full(
+            [{"name": "baseline"}, {"name": "helper-plugin", "kind": "plugin", "path": str(FIXTURES / "helper-plugin")}],
+            repetitions=1,
+        )
         plugin_calls = [c for c in self.calls() if "--plugin-dir" in c["args"]]
         self.assertEqual(len(plugin_calls), 1)
         self.assertTrue(result["arms"][1]["runs"][0]["success"])
@@ -204,8 +220,9 @@ class RunTests(CompareBase):
     def test_warning_when_the_seed_already_passes(self):
         passing = self.tmp / "passing-seed"
         passing.mkdir()
-        (passing / "test_ok.py").write_text("import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n",
-                                            encoding="utf-8")
+        (passing / "test_ok.py").write_text(
+            "import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):\n        pass\n", encoding="utf-8"
+        )
         _, result = self.run_full([{"name": "baseline"}, self.skill_arm()], seed_dir=str(passing), repetitions=1)
         self.assertTrue(result["warnings"])
 
@@ -224,8 +241,7 @@ class RunTests(CompareBase):
 
     def test_accumulated_cost_stops_the_trial_before_the_budget_is_passed(self):
         """Bug: budget_usd was only compared with the up-front estimate, so real spending could pass it."""
-        trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm()],
-                                                    repetitions=10, budget_usd=0.5))
+        trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm()], repetitions=10, budget_usd=0.5))
         compare.vet_arms(trial)
         calls = []
 
@@ -240,8 +256,7 @@ class RunTests(CompareBase):
         self.assertTrue(any("budget" in w.lower() for w in result["warnings"]))
 
     def test_budget_smaller_than_the_per_run_cap_still_allows_one_capped_run(self):
-        trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm()],
-                                                    repetitions=3, budget_usd=0.1))
+        trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm()], repetitions=3, budget_usd=0.1))
         compare.vet_arms(trial)
         caps = []
 
@@ -271,9 +286,16 @@ class RunTests(CompareBase):
 
 class ReportHtmlTests(CompareBase):
     def make_result(self, **extra):
-        trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm(),
-                                                     {"name": "evil", "kind": "skill",
-                                                      "path": str(FIXTURES / "malicious-skill")}], **extra))
+        trial = compare.load_trial(
+            self.write_trial(
+                [
+                    {"name": "baseline"},
+                    self.skill_arm(),
+                    {"name": "evil", "kind": "skill", "path": str(FIXTURES / "malicious-skill")},
+                ],
+                **extra,
+            )
+        )
         compare.vet_arms(trial)
         return compare.run_trial(trial)
 
@@ -281,16 +303,38 @@ class ReportHtmlTests(CompareBase):
         page = report_html.render(self.make_result())
         self.assertTrue(page.startswith("<!DOCTYPE html>"))
         self.assertEqual(page.count("<svg"), 3)
-        for needle in ("Success rate", "Verdict per candidate", "helper-skill", "Not enough evidence",
-                       "Not run (high risk)", "Recommendation: install helper-skill", "weak evidence, N=2",
-                       "+import re", 'class="diff"', "prefers-color-scheme:dark"):
+        for needle in (
+            "Success rate",
+            "Verdict per candidate",
+            "helper-skill",
+            "Not enough evidence",
+            "Not run (high risk)",
+            "Recommendation: install helper-skill",
+            "weak evidence, N=2",
+            "+import re",
+            'class="diff"',
+            "prefers-color-scheme:dark",
+        ):
             self.assertIn(needle, page)
 
     def test_report_has_no_external_resources_or_scripts(self):
         page = report_html.render(self.make_result())
         lowered = page.lower()
-        for forbidden in ("http://", "https://", "//cdn", "<script", "<link", "<img", "<iframe", "@import", "url(",
-                          " src=", "javascript:", "onclick", "onload"):
+        for forbidden in (
+            "http://",
+            "https://",
+            "//cdn",
+            "<script",
+            "<link",
+            "<img",
+            "<iframe",
+            "@import",
+            "url(",
+            " src=",
+            "javascript:",
+            "onclick",
+            "onload",
+        ):
             self.assertNotIn(forbidden, lowered, msg=forbidden)
         self.assertNotIn(str(self.tmp), page)
 

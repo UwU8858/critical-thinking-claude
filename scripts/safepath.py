@@ -5,6 +5,7 @@ component is a real folder or file (never a symbolic link) and that stays inside
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import re

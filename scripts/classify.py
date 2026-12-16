@@ -18,6 +18,7 @@ against ``tests/data/prompts_eval.jsonl`` (dev split only).
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import re
@@ -73,8 +74,7 @@ SEARCH_TERMS: dict[str, tuple[str, ...]] = {
     "ai-llm": ("llm agents", "prompt engineering", "rag embeddings", "mcp server"),
     "media": ("video editing", "ffmpeg", "audio transcription", "image generation"),
     "translation": ("translation", "localization i18n", "subtitles translation", "multilingual"),
-    "user-research": ("usability testing", "simulated users", "user personas", "focus group",
-                      "user simulation", "ux research"),
+    "user-research": ("usability testing", "simulated users", "user personas", "focus group", "user simulation", "ux research"),
 }
 
 CATEGORY_NAMES: tuple[str, ...] = tuple(SUGGESTIONS) + ("other",)
@@ -295,9 +295,23 @@ WEAK: dict[str, str] = {
 
 # Negative evidence: (rule, weight). The word makes the category less likely.
 NEGATIVE: dict[str, list[tuple[str, float]]] = {
-    "frontend": [("scrap*", -1.0), ("raspa", -1.0), ("crawler", -1.0), ("extrae", -0.5), ("pdf", -1.0), ("docx", -1.0), ("libro", -1.0), ("book", -1.0), ("word", -1.0),
-                 ("powerpoint", -1.0), ("diapositiva*", -1.0), ("slide*", -1.0), ("capitulo", -1.0),
-                 ("nativ*", -1.0), ("expo", -1.0)],
+    "frontend": [
+        ("scrap*", -1.0),
+        ("raspa", -1.0),
+        ("crawler", -1.0),
+        ("extrae", -0.5),
+        ("pdf", -1.0),
+        ("docx", -1.0),
+        ("libro", -1.0),
+        ("book", -1.0),
+        ("word", -1.0),
+        ("powerpoint", -1.0),
+        ("diapositiva*", -1.0),
+        ("slide*", -1.0),
+        ("capitulo", -1.0),
+        ("nativ*", -1.0),
+        ("expo", -1.0),
+    ],
     "git": [("pdf", -1.0), ("pdfs", -1.0), ("docx", -1.0)],
     "documents": [("dataframe", -1.0), ("pandas", -1.0), ("csv", -0.5)],
     "marketing-copy": [("arquetipo*", -1.0)],
@@ -311,20 +325,67 @@ NEGATIVE: dict[str, list[tuple[str, float]]] = {
 
 # Phrases whose tokens do not count for the category (traps).
 EXCLUDE: dict[str, list[str]] = {
-    "testing": ["test my", "test me", "test your", "test drive", "prueba esta", "prueba gratis", "prueba de concepto",
-                "prueba de ingles", "prueba de sonido", "prueba de embarazo", "prueba de que", "a prueba",
-                "ponme a prueba", "prueba de vida", "test de personalidad", "prueba esto", "prueba este",
-                "prueba de nivel", "servidor de pruebas", "entorno de pruebas", "ambiente de pruebas"],
-    "frontend": ["ux research", "pagina <num>", "pagina num", "paginas <num>", "page <num>", "pag <num>", "pagina anterior",
-                 "pagina siguiente", "pagina del libro", "pagina del pdf", "pagina del documento"],
+    "testing": [
+        "test my",
+        "test me",
+        "test your",
+        "test drive",
+        "prueba esta",
+        "prueba gratis",
+        "prueba de concepto",
+        "prueba de ingles",
+        "prueba de sonido",
+        "prueba de embarazo",
+        "prueba de que",
+        "a prueba",
+        "ponme a prueba",
+        "prueba de vida",
+        "test de personalidad",
+        "prueba esto",
+        "prueba este",
+        "prueba de nivel",
+        "servidor de pruebas",
+        "entorno de pruebas",
+        "ambiente de pruebas",
+    ],
+    "frontend": [
+        "ux research",
+        "pagina <num>",
+        "pagina num",
+        "paginas <num>",
+        "page <num>",
+        "pag <num>",
+        "pagina anterior",
+        "pagina siguiente",
+        "pagina del libro",
+        "pagina del pdf",
+        "pagina del documento",
+    ],
     "debugging": ["fix typo", "fix the typo", "arregla la ortografia", "corrige la ortografia", "corrige el texto"],
     "documents": ["pagina web", "pagina de inicio"],
-    "git": ["push notification", "push notifications", "notificaciones push", "merge these", "merge the pdf", "merge two", "merge three", "merge those", "merge all"],
+    "git": [
+        "push notification",
+        "push notifications",
+        "notificaciones push",
+        "merge these",
+        "merge the pdf",
+        "merge two",
+        "merge three",
+        "merge those",
+        "merge all",
+    ],
     "refactor": ["simplifica este texto", "simplify this text", "limpia las columnas", "limpia los datos"],
     "research": ["compara el clima", "investiga por que", "investiga porque"],
     "data": ["helm chart"],
-    "backend-api": ["sql injection", "inyeccion sql", "api de claude", "claude api", "anthropic api", "openai api",
-                    "api de openai"],
+    "backend-api": [
+        "sql injection",
+        "inyeccion sql",
+        "api de claude",
+        "claude api",
+        "anthropic api",
+        "openai api",
+        "api de openai",
+    ],
     "marketing-copy": ["copy paste", "copy pasted", "copy pasta", "copy this", "copy the file", "copy and paste", "copia"],
     "docs": ["documento adjunto", "document the pdf"],
 }

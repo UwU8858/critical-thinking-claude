@@ -12,9 +12,20 @@ journal = load_script("journal")
 ev = load_script("eval_categorize")
 
 # F1 per category on the test split of the classifier that shipped in 0.3.1 (measured once, before the rewrite).
-BASELINE_TEST_F1 = {"backend-api": 0.643, "data": 0.545, "debugging": 0.444, "devops": 0.667, "docs": 0.625,
-                    "frontend": 0.621, "git": 0.778, "other": 0.361, "refactor": 0.222, "research": 0.714,
-                    "security": 0.400, "testing": 0.864}
+BASELINE_TEST_F1 = {
+    "backend-api": 0.643,
+    "data": 0.545,
+    "debugging": 0.444,
+    "devops": 0.667,
+    "docs": 0.625,
+    "frontend": 0.621,
+    "git": 0.778,
+    "other": 0.361,
+    "refactor": 0.222,
+    "research": 0.714,
+    "security": 0.400,
+    "testing": 0.864,
+}
 BASELINE_TEST_MACRO = 0.430
 
 
@@ -24,8 +35,10 @@ class NormalizeTests(unittest.TestCase):
         self.assertEqual(classify.normalize("über"), "uber")
 
     def test_tokens(self):
-        self.assertEqual(classify.tokens("Fix the front-end, e-mail & node.js (v2)!"),
-                         ["fix", "the", "front", "end", "e", "mail", "node.js", "v2"])
+        self.assertEqual(
+            classify.tokens("Fix the front-end, e-mail & node.js (v2)!"),
+            ["fix", "the", "front", "end", "e", "mail", "node.js", "v2"],
+        )
         self.assertEqual(classify.tokens("C++ y C# 404."), ["c++", "y", "c#", "404"])
         self.assertEqual(classify.tokens(""), [])
 
@@ -43,9 +56,11 @@ class SpanishTests(unittest.TestCase):
         self.assertIn("frontend", self.cats("Arreglame la pagina"))
 
     def test_accents_do_not_matter(self):
-        for a, b in (("Diseña una página de inicio", "Disena una pagina de inicio"),
-                     ("¿Cómo pruebo esta función con unittest?", "Como pruebo esta funcion con unittest"),
-                     ("Revisa la seguridad del código", "revisa la seguridad del codigo")):
+        for a, b in (
+            ("Diseña una página de inicio", "Disena una pagina de inicio"),
+            ("¿Cómo pruebo esta función con unittest?", "Como pruebo esta funcion con unittest"),
+            ("Revisa la seguridad del código", "revisa la seguridad del codigo"),
+        ):
             self.assertEqual(self.cats(a), self.cats(b), a)
 
     def test_case_and_punctuation_do_not_matter(self):
@@ -100,9 +115,16 @@ class TrapTests(unittest.TestCase):
         return classify.categorize(text)
 
     def test_prueba_is_not_always_testing(self):
-        for text in ("prueba esta idea con mi socio", "hazme una prueba de inglés", "quiero una prueba gratis",
-                     "haz una prueba de concepto sobre abrir una tienda", "ponme a prueba con preguntas",
-                     "test my knowledge of capitals", "prueba de sonido, ¿me escuchas?", "prueba esto: hola"):
+        for text in (
+            "prueba esta idea con mi socio",
+            "hazme una prueba de inglés",
+            "quiero una prueba gratis",
+            "haz una prueba de concepto sobre abrir una tienda",
+            "ponme a prueba con preguntas",
+            "test my knowledge of capitals",
+            "prueba de sonido, ¿me escuchas?",
+            "prueba esto: hola",
+        ):
             self.assertNotIn("testing", self.cats(text), text)
         self.assertIn("testing", self.cats("agrega pruebas al servicio"))
         self.assertIn("testing", self.cats("necesito un test para esto"))
@@ -177,24 +199,33 @@ class BehaviourTests(unittest.TestCase):
         """Regression: this request was classified as debugging and testing, so the search found nothing useful."""
         text = "simular usuarios con agentes para probar mi herramienta y encontrar errores"
         self.assertEqual(classify.categorize(text), ["user-research"])
-        self.assertEqual(classify.categorize("simulate many users with different habits to find bugs in my tool"),
-                         ["user-research"])
+        self.assertEqual(
+            classify.categorize("simulate many users with different habits to find bugs in my tool"), ["user-research"]
+        )
         self.assertEqual(classify.search_terms(["user-research"]), ["usability testing", "simulated users"])
-        self.assertEqual(set(classify.SEARCH_TERMS["user-research"]),
-                         {"usability testing", "simulated users", "user personas", "focus group", "user simulation",
-                          "ux research"})
+        self.assertEqual(
+            set(classify.SEARCH_TERMS["user-research"]),
+            {"usability testing", "simulated users", "user personas", "focus group", "user simulation", "ux research"},
+        )
         self.assertEqual(classify.categorize("write unit tests for the parser"), ["testing"])  # still testing
 
     def test_the_new_categories_are_detected(self):
-        cases = {"mobile": "crea una app móvil con Expo", "ai-llm": "build a RAG chatbot with embeddings",
-                 "media": "edit this video and add subtitles", "translation": "translate the site to French"}
+        cases = {
+            "mobile": "crea una app móvil con Expo",
+            "ai-llm": "build a RAG chatbot with embeddings",
+            "media": "edit this video and add subtitles",
+            "translation": "translate the site to French",
+        }
         for category, text in cases.items():
             self.assertIn(category, classify.categorize(text), text)
 
     def test_redaction_markers_do_not_count_as_words(self):
         """Bug: the journal stores redacted text, and the marker [EMAIL] was classified as the email category."""
-        for text in ("mi contacto es [EMAIL] y nada mas", "token [REDACTED_KEY] y [REDACTED_SECRET]",
-                     "usa [REDACTED_JWT] [REDACTED]"):
+        for text in (
+            "mi contacto es [EMAIL] y nada mas",
+            "token [REDACTED_KEY] y [REDACTED_SECRET]",
+            "usa [REDACTED_JWT] [REDACTED]",
+        ):
             self.assertEqual(classify.categorize(text), ["other"], text)
         self.assertIn("email", classify.categorize("redacta un correo para el cliente [EMAIL]"))
 
@@ -208,8 +239,17 @@ class BehaviourTests(unittest.TestCase):
                 self.assertTrue(term.isascii(), term)  # GitHub search terms are English, no accents
         self.assertEqual(classify.CATEGORY_NAMES[-1], "other")
         self.assertEqual(len(classify.SUGGESTIONS), 20)
-        for name in ("documents", "email", "marketing-copy", "scraping", "mobile", "ai-llm", "media", "translation",
-                     "user-research"):
+        for name in (
+            "documents",
+            "email",
+            "marketing-copy",
+            "scraping",
+            "mobile",
+            "ai-llm",
+            "media",
+            "translation",
+            "user-research",
+        ):
             self.assertIn(name, classify.SUGGESTIONS)
 
     def test_rules_are_written_without_accents_or_capitals(self):
@@ -222,8 +262,7 @@ class BehaviourTests(unittest.TestCase):
 
     def test_search_terms(self):
         self.assertEqual(classify.search_terms(["testing"]), ["testing", "unit tests"])
-        self.assertEqual(classify.search_terms(["devops", "frontend"]),
-                         ["devops", "ci cd deployment", "frontend", "web design"])
+        self.assertEqual(classify.search_terms(["devops", "frontend"]), ["devops", "ci cd deployment", "frontend", "web design"])
         self.assertEqual(classify.search_terms(["other"]), [])
         self.assertEqual(classify.search_terms([]), [])
         self.assertEqual(len(classify.search_terms(["testing", "git", "docs", "data"], limit=3)), 3)
@@ -249,8 +288,17 @@ class JournalIntegrationTests(unittest.TestCase):
         self.assertTrue({"debugging", "testing"} & types)
 
     def test_gaps_carry_search_terms(self):
-        entries = [{"type": "prompt", "ts": "2026-01-01T00:00:00Z", "text": "escribe pruebas para esto", "v": 1,
-                    "project": "p", "session": f"s{i}"} for i in range(4)]
+        entries = [
+            {
+                "type": "prompt",
+                "ts": "2026-01-01T00:00:00Z",
+                "text": "escribe pruebas para esto",
+                "v": 1,
+                "project": "p",
+                "session": f"s{i}",
+            }
+            for i in range(4)
+        ]
         gap = journal.summarize(entries)["gaps"][0]
         self.assertEqual(gap["category"], "testing")
         self.assertEqual(gap["search_terms"], ["testing", "unit tests"])
@@ -267,8 +315,10 @@ class JournalIntegrationTests(unittest.TestCase):
         out = io.StringIO()
         with mock.patch("sys.stdin", io.StringIO("gracias")), redirect_stdout(out):
             journal.main(["classify"])
-        self.assertEqual(json.loads(out.getvalue()), {"schema_version": 1, "kind": "task-category",
-                                                      "categories": ["other"], "search_terms": []})
+        self.assertEqual(
+            json.loads(out.getvalue()),
+            {"schema_version": 1, "kind": "task-category", "categories": ["other"], "search_terms": []},
+        )
 
 
 class DatasetTests(unittest.TestCase):
@@ -301,10 +351,14 @@ class DatasetTests(unittest.TestCase):
 
     def test_it_mixes_languages_and_styles(self):
         texts = [r["text"] for r in self.rows]
-        self.assertGreaterEqual(sum(1 for t in texts if any(ch in t for ch in "áéíóúñ¿")), 50)       # with accents
-        self.assertGreaterEqual(sum(1 for t in texts if t.isascii() and any(w in t.lower() for w in (" el ", " la ", " de "))), 15)  # Spanish without
-        self.assertGreaterEqual(sum(1 for t in texts if t.isascii() and any(w in t.lower() for w in (" the ", " for ", " to "))), 50)  # English
-        self.assertGreaterEqual(sum(1 for t in texts if len(t) <= 14), 5)    # very short
+        self.assertGreaterEqual(sum(1 for t in texts if any(ch in t for ch in "áéíóúñ¿")), 50)  # with accents
+        self.assertGreaterEqual(
+            sum(1 for t in texts if t.isascii() and any(w in t.lower() for w in (" el ", " la ", " de "))), 15
+        )  # Spanish without
+        self.assertGreaterEqual(
+            sum(1 for t in texts if t.isascii() and any(w in t.lower() for w in (" the ", " for ", " to "))), 50
+        )  # English
+        self.assertGreaterEqual(sum(1 for t in texts if len(t) <= 14), 5)  # very short
         self.assertGreaterEqual(sum(1 for t in texts if len(t) >= 200), 10)  # long
 
     def test_it_contains_no_real_data(self):
@@ -346,8 +400,11 @@ class QualityTests(unittest.TestCase):
 
 class EvalScriptTests(unittest.TestCase):
     def test_metrics_are_computed_correctly(self):
-        rows = [{"id": 1, "text": "a", "categories": ["x"]}, {"id": 2, "text": "b", "categories": ["x", "y"]},
-                {"id": 3, "text": "c", "categories": ["y"]}]
+        rows = [
+            {"id": 1, "text": "a", "categories": ["x"]},
+            {"id": 2, "text": "b", "categories": ["x", "y"]},
+            {"id": 3, "text": "c", "categories": ["y"]},
+        ]
         answers = {"a": ["x"], "b": ["x"], "c": ["x"]}
         result = ev.evaluate(rows, lambda text: answers[text])
         x, y = result["per_category"]["x"], result["per_category"]["y"]

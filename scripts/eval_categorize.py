@@ -14,6 +14,7 @@ The macro average is the plain mean of the per-category F1 over every category p
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,6 +47,7 @@ def load_categorizer(journal_path: str | None = None):
         spec.loader.exec_module(module)
         return module.categorize
     import journal
+
     return journal.categorize
 
 
@@ -53,8 +55,7 @@ def prf(tp: int, fp: int, fn: int) -> dict:
     precision = tp / (tp + fp) if tp + fp else 0.0
     recall = tp / (tp + fn) if tp + fn else 0.0
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-    return {"precision": round(precision, 3), "recall": round(recall, 3), "f1": round(f1, 3),
-            "tp": tp, "fp": fp, "fn": fn}
+    return {"precision": round(precision, 3), "recall": round(recall, 3), "f1": round(f1, 3), "tp": tp, "fp": fp, "fn": fn}
 
 
 def evaluate(rows: list[dict], categorize) -> dict:
@@ -74,21 +75,27 @@ def evaluate(rows: list[dict], categorize) -> dict:
         for cat in expected - predicted:
             counts[cat][2] += 1
         if expected != predicted:
-            errors.append({"id": row["id"], "text": row["text"], "expected": sorted(expected),
-                           "predicted": sorted(predicted)})
+            errors.append({"id": row["id"], "text": row["text"], "expected": sorted(expected), "predicted": sorted(predicted)})
     per_category = {cat: prf(*c) for cat, c in sorted(counts.items())}
     present = {cat for row in rows for cat in row["categories"]}
     macro = sum(per_category[c]["f1"] for c in present) / len(present) if present else 0.0
-    micro = prf(sum(c[0] for c in counts.values()), sum(c[1] for c in counts.values()),
-                sum(c[2] for c in counts.values()))
-    return {"n": len(rows), "exact_match": round(exact / len(rows), 3) if rows else 0.0,
-            "macro_f1": round(macro, 3), "micro_f1": micro["f1"], "per_category": per_category, "errors": errors}
+    micro = prf(sum(c[0] for c in counts.values()), sum(c[1] for c in counts.values()), sum(c[2] for c in counts.values()))
+    return {
+        "n": len(rows),
+        "exact_match": round(exact / len(rows), 3) if rows else 0.0,
+        "macro_f1": round(macro, 3),
+        "micro_f1": micro["f1"],
+        "per_category": per_category,
+        "errors": errors,
+    }
 
 
 def format_table(name: str, result: dict) -> str:
-    lines = [f"[{name}] {result['n']} prompts   macro F1 {result['macro_f1']:.3f}   micro F1 {result['micro_f1']:.3f}"
-             f"   exact match {result['exact_match']:.3f}",
-             f"  {'category':<16}{'precision':>10}{'recall':>9}{'F1':>7}{'TP':>5}{'FP':>5}{'FN':>5}"]
+    lines = [
+        f"[{name}] {result['n']} prompts   macro F1 {result['macro_f1']:.3f}   micro F1 {result['micro_f1']:.3f}"
+        f"   exact match {result['exact_match']:.3f}",
+        f"  {'category':<16}{'precision':>10}{'recall':>9}{'F1':>7}{'TP':>5}{'FP':>5}{'FN':>5}",
+    ]
     for cat, m in result["per_category"].items():
         lines.append(f"  {cat:<16}{m['precision']:>10.3f}{m['recall']:>9.3f}{m['f1']:>7.3f}{m['tp']:>5}{m['fp']:>5}{m['fn']:>5}")
     return "\n".join(lines)
@@ -97,8 +104,12 @@ def format_table(name: str, result: dict) -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="eval_categorize.py", description=__doc__.split("\n\n")[0])
     parser.add_argument("--data", default=str(DEFAULT_DATA), help="dataset (default: tests/data/prompts_eval.jsonl)")
-    parser.add_argument("--split", choices=("dev", "test", "all"), default=None,
-                        help="evaluate one split (default: dev and test, shown separately)")
+    parser.add_argument(
+        "--split",
+        choices=("dev", "test", "all"),
+        default=None,
+        help="evaluate one split (default: dev and test, shown separately)",
+    )
     parser.add_argument("--journal", help="path to another journal.py, to measure an older version")
     parser.add_argument("--errors", action="store_true", help="list the mistakes (dev split only)")
     parser.add_argument("--json", action="store_true", help="print JSON instead of a table")

@@ -1,4 +1,5 @@
 """Tests never talk to GitHub through the user's gh session, and a hung test on CI prints where it hung."""
+
 import faulthandler
 import os
 

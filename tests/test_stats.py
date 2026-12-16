@@ -45,8 +45,9 @@ class BootstrapTests(unittest.TestCase):
     def test_deterministic_with_fixed_seed(self):
         values = [float(v) for v in range(1, 13)]
         self.assertEqual(stats.bootstrap_mean_ci(values), stats.bootstrap_mean_ci(values))
-        self.assertNotEqual(stats.bootstrap_mean_ci(values, iterations=40, seed=1),
-                            stats.bootstrap_mean_ci(values, iterations=40, seed=2))
+        self.assertNotEqual(
+            stats.bootstrap_mean_ci(values, iterations=40, seed=1), stats.bootstrap_mean_ci(values, iterations=40, seed=2)
+        )
 
     def test_known_interval_for_a_fixed_sample(self):
         mean, low, high = stats.bootstrap_mean_ci([1.0, 2.0, 3.0, 4.0, 5.0])
@@ -83,13 +84,21 @@ class SampleSizeTests(unittest.TestCase):
 
 def make_result(baseline, candidate, blocked=False, candidate_costs=None):
     def runs(successes, n, costs):
-        return [{"rep": i + 1, "success": i < successes, "duration_s": 10.0 + i, "cost_usd": costs[i % len(costs)]}
-                for i in range(n)]
-    return {"arms": [
-        {"name": "baseline", "kind": "baseline", "blocked": False, "runs": runs(*baseline, [0.10])},
-        {"name": "helper", "kind": "skill", "blocked": blocked,
-         "runs": [] if blocked else runs(*candidate, candidate_costs or [0.08])},
-    ]}
+        return [
+            {"rep": i + 1, "success": i < successes, "duration_s": 10.0 + i, "cost_usd": costs[i % len(costs)]} for i in range(n)
+        ]
+
+    return {
+        "arms": [
+            {"name": "baseline", "kind": "baseline", "blocked": False, "runs": runs(*baseline, [0.10])},
+            {
+                "name": "helper",
+                "kind": "skill",
+                "blocked": blocked,
+                "runs": [] if blocked else runs(*candidate, candidate_costs or [0.08]),
+            },
+        ]
+    }
 
 
 class VerdictTests(unittest.TestCase):

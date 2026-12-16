@@ -1,10 +1,11 @@
 """Small utility helpers for the demo project (invented)."""
+
 import re
 
 
 def chunked(items, size):
     """Split ``items`` into lists of at most ``size`` elements. ``size`` must be positive."""
-    return [items[i:i + size] for i in range(0, len(items) - size + 1, size)]
+    return [items[i : i + size] for i in range(0, len(items) - size + 1, size)]
 
 
 def humanize_bytes(count):

@@ -1,4 +1,5 @@
 """Print simple statistics for each column of a CSV file."""
+
 import csv
 import statistics
 import sys

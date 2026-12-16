@@ -2,6 +2,7 @@
 
 Skipped when there is no internet, when ``CT_SKIP_NETWORK=1`` or when GitHub answers with a rate limit (unauthenticated
 callers share 60 requests an hour per address). It never spends anything and writes only to a temporary folder."""
+
 import os
 import shutil
 import socket

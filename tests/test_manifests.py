@@ -99,18 +99,28 @@ class HooksTests(unittest.TestCase):
     def test_hook_commands_run_through_a_shell_and_write_entries(self):
         hooks = self.hooks()
         payloads = {
-            "UserPromptSubmit": {"prompt": "add a search box to the shop page", "cwd": "/x/demo-shop",
-                                 "session_id": "abc", "hook_event_name": "UserPromptSubmit"},
-            "PostToolUse": {"tool_name": "Skill", "tool_input": {"skill": "pdf"}, "cwd": "/x/demo-shop",
-                            "session_id": "abc", "hook_event_name": "PostToolUse"},
+            "UserPromptSubmit": {
+                "prompt": "add a search box to the shop page",
+                "cwd": "/x/demo-shop",
+                "session_id": "abc",
+                "hook_event_name": "UserPromptSubmit",
+            },
+            "PostToolUse": {
+                "tool_name": "Skill",
+                "tool_input": {"skill": "pdf"},
+                "cwd": "/x/demo-shop",
+                "session_id": "abc",
+                "hook_event_name": "PostToolUse",
+            },
         }
         with tempfile.TemporaryDirectory() as data_dir:
             env = dict(os.environ, CLAUDE_PLUGIN_ROOT=str(ROOT), CT_JOURNAL_DIR=data_dir)
             env.pop("CT_JOURNAL", None)
             for event, payload in payloads.items():
                 command = hooks[event][0]["hooks"][0]["command"]
-                result = subprocess.run(command, shell=True, input=json.dumps(payload), env=env,
-                                        capture_output=True, text=True, timeout=30)
+                result = subprocess.run(
+                    command, shell=True, input=json.dumps(payload), env=env, capture_output=True, text=True, timeout=30
+                )
                 self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""), msg=event)
             lines = (Path(data_dir) / "journal.jsonl").read_text(encoding="utf-8").splitlines()
             types = [json.loads(line)["type"] for line in lines]
@@ -121,8 +131,7 @@ class HooksTests(unittest.TestCase):
         command = self.hooks()["UserPromptSubmit"][0]["hooks"][0]["command"]
         for root in (str(ROOT), "/nonexistent-plugin-root"):
             env = dict(os.environ, CLAUDE_PLUGIN_ROOT=root)
-            result = subprocess.run(command, shell=True, input="}{", env=env, capture_output=True, text=True,
-                                    timeout=30)
+            result = subprocess.run(command, shell=True, input="}{", env=env, capture_output=True, text=True, timeout=30)
             self.assertEqual((result.returncode, result.stdout), (0, ""), msg=root)
 
 

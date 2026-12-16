@@ -6,6 +6,7 @@ The page follows the reader's light or dark preference (``prefers-color-scheme``
 
 Usage: ``python3 scripts/report_html.py results.json -o report.html [--lang en|es]``
 """
+
 from __future__ import annotations
 
 import argparse
@@ -22,61 +23,128 @@ import stats  # noqa: E402
 
 UI = {
     "en": {
-        "title": "Comparison report", "lang": "en",
+        "title": "Comparison report",
+        "lang": "en",
         "simulated": "Simulated data: these numbers come from a scripted stand-in for Claude, not from real runs.",
-        "task": "Test task", "model": "Model", "runs_per_arm": "Runs per arm", "verify": "Success means",
+        "task": "Test task",
+        "model": "Model",
+        "runs_per_arm": "Runs per arm",
+        "verify": "Success means",
         "generated": "Generated",
         "results_h": "Results by arm",
-        "success_h": "Success rate", "success_sub": "Success rate: share of runs where the verification command passed (whiskers: 95 % Wilson interval).",
-        "duration_h": "Duration", "duration_sub": "Duration and cost: means per run (whiskers: 95 % bootstrap interval).",
-        "cost_h": "Cost", "cost_sub": "Cost is what Claude reported, in US dollars.",
-        "verdicts_h": "Verdict per candidate", "candidate": "Candidate", "success": "Success", "delta": "vs baseline",
-        "p": "Fisher p", "cost_delta": "Cost change", "time_delta": "Time change", "verdict": "Verdict",
-        "diffs_h": "What each arm changed", "diffs_sub": "One representative run per arm: the outcome shared by most runs, "
-        "closest to the median duration.",
-        "runs_h": "Every run", "arm": "Arm", "run": "Run", "result": "Result", "passed": "passed", "failed": "failed",
-        "duration": "Duration", "cost": "Cost", "tokens": "Tokens in/out", "files": "Files", "lines": "Lines",
-        "error": "Note", "no_changes": "No file changes", "not_run": "not run", "na": "n/a",
-        "baseline": "baseline", "kind_skill": "skill", "kind_plugin": "plugin", "kind_baseline": "nothing installed",
+        "success_h": "Success rate",
+        "success_sub": "Success rate: share of runs where the verification command passed (whiskers: 95 % Wilson interval).",
+        "duration_h": "Duration",
+        "duration_sub": "Duration and cost: means per run (whiskers: 95 % bootstrap interval).",
+        "cost_h": "Cost",
+        "cost_sub": "Cost is what Claude reported, in US dollars.",
+        "verdicts_h": "Verdict per candidate",
+        "candidate": "Candidate",
+        "success": "Success",
+        "delta": "vs baseline",
+        "p": "Fisher p",
+        "cost_delta": "Cost change",
+        "time_delta": "Time change",
+        "verdict": "Verdict",
+        "diffs_h": "What each arm changed",
+        "diffs_sub": "One representative run per arm: the outcome shared by most runs, closest to the median duration.",
+        "runs_h": "Every run",
+        "arm": "Arm",
+        "run": "Run",
+        "result": "Result",
+        "passed": "passed",
+        "failed": "failed",
+        "duration": "Duration",
+        "cost": "Cost",
+        "tokens": "Tokens in/out",
+        "files": "Files",
+        "lines": "Lines",
+        "error": "Note",
+        "no_changes": "No file changes",
+        "not_run": "not run",
+        "na": "n/a",
+        "baseline": "baseline",
+        "kind_skill": "skill",
+        "kind_plugin": "plugin",
+        "kind_baseline": "nothing installed",
         "limits_h": "How to read this",
         "limits": [
             "With a handful of runs, only huge differences can be proven. With N=3 per arm the smallest possible Fisher "
-            "p-value is 0.10, so \"not enough evidence\" is the honest answer to most small trials.",
+            'p-value is 0.10, so "not enough evidence" is the honest answer to most small trials.',
             "The task is small and invented to be representative: a result here does not guarantee the same result on your "
             "real project. Use it to rule candidates in or out, not as a benchmark.",
             "Models are not deterministic. Repeat the trial with more runs before relying on a small difference.",
             "A clean safety scan is a heuristic filter, not a guarantee. Running third-party code is risky: use a container.",
         ],
         "risk": "scan risk",
-        "bottom": "Bottom line", "warnings": "Warnings", "skip": "Skip to the recommendation",
-        "n_note": "N", "diff_baseline": "baseline", "show_runs": "Show the individual runs",
-        "chart_success": "Success rate by arm", "chart_duration": "Mean duration by arm in seconds",
+        "bottom": "Bottom line",
+        "warnings": "Warnings",
+        "skip": "Skip to the recommendation",
+        "n_note": "N",
+        "diff_baseline": "baseline",
+        "show_runs": "Show the individual runs",
+        "chart_success": "Success rate by arm",
+        "chart_duration": "Mean duration by arm in seconds",
         "chart_cost": "Mean cost by arm in US dollars",
         "options_h": "What each option produced",
         "options_sub": "What each option left in the project: diff, changed files, tests and, for design tasks, the "
         "resulting page (scripts disabled).",
-        "tests": "Tests", "tests_na": "no count", "tests_passed": "passed", "tests_failed": "failed",
-        "changed_files": "Changed files", "attempt": "Attempt", "preview": "Preview (no scripts)",
+        "tests": "Tests",
+        "tests_na": "no count",
+        "tests_passed": "passed",
+        "tests_failed": "failed",
+        "changed_files": "Changed files",
+        "attempt": "Attempt",
+        "preview": "Preview (no scripts)",
         "patch_truncated": "The diff was cut when stored (200 KB cap).",
-        "has_scripts": "Contains scripts: they do not run here.", "no_preview": "No preview",
+        "has_scripts": "Contains scripts: they do not run here.",
+        "no_preview": "No preview",
     },
     "es": {
-        "title": "Reporte de comparación", "lang": "es",
+        "title": "Reporte de comparación",
+        "lang": "es",
         "simulated": "Datos simulados: estos números vienen de un Claude de guion, no de corridas reales.",
-        "task": "Tarea de prueba", "model": "Modelo", "runs_per_arm": "Corridas por brazo", "verify": "Éxito significa",
+        "task": "Tarea de prueba",
+        "model": "Modelo",
+        "runs_per_arm": "Corridas por brazo",
+        "verify": "Éxito significa",
         "generated": "Generado",
         "results_h": "Resultados por brazo",
-        "success_h": "Tasa de éxito", "success_sub": "Tasa de éxito: parte de las corridas en que pasó la verificación (líneas: intervalo de Wilson al 95 %).",
-        "duration_h": "Duración", "duration_sub": "Duración y costo: promedios por corrida (líneas: intervalo bootstrap al 95 %).",
-        "cost_h": "Costo", "cost_sub": "El costo es el que reportó Claude, en dólares.",
-        "verdicts_h": "Veredicto por candidato", "candidate": "Candidato", "success": "Éxito", "delta": "vs baseline",
-        "p": "p de Fisher", "cost_delta": "Cambio de costo", "time_delta": "Cambio de tiempo", "verdict": "Veredicto",
-        "diffs_h": "Qué cambió cada brazo", "diffs_sub": "Una corrida representativa por brazo: el resultado que comparte "
+        "success_h": "Tasa de éxito",
+        "success_sub": "Tasa de éxito: parte de las corridas en que pasó la verificación (líneas: intervalo de Wilson al 95 %).",
+        "duration_h": "Duración",
+        "duration_sub": "Duración y costo: promedios por corrida (líneas: intervalo bootstrap al 95 %).",
+        "cost_h": "Costo",
+        "cost_sub": "El costo es el que reportó Claude, en dólares.",
+        "verdicts_h": "Veredicto por candidato",
+        "candidate": "Candidato",
+        "success": "Éxito",
+        "delta": "vs baseline",
+        "p": "p de Fisher",
+        "cost_delta": "Cambio de costo",
+        "time_delta": "Cambio de tiempo",
+        "verdict": "Veredicto",
+        "diffs_h": "Qué cambió cada brazo",
+        "diffs_sub": "Una corrida representativa por brazo: el resultado que comparte "
         "la mayoría, la más cercana a la duración mediana.",
-        "runs_h": "Todas las corridas", "arm": "Brazo", "run": "Corrida", "result": "Resultado", "passed": "pasó",
-        "failed": "falló", "duration": "Duración", "cost": "Costo", "tokens": "Tokens ent./sal.", "files": "Archivos",
-        "lines": "Líneas", "error": "Nota", "no_changes": "Sin cambios en archivos", "not_run": "no se corrió",
-        "na": "n/d", "baseline": "baseline", "kind_skill": "skill", "kind_plugin": "plugin",
+        "runs_h": "Todas las corridas",
+        "arm": "Brazo",
+        "run": "Corrida",
+        "result": "Resultado",
+        "passed": "pasó",
+        "failed": "falló",
+        "duration": "Duración",
+        "cost": "Costo",
+        "tokens": "Tokens ent./sal.",
+        "files": "Archivos",
+        "lines": "Líneas",
+        "error": "Nota",
+        "no_changes": "Sin cambios en archivos",
+        "not_run": "no se corrió",
+        "na": "n/d",
+        "baseline": "baseline",
+        "kind_skill": "skill",
+        "kind_plugin": "plugin",
         "kind_baseline": "nada instalado",
         "limits_h": "Cómo leer esto",
         "limits": [
@@ -88,16 +156,27 @@ UI = {
             "Un escaneo limpio es un filtro heurístico, no una garantía. Correr código de terceros es riesgoso: usa un contenedor.",
         ],
         "risk": "riesgo del escaneo",
-        "bottom": "En resumen", "warnings": "Avisos", "skip": "Ir a la recomendación",
-        "n_note": "N", "diff_baseline": "baseline", "show_runs": "Mostrar cada corrida",
-        "chart_success": "Tasa de éxito por brazo", "chart_duration": "Duración promedio por brazo en segundos",
+        "bottom": "En resumen",
+        "warnings": "Avisos",
+        "skip": "Ir a la recomendación",
+        "n_note": "N",
+        "diff_baseline": "baseline",
+        "show_runs": "Mostrar cada corrida",
+        "chart_success": "Tasa de éxito por brazo",
+        "chart_duration": "Duración promedio por brazo en segundos",
         "chart_cost": "Costo promedio por brazo en dólares",
         "options_h": "Qué produjo cada opción",
         "options_sub": "Lo que cada opción dejó en el proyecto: diff, archivos cambiados, pruebas y, en tareas de diseño, "
         "la página resultante (sin scripts).",
-        "tests": "Pruebas", "tests_na": "sin conteo", "tests_passed": "pasaron", "tests_failed": "fallaron",
-        "changed_files": "Archivos cambiados", "attempt": "Intento", "preview": "Vista previa (sin scripts)",
-        "patch_truncated": "El diff se cortó al guardarlo (tope de 200 KB).", "has_scripts": "Contiene scripts: no se ejecutan aquí.",
+        "tests": "Pruebas",
+        "tests_na": "sin conteo",
+        "tests_passed": "pasaron",
+        "tests_failed": "fallaron",
+        "changed_files": "Archivos cambiados",
+        "attempt": "Intento",
+        "preview": "Vista previa (sin scripts)",
+        "patch_truncated": "El diff se cortó al guardarlo (tope de 200 KB).",
+        "has_scripts": "Contiene scripts: no se ejecutan aquí.",
         "no_preview": "Sin vista previa",
     },
 }
@@ -199,6 +278,7 @@ def fmt_pct(value: float | None, na: str) -> str:
 def nice_step(raw: float) -> float:
     """A tidy tick step (1, 2, 2.5 or 5 times a power of ten) at least as large as ``raw``."""
     import math
+
     if raw <= 0:
         return 1.0
     magnitude = 10 ** math.floor(math.log10(raw))
@@ -224,8 +304,10 @@ def bar_chart(items: list[dict], top: float, label_fmt, aria: str, axis_fmt) -> 
     def y(value: float) -> float:
         return up + plot_h * (1 - min(max(value, 0.0), top) / top)
 
-    parts = [f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(aria, quote=True)}">',
-             f"<title>{escape(aria)}</title>"]
+    parts = [
+        f'<svg class="chart" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(aria, quote=True)}">',
+        f"<title>{escape(aria)}</title>",
+    ]
     for tick in tick_values(top):
         parts.append(f'<line class="grid" x1="{left}" x2="{width - right}" y1="{y(tick):.1f}" y2="{y(tick):.1f}"/>')
         parts.append(f'<text x="{left - 8}" y="{y(tick) + 4:.1f}" text-anchor="end">{escape(axis_fmt(tick))}</text>')
@@ -235,23 +317,29 @@ def bar_chart(items: list[dict], top: float, label_fmt, aria: str, axis_fmt) -> 
         x0 = cx - bar_w / 2
         label = escape(item["label"])
         if len(item["label"]) > max_chars:
-            label = escape(item["label"][:max_chars - 1] + "…")
+            label = escape(item["label"][: max_chars - 1] + "…")
         if item.get("blocked") or item["value"] is None:
             parts.append(f'<rect class="hatch" x="{x0:.1f}" y="{y(0) - 28:.1f}" width="{bar_w:.1f}" height="28" rx="4"/>')
             parts.append(f'<text x="{cx:.1f}" y="{y(0) - 10:.1f}" text-anchor="middle">{escape(item.get("sub", ""))}</text>')
         else:
             top_y = y(item["value"])
-            parts.append(f'<rect class="{item["cls"]}" x="{x0:.1f}" y="{top_y:.1f}" width="{bar_w:.1f}" '
-                         f'height="{max(0.0, y(0) - top_y):.1f}" rx="4"/>')
+            parts.append(
+                f'<rect class="{item["cls"]}" x="{x0:.1f}" y="{top_y:.1f}" width="{bar_w:.1f}" '
+                f'height="{max(0.0, y(0) - top_y):.1f}" rx="4"/>'
+            )
             low, high = item.get("low"), item.get("high")
             label_y = top_y - 7
             if low is not None and high is not None:
                 yl, yh = y(low), y(high)
-                parts.append(f'<path class="whisker" d="M{cx:.1f} {yl:.1f}V{yh:.1f}M{cx - 7:.1f} {yl:.1f}H{cx + 7:.1f}'
-                             f'M{cx - 7:.1f} {yh:.1f}H{cx + 7:.1f}"/>')
+                parts.append(
+                    f'<path class="whisker" d="M{cx:.1f} {yl:.1f}V{yh:.1f}M{cx - 7:.1f} {yl:.1f}H{cx + 7:.1f}'
+                    f'M{cx - 7:.1f} {yh:.1f}H{cx + 7:.1f}"/>'
+                )
                 label_y = min(label_y, yh - 6)
-            parts.append(f'<text class="val" x="{cx:.1f}" y="{max(14.0, label_y):.1f}" text-anchor="middle">'
-                         f'{escape(label_fmt(item))}</text>')
+            parts.append(
+                f'<text class="val" x="{cx:.1f}" y="{max(14.0, label_y):.1f}" text-anchor="middle">'
+                f"{escape(label_fmt(item))}</text>"
+            )
         parts.append(f'<text x="{cx:.1f}" y="{y(0) + 18:.1f}" text-anchor="middle">{label}</text>')
         if item.get("sub") and not (item.get("blocked") or item["value"] is None):
             parts.append(f'<text x="{cx:.1f}" y="{y(0) + 34:.1f}" text-anchor="middle">{escape(item["sub"])}</text>')
@@ -324,8 +412,10 @@ def preview_frame(run: dict, results_dir: Path | None, prefix: str, ui: dict) ->
     if not path.is_file() or not any(a.get("path") == entry for a in outputs.get("artifacts") or []):
         return ""
     src = quote((prefix + "/" if prefix else "") + entry, safe="/")
-    return (f'<iframe class="preview" sandbox="" csp="{escape(IFRAME_CSP)}" referrerpolicy="no-referrer" '
-            f'loading="lazy" title="{escape(ui["preview"])}" src="{escape(src)}"></iframe>')
+    return (
+        f'<iframe class="preview" sandbox="" csp="{escape(IFRAME_CSP)}" referrerpolicy="no-referrer" '
+        f'loading="lazy" title="{escape(ui["preview"])}" src="{escape(src)}"></iframe>'
+    )
 
 
 def render_option_run(arm: dict, run: dict, ui: dict, na: str, results_dir: Path | None, prefix: str) -> str:
@@ -334,16 +424,19 @@ def render_option_run(arm: dict, run: dict, ui: dict, na: str, results_dir: Path
     if tests.get("passed") is None and tests.get("failed") is None:
         tests_text = f"{ui['tests']}: {ui['tests_na']}"
     else:
-        tests_text = (f"{ui['tests']}: {tests.get('passed') or 0} {ui['tests_passed']}, "
-                      f"{tests.get('failed') or 0} {ui['tests_failed']}")
+        tests_text = (
+            f"{ui['tests']}: {tests.get('passed') or 0} {ui['tests_passed']}, {tests.get('failed') or 0} {ui['tests_failed']}"
+        )
     outcome = ui["passed"] if run["success"] else ui["failed"]
     facts = f"{ui['attempt']} #{run['rep']} · {outcome} · {tests_text} · +{run['lines_added']} −{run['lines_removed']}"
     files = outputs.get("changed_files") or []
     files_html = ""
     if files:
-        files_html = (f'<p class="facts">{escape(ui["changed_files"])} ({len(files)})</p><ul class="files">'
-                      + "".join(f"<li><code>{escape(str(f.get('path')))}</code> ({escape(str(f.get('status')))})</li>"
-                                for f in files[:40]) + "</ul>")
+        files_html = (
+            f'<p class="facts">{escape(ui["changed_files"])} ({len(files)})</p><ul class="files">'
+            + "".join(f"<li><code>{escape(str(f.get('path')))}</code> ({escape(str(f.get('status')))})</li>" for f in files[:40])
+            + "</ul>"
+        )
     patch, truncated = read_patch(run, results_dir)
     note = f'<p class="facts">{escape(ui["patch_truncated"])}</p>' if truncated else ""
     frame = ""
@@ -351,8 +444,7 @@ def render_option_run(arm: dict, run: dict, ui: dict, na: str, results_dir: Path
         frame = preview_frame(run, results_dir, prefix, ui) or f'<p class="facts">{escape(ui["no_preview"])}</p>'
         if any(a.get("scripts") for a in outputs.get("artifacts") or []):
             frame += f'<p class="facts">{escape(ui["has_scripts"])}</p>'
-    return (f'<p class="facts">{escape(facts)}</p>{frame}{files_html}{note}'
-            f'{render_diff(patch, ui["no_changes"])}')
+    return f'<p class="facts">{escape(facts)}</p>{frame}{files_html}{note}{render_diff(patch, ui["no_changes"])}'
 
 
 def arm_is_design(outputs: dict) -> bool:
@@ -371,8 +463,11 @@ def render_options(result: dict, ui: dict, na: str, results_dir: Path | None, pr
         main = representative(runs)
         others = [r for r in runs if r is not main]
         body = render_option_run(arm, main, ui, na, results_dir, prefix)
-        more = "".join(f'<details><summary>{escape(ui["attempt"])} #{r["rep"]}</summary>'
-                       f'{render_option_run(arm, r, ui, na, results_dir, prefix)}</details>' for r in others)
+        more = "".join(
+            f"<details><summary>{escape(ui['attempt'])} #{r['rep']}</summary>"
+            f"{render_option_run(arm, r, ui, na, results_dir, prefix)}</details>"
+            for r in others
+        )
         cards.append(f'<div class="option"><h3>{escape(label)}</h3>{body}{more}</div>')
     html = "".join(cards)
     return html, "<iframe" in html
@@ -381,8 +476,7 @@ def render_options(result: dict, ui: dict, na: str, results_dir: Path | None, pr
 # --------------------------------------------------------------------------- page
 
 
-def render(result: dict, lang: str | None = None, results_dir: Path | str | None = None,
-           asset_prefix: str = "") -> str:
+def render(result: dict, lang: str | None = None, results_dir: Path | str | None = None, asset_prefix: str = "") -> str:
     """``results_dir`` is the folder holding results.json; with it the page can show stored diffs and design
     previews. ``asset_prefix`` is the path from the report file to that folder (empty when they are the same)."""
     results_dir = Path(results_dir) if results_dir is not None else None
@@ -402,23 +496,35 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
     success_items, duration_items, cost_items = [], [], []
     for arm in arms:
         s = summaries[arm["name"]]
-        base = {"label": arm["name"], "cls": classes[arm["name"]], "blocked": arm["blocked"],
-                "sub": ui["not_run"] if arm["blocked"] else f"{s['successes']}/{s['n']}"}
-        success_items.append({**base, "value": s["rate"], "low": (s["rate_ci"] or [None, None])[0],
-                              "high": (s["rate_ci"] or [None, None])[1]})
+        base = {
+            "label": arm["name"],
+            "cls": classes[arm["name"]],
+            "blocked": arm["blocked"],
+            "sub": ui["not_run"] if arm["blocked"] else f"{s['successes']}/{s['n']}",
+        }
+        success_items.append(
+            {**base, "value": s["rate"], "low": (s["rate_ci"] or [None, None])[0], "high": (s["rate_ci"] or [None, None])[1]}
+        )
         for target, key in ((duration_items, "duration"), (cost_items, "cost")):
             stat = s[key]
-            target.append({**base, "value": stat["mean"] if stat else None, "low": stat["low"] if stat else None,
-                           "high": stat["high"] if stat else None,
-                           "sub": ui["not_run"] if arm["blocked"] else ("" if stat else na)})
-    success_svg = bar_chart(success_items, 1.0, lambda i: f"{i['value'] * 100:.0f} %", ui["chart_success"],
-                            lambda t: f"{t * 100:.0f} %")
+            target.append(
+                {
+                    **base,
+                    "value": stat["mean"] if stat else None,
+                    "low": stat["low"] if stat else None,
+                    "high": stat["high"] if stat else None,
+                    "sub": ui["not_run"] if arm["blocked"] else ("" if stat else na),
+                }
+            )
+    success_svg = bar_chart(
+        success_items, 1.0, lambda i: f"{i['value'] * 100:.0f} %", ui["chart_success"], lambda t: f"{t * 100:.0f} %"
+    )
     duration_top = 4 * nice_step(max([i["high"] for i in duration_items if i["value"] is not None] or [1.0]) / 4 * 1.08)
     cost_top = 4 * nice_step(max([i["high"] for i in cost_items if i["value"] is not None] or [0.01]) / 4 * 1.08)
-    duration_svg = bar_chart(duration_items, duration_top, lambda i: fmt_seconds(i["value"], na), ui["chart_duration"],
-                             lambda t: f"{t:g}")
-    cost_svg = bar_chart(cost_items, cost_top, lambda i: fmt_usd(i["value"], na), ui["chart_cost"],
-                         lambda t: f"${t:.4g}")
+    duration_svg = bar_chart(
+        duration_items, duration_top, lambda i: fmt_seconds(i["value"], na), ui["chart_duration"], lambda t: f"{t:g}"
+    )
+    cost_svg = bar_chart(cost_items, cost_top, lambda i: fmt_usd(i["value"], na), ui["chart_cost"], lambda t: f"${t:.4g}")
 
     # verdict table
     rows = []
@@ -432,18 +538,24 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
         diff_cell = na if c["rate_diff"] is None else f"{c['rate_diff'] * 100:+.0f} pp"
         p_cell = na if c["p_value"] is None else f"{c['p_value']:.3f}"
         rows.append(
-            f"<tr><td><b>{escape(arm['name'])}</b><span class=\"detail\">{escape(kind_label(arm))} · "
+            f'<tr><td><b>{escape(arm["name"])}</b><span class="detail">{escape(kind_label(arm))} · '
             f"{escape(ui['risk'])}: {escape(arm['risk'])}</span></td>"
-            f"<td class=\"num\">{s['successes']}/{s['n']}</td><td class=\"num\">{escape(diff_cell)}</td>"
-            f"<td class=\"num\">{p_cell}</td>"
-            f"<td class=\"num\">{escape(fmt_pct(c.get('cost_change'), na))}</td>"
-            f"<td class=\"num\">{escape(fmt_pct(c.get('duration_change'), na))}</td>"
-            f"<td><span class=\"tag {c['verdict']}\">{escape(c['label'])}</span>"
-            f"<span class=\"detail\">{escape(detail)}</span></td></tr>")
+            f'<td class="num">{s["successes"]}/{s["n"]}</td><td class="num">{escape(diff_cell)}</td>'
+            f'<td class="num">{p_cell}</td>'
+            f'<td class="num">{escape(fmt_pct(c.get("cost_change"), na))}</td>'
+            f'<td class="num">{escape(fmt_pct(c.get("duration_change"), na))}</td>'
+            f'<td><span class="tag {c["verdict"]}">{escape(c["label"])}</span>'
+            f'<span class="detail">{escape(detail)}</span></td></tr>'
+        )
     verdict_table = (
         '<div class="table-wrap"><table><thead><tr>'
-        + "".join(f"<th>{escape(ui[k])}</th>" for k in ("candidate", "success", "delta", "p", "cost_delta", "time_delta", "verdict"))
-        + "</tr></thead><tbody>" + "".join(rows) + "</tbody></table></div>")
+        + "".join(
+            f"<th>{escape(ui[k])}</th>" for k in ("candidate", "success", "delta", "p", "cost_delta", "time_delta", "verdict")
+        )
+        + "</tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table></div>"
+    )
 
     # diffs
     baseline_arm = next(a for a in arms if a["name"] == "baseline")
@@ -453,9 +565,11 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
         if run is None:
             return ui["not_run"]
         outcome = ui["passed"] if run["success"] else ui["failed"]
-        return (f"#{run['rep']} · {outcome} · {fmt_seconds(run.get('duration_s'), na)} · "
-                f"{fmt_usd(run.get('cost_usd'), na)} · {ui['files']}: {run['files_changed']}, "
-                f"+{run['lines_added']} −{run['lines_removed']}")
+        return (
+            f"#{run['rep']} · {outcome} · {fmt_seconds(run.get('duration_s'), na)} · "
+            f"{fmt_usd(run.get('cost_usd'), na)} · {ui['files']}: {run['files_changed']}, "
+            f"+{run['lines_added']} −{run['lines_removed']}"
+        )
 
     pairs = []
     for arm in arms:
@@ -465,9 +579,10 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
         pairs.append(
             '<div class="pair">'
             f'<div><h3>{escape(ui["diff_baseline"])}</h3><p class="caption">{escape(run_caption(base_run))}</p>'
-            f'{render_diff(base_run["diff"] if base_run else "", ui["no_changes"])}</div>'
+            f"{render_diff(base_run['diff'] if base_run else '', ui['no_changes'])}</div>"
             f'<div><h3>{escape(arm["name"])}</h3><p class="caption">{escape(run_caption(cand_run))}</p>'
-            f'{render_diff(cand_run["diff"] if cand_run else "", ui["no_changes"])}</div></div>')
+            f"{render_diff(cand_run['diff'] if cand_run else '', ui['no_changes'])}</div></div>"
+        )
 
     options_html, has_frame = render_options(result, ui, na, results_dir, asset_prefix)
     csp = f'<meta http-equiv="Content-Security-Policy" content="{escape(PAGE_CSP)}">\n' if has_frame else ""
@@ -478,16 +593,22 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
         for run in arm["runs"]:
             tokens = na if run.get("input_tokens") is None else f"{run['input_tokens']}/{run.get('output_tokens') or 0}"
             run_rows.append(
-                f"<tr><td>{escape(arm['name'])}</td><td class=\"num\">#{run['rep']}</td>"
+                f'<tr><td>{escape(arm["name"])}</td><td class="num">#{run["rep"]}</td>'
                 f"<td>{escape(ui['passed'] if run['success'] else ui['failed'])}</td>"
-                f"<td class=\"num\">{escape(fmt_seconds(run.get('duration_s'), na))}</td>"
-                f"<td class=\"num\">{escape(fmt_usd(run.get('cost_usd'), na))}</td><td class=\"num\">{escape(tokens)}</td>"
-                f"<td class=\"num\">{run['files_changed']}</td><td class=\"num\">+{run['lines_added']} −{run['lines_removed']}</td>"
-                f"<td>{escape(run.get('error') or '')}</td></tr>")
+                f'<td class="num">{escape(fmt_seconds(run.get("duration_s"), na))}</td>'
+                f'<td class="num">{escape(fmt_usd(run.get("cost_usd"), na))}</td><td class="num">{escape(tokens)}</td>'
+                f'<td class="num">{run["files_changed"]}</td><td class="num">+{run["lines_added"]} −{run["lines_removed"]}</td>'
+                f"<td>{escape(run.get('error') or '')}</td></tr>"
+            )
     runs_table = (
         '<div class="table-wrap"><table><thead><tr>'
-        + "".join(f"<th>{escape(ui[k])}</th>" for k in ("arm", "run", "result", "duration", "cost", "tokens", "files", "lines", "error"))
-        + "</tr></thead><tbody>" + "".join(run_rows) + "</tbody></table></div>")
+        + "".join(
+            f"<th>{escape(ui[k])}</th>" for k in ("arm", "run", "result", "duration", "cost", "tokens", "files", "lines", "error")
+        )
+        + "</tr></thead><tbody>"
+        + "".join(run_rows)
+        + "</tbody></table></div>"
+    )
 
     recommendation = analysis["recommendation"]
     rec_class = "callout" if recommendation["action"] == "install" else "callout none"
@@ -501,63 +622,65 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
         (ui["verify"], f"<span><code>{escape(result['verify'])}</code> → exit 0</span>"),
         (ui["generated"], f"<span>{escape(result.get('generated_at', ''))}</span>"),
     ]
-    meta_html = "".join(f'<li class="wide"><b>{escape(k)}</b>{v}</li>' if i == 0 else f"<li><b>{escape(k)}</b>{v}</li>"
-                        for i, (k, v) in enumerate(meta))
+    meta_html = "".join(
+        f'<li class="wide"><b>{escape(k)}</b>{v}</li>' if i == 0 else f"<li><b>{escape(k)}</b>{v}</li>"
+        for i, (k, v) in enumerate(meta)
+    )
     limits = "".join(f"<li>{escape(item)}</li>" for item in ui["limits"])
 
     return f"""<!DOCTYPE html>
-<html lang="{ui['lang']}">
+<html lang="{ui["lang"]}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-{csp}<title>{escape(ui['title'])}: {escape(result['name'])}</title>
+{csp}<title>{escape(ui["title"])}: {escape(result["name"])}</title>
 <style>{CSS}</style>
 </head>
 <body>
-<a class="skip" href="#bottom">{escape(ui['skip'])}</a>
+<a class="skip" href="#bottom">{escape(ui["skip"])}</a>
 <main class="page">
 <header>
-<div class="eyebrow">{escape(ui['title'])}</div>
-<h1>{escape(result['name'])}</h1>
+<div class="eyebrow">{escape(ui["title"])}</div>
+<h1>{escape(result["name"])}</h1>
 {banner}
 <ul class="meta">{meta_html}</ul>
 </header>
 {warnings}
-<p class="{rec_class}">{escape(recommendation['text'])}</p>
+<p class="{rec_class}">{escape(recommendation["text"])}</p>
 <section aria-labelledby="h-results">
-<h2 id="h-results">{escape(ui['results_h'])}</h2>
-<p class="sub">{escape(ui['success_sub'])} {escape(ui['duration_sub'])} {escape(ui['cost_sub'])}</p>
+<h2 id="h-results">{escape(ui["results_h"])}</h2>
+<p class="sub">{escape(ui["success_sub"])} {escape(ui["duration_sub"])} {escape(ui["cost_sub"])}</p>
 <div class="charts">
-<figure><figcaption>{escape(ui['success_h'])}</figcaption>{success_svg}</figure>
-<figure><figcaption>{escape(ui['duration_h'])}</figcaption>{duration_svg}</figure>
-<figure><figcaption>{escape(ui['cost_h'])}</figcaption>{cost_svg}</figure>
+<figure><figcaption>{escape(ui["success_h"])}</figcaption>{success_svg}</figure>
+<figure><figcaption>{escape(ui["duration_h"])}</figcaption>{duration_svg}</figure>
+<figure><figcaption>{escape(ui["cost_h"])}</figcaption>{cost_svg}</figure>
 </div>
 </section>
 <section aria-labelledby="h-verdicts">
-<h2 id="h-verdicts">{escape(ui['verdicts_h'])}</h2>
+<h2 id="h-verdicts">{escape(ui["verdicts_h"])}</h2>
 {verdict_table}
 </section>
 <section aria-labelledby="h-diffs">
-<h2 id="h-diffs">{escape(ui['diffs_h'])}</h2>
-<p class="sub">{escape(ui['diffs_sub'])}</p>
-{''.join(pairs)}
+<h2 id="h-diffs">{escape(ui["diffs_h"])}</h2>
+<p class="sub">{escape(ui["diffs_sub"])}</p>
+{"".join(pairs)}
 </section>
 <section aria-labelledby="h-options">
-<h2 id="h-options">{escape(ui['options_h'])}</h2>
-<p class="sub">{escape(ui['options_sub'])}</p>
+<h2 id="h-options">{escape(ui["options_h"])}</h2>
+<p class="sub">{escape(ui["options_sub"])}</p>
 {options_html}
 </section>
 <section aria-labelledby="h-runs">
-<details><summary id="h-runs">{escape(ui['show_runs'])}</summary>
+<details><summary id="h-runs">{escape(ui["show_runs"])}</summary>
 {runs_table}
 </details>
 </section>
 <section aria-labelledby="h-limits">
-<h2 id="h-limits">{escape(ui['limits_h'])}</h2>
+<h2 id="h-limits">{escape(ui["limits_h"])}</h2>
 <ul class="limits">{limits}</ul>
 </section>
-<p class="bottom" id="bottom"><b>{escape(ui['bottom'])}</b>{escape(recommendation['text'])}</p>
+<p class="bottom" id="bottom"><b>{escape(ui["bottom"])}</b>{escape(recommendation["text"])}</p>
 </main>
 </body>
 </html>

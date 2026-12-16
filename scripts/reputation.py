@@ -28,6 +28,7 @@ you get ``trust: "unknown"`` and a ``status`` that says why.
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,8 +52,8 @@ SCHEMA_VERSION = 1
 # --- thresholds (documented above and in the README) -------------------------------------------------------------
 ESTABLISHED_MIN_STARS = 100
 EMERGING_MIN_STARS = 20
-ACTIVE_DAYS = 365          # a push within 12 months counts as "active"
-STALE_DAYS = 548           # no push for more than 18 months counts as "stale"
+ACTIVE_DAYS = 365  # a push within 12 months counts as "active"
+STALE_DAYS = 548  # no push for more than 18 months counts as "stale"
 CACHE_TTL_SECONDS = 24 * 3600
 TIMEOUT_SECONDS = 5.0
 
@@ -124,8 +125,9 @@ def has_license(license_value: object) -> bool:
     return isinstance(license_value, str) and license_value.strip().lower() not in NO_LICENSE_VALUES
 
 
-def trust_level(stars: object, pushed_at: object, archived: object, license_value: object,
-                official: bool = False, now: datetime | None = None) -> tuple[str, str]:
+def trust_level(
+    stars: object, pushed_at: object, archived: object, license_value: object, official: bool = False, now: datetime | None = None
+) -> tuple[str, str]:
     """Return ``(trust, reason)``. ``stars`` None means there is no data."""
     if official:
         return "official", "official Anthropic source"
@@ -263,8 +265,9 @@ def normalize_payload(payload: object) -> dict:
         "created_at": payload.get("created_at") if isinstance(payload.get("created_at"), str) else None,
         "archived": bool(payload.get("archived")),
         "license": license_name,
-        "owner_type": "Organization" if owner.get("type") == "Organization" else
-                      ("User" if owner.get("type") == "User" else None),
+        "owner_type": "Organization"
+        if owner.get("type") == "Organization"
+        else ("User" if owner.get("type") == "User" else None),
         "open_issues": payload.get("open_issues_count") if isinstance(payload.get("open_issues_count"), int) else None,
     }
 
@@ -276,8 +279,9 @@ def fetch_with_gh(full_name: str, timeout: float) -> dict:
         raise FileNotFoundError("gh is not installed")
     env = {**os.environ, "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
     try:
-        done = subprocess.run([gh, "api", f"repos/{full_name}"], capture_output=True, text=True, timeout=timeout,
-                              env=env, check=False)
+        done = subprocess.run(
+            [gh, "api", f"repos/{full_name}"], capture_output=True, text=True, timeout=timeout, env=env, check=False
+        )
     except subprocess.TimeoutExpired as exc:
         raise OSError("gh timed out") from exc
     if done.returncode != 0:
@@ -295,8 +299,12 @@ def fetch_with_http(full_name: str, timeout: float) -> dict:
     """Public GitHub API, no token."""
     request = urllib.request.Request(
         f"{API_ROOT}/{full_name}",
-        headers={"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
-                 "User-Agent": "critical-thinking-claude"})
+        headers={
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "critical-thinking-claude",
+        },
+    )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed https URL
             return json.loads(response.read().decode("utf-8"))
@@ -328,13 +336,33 @@ def default_fetch(full_name: str, timeout: float = TIMEOUT_SECONDS) -> dict:
 
 
 def empty_info(status: str, detail: str = "", repo: str | None = None) -> dict:
-    return {"repo": repo, "status": status, "detail": detail, "stars": None, "forks": None, "pushed_at": None,
-            "created_at": None, "archived": None, "license": None, "owner_type": None, "open_issues": None,
-            "cached": False}
+    return {
+        "repo": repo,
+        "status": status,
+        "detail": detail,
+        "stars": None,
+        "forks": None,
+        "pushed_at": None,
+        "created_at": None,
+        "archived": None,
+        "license": None,
+        "owner_type": None,
+        "open_issues": None,
+        "cached": False,
+    }
 
 
-def lookup(ref: object, source: object = None, *, fetch: Fetcher | None = None, now: datetime | None = None,
-           use_cache: bool = True, refresh: bool = False, ttl: float = CACHE_TTL_SECONDS, timeout: float = TIMEOUT_SECONDS) -> dict:
+def lookup(
+    ref: object,
+    source: object = None,
+    *,
+    fetch: Fetcher | None = None,
+    now: datetime | None = None,
+    use_cache: bool = True,
+    refresh: bool = False,
+    ttl: float = CACHE_TTL_SECONDS,
+    timeout: float = TIMEOUT_SECONDS,
+) -> dict:
     """Reputation of one repository. Never raises: trouble becomes ``status != "ok"`` and ``trust: "unknown"``.
 
     ``source`` is where the candidate came from (a marketplace name); the official marketplace makes it ``official``
@@ -351,8 +379,7 @@ def lookup(ref: object, source: object = None, *, fetch: Fetcher | None = None, 
     if use_cache and not refresh:
         cached = read_cache(cache_file, now, ttl)
         if cached is not None:
-            return _finish({**empty_info("ok", repo=full_name), **cached, "repo": full_name, "cached": True},
-                           official, now)
+            return _finish({**empty_info("ok", repo=full_name), **cached, "repo": full_name, "cached": True}, official, now)
     fetch = fetch or default_fetch
     try:
         info = {**empty_info("ok", repo=full_name), **normalize_payload(fetch(full_name, timeout))}
@@ -367,8 +394,9 @@ def lookup(ref: object, source: object = None, *, fetch: Fetcher | None = None, 
 
 
 def _finish(info: dict, official: bool, now: datetime) -> dict:
-    trust, reason = trust_level(info.get("stars"), info.get("pushed_at"), info.get("archived"),
-                                info.get("license"), official=official, now=now)
+    trust, reason = trust_level(
+        info.get("stars"), info.get("pushed_at"), info.get("archived"), info.get("license"), official=official, now=now
+    )
     if info["status"] != "ok" and not official:
         reason = f"could not check ({info['status']}): treated as unknown"
     info["trust"], info["trust_reason"], info["official"] = trust, reason, official
@@ -422,9 +450,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="reputation.py",
         description="Stars, activity, license and a trust level (official, established, emerging, unknown, stale) "
-                    "for GitHub repositories. Prints JSON.",
+        "for GitHub repositories. Prints JSON.",
         epilog=f"Cache: {CACHE_TTL_SECONDS // 3600} h in <journal>/cache. Minimum trust for offers: "
-               "CT_MIN_TRUST, config.json or 'emerging'.")
+        "CT_MIN_TRUST, config.json or 'emerging'.",
+    )
     parser.add_argument("repos", nargs="*", help="owner/name or a GitHub URL")
     parser.add_argument("--source", help="where it came from, e.g. claude-plugins-official (marks it official)")
     parser.add_argument("--refresh", action="store_true", help="ignore the cache")

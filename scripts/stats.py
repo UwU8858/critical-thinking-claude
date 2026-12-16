@@ -13,6 +13,7 @@ p-value is 0.1. The verdict says so instead of pretending.
 
 Python 3.10+. Run ``python3 scripts/stats.py results.json`` to print the analysis of a result file.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -82,8 +83,9 @@ def _percentile(sorted_values: list[float], q: float) -> float:
     return sorted_values[lower] + (sorted_values[upper] - sorted_values[lower]) * (position - lower)
 
 
-def bootstrap_mean_ci(values: list[float], iterations: int = BOOTSTRAP_ITERATIONS, seed: int = SEED,
-                      confidence: float = 0.95) -> tuple[float, float, float] | None:
+def bootstrap_mean_ci(
+    values: list[float], iterations: int = BOOTSTRAP_ITERATIONS, seed: int = SEED, confidence: float = 0.95
+) -> tuple[float, float, float] | None:
     """(mean, low, high) with a percentile bootstrap. ``None`` for an empty sample."""
     if not values:
         return None
@@ -93,8 +95,13 @@ def bootstrap_mean_ci(values: list[float], iterations: int = BOOTSTRAP_ITERATION
     return (sum(values) / len(values), _percentile(means, tail), _percentile(means, 1 - tail))
 
 
-def bootstrap_diff_ci(candidate: list[float], baseline: list[float], iterations: int = BOOTSTRAP_ITERATIONS,
-                      seed: int = SEED, confidence: float = 0.95) -> tuple[float, float, float] | None:
+def bootstrap_diff_ci(
+    candidate: list[float],
+    baseline: list[float],
+    iterations: int = BOOTSTRAP_ITERATIONS,
+    seed: int = SEED,
+    confidence: float = 0.95,
+) -> tuple[float, float, float] | None:
     """(difference of means candidate - baseline, low, high); ``None`` if either sample is empty."""
     if not candidate or not baseline:
         return None
@@ -105,8 +112,9 @@ def bootstrap_diff_ci(candidate: list[float], baseline: list[float], iterations:
     return (observed, _percentile(diffs, tail), _percentile(diffs, 1 - tail))
 
 
-def required_n_per_arm(rate_a: float, rate_b: float, n_a: int, n_b: int,
-                       alpha: float = ALPHA, power: float = POWER) -> int | None:
+def required_n_per_arm(
+    rate_a: float, rate_b: float, n_a: int, n_b: int, alpha: float = ALPHA, power: float = POWER
+) -> int | None:
     """Runs per arm needed to detect the observed gap (normal approximation, 80 % power).
 
     Rates are nudged away from 0 and 1 (add half a success and half a failure) so a perfect 3/3 does not
@@ -152,11 +160,10 @@ TEXT = {
         "strength_weak": "weak evidence, N={n}",
         "rec_install": "Recommendation: install {name}; in this test it went from {b_s}/{b_n} to {c_s}/{c_n}{extra} ({strength}).",
         "rec_install_efficiency": "Recommendation: install {name} only if you value efficiency; it passed the same as the baseline "
-                                  "({c_s}/{c_n}){extra} ({strength}).",
+        "({c_s}/{c_n}){extra} ({strength}).",
         "rec_none": "Recommendation: do not install anything for this task; no candidate beat the baseline in this test "
-                    "({strength}).",
-        "rec_worse": "Recommendation: do not install {name}; in this test it went from {b_s}/{b_n} to {c_s}/{c_n} "
-                     "({strength}).",
+        "({strength}).",
+        "rec_worse": "Recommendation: do not install {name}; in this test it went from {b_s}/{b_n} to {c_s}/{c_n} ({strength}).",
         "rec_nothing_ran": "Recommendation: none; no candidate could be run (see the blocked arms).",
     },
     "es": {
@@ -182,9 +189,9 @@ TEXT = {
         "strength_weak": "evidencia débil, N={n}",
         "rec_install": "Recomendación: instala {name}; en esta prueba pasó de {b_s}/{b_n} a {c_s}/{c_n}{extra} ({strength}).",
         "rec_install_efficiency": "Recomendación: instala {name} solo si te importa la eficiencia; acertó igual que el baseline "
-                                  "({c_s}/{c_n}){extra} ({strength}).",
+        "({c_s}/{c_n}){extra} ({strength}).",
         "rec_none": "Recomendación: no instales nada para esta tarea; ningún candidato superó al baseline en esta prueba "
-                    "({strength}).",
+        "({strength}).",
         "rec_worse": "Recomendación: no instales {name}; en esta prueba pasó de {b_s}/{b_n} a {c_s}/{c_n} ({strength}).",
         "rec_nothing_ran": "Recomendación: ninguna; no se pudo correr ningún candidato (revisa los brazos bloqueados).",
     },
@@ -237,11 +244,25 @@ def _relative_change(candidate: float | None, baseline: float | None) -> float |
 def compare_to_baseline(candidate: dict, baseline: dict, lang: str = "en") -> dict:
     """Verdict and supporting numbers for one candidate against the baseline (both from ``arm_summary``)."""
     if candidate["blocked"]:
-        return {"name": candidate["name"], "verdict": "blocked", "label": text(lang, "blocked"),
-                "detail": "", "p_value": None, "rate_diff": None, "need_n": None}
+        return {
+            "name": candidate["name"],
+            "verdict": "blocked",
+            "label": text(lang, "blocked"),
+            "detail": "",
+            "p_value": None,
+            "rate_diff": None,
+            "need_n": None,
+        }
     if candidate["n"] == 0 or baseline["n"] == 0:
-        return {"name": candidate["name"], "verdict": "no_runs", "label": text(lang, "no_runs"),
-                "detail": "", "p_value": None, "rate_diff": None, "need_n": None}
+        return {
+            "name": candidate["name"],
+            "verdict": "no_runs",
+            "label": text(lang, "no_runs"),
+            "detail": "",
+            "p_value": None,
+            "rate_diff": None,
+            "need_n": None,
+        }
 
     n = min(candidate["n"], baseline["n"])
     p_value = fisher_exact_two_sided(candidate["successes"], candidate["n"], baseline["successes"], baseline["n"])
@@ -320,8 +341,7 @@ def recommend(summaries: dict[str, dict], comparisons: list[dict], lang: str = "
     baseline = summaries["baseline"]
     runnable = [c for c in comparisons if c["verdict"] not in ("blocked", "no_runs")]
     if not runnable:
-        return {"action": "none", "candidate": None, "strength": "none",
-                "text": text(lang, "rec_nothing_ran")}
+        return {"action": "none", "candidate": None, "strength": "none", "text": text(lang, "rec_nothing_ran")}
 
     def key(c: dict) -> tuple:
         cost = c.get("cost_change")
@@ -332,23 +352,46 @@ def recommend(summaries: dict[str, dict], comparisons: list[dict], lang: str = "
     n = min(cand["n"], baseline["n"])
     strong = best["verdict"] in ("clear_improvement", "worse")
     strength = text(lang, "strength_strong" if strong else "strength_weak", n=n)
-    numbers = dict(name=best["name"], b_s=baseline["successes"], b_n=baseline["n"],
-                   c_s=cand["successes"], c_n=cand["n"], strength=strength, extra=_extra_phrase(best, lang))
+    numbers = dict(
+        name=best["name"],
+        b_s=baseline["successes"],
+        b_n=baseline["n"],
+        c_s=cand["successes"],
+        c_n=cand["n"],
+        strength=strength,
+        extra=_extra_phrase(best, lang),
+    )
 
     rate_diff = cand["rate"] - baseline["rate"]
     cost_ci = best.get("cost_diff")
     cheaper_for_sure = bool(cost_ci and cost_ci["high"] < 0)
     if rate_diff > 0:
-        return {"action": "install", "candidate": best["name"], "strength": "strong" if strong else "weak",
-                "text": text(lang, "rec_install", **numbers)}
+        return {
+            "action": "install",
+            "candidate": best["name"],
+            "strength": "strong" if strong else "weak",
+            "text": text(lang, "rec_install", **numbers),
+        }
     if rate_diff == 0 and cheaper_for_sure:
-        return {"action": "optional", "candidate": best["name"], "strength": "weak",
-                "text": text(lang, "rec_install_efficiency", **numbers)}
+        return {
+            "action": "optional",
+            "candidate": best["name"],
+            "strength": "weak",
+            "text": text(lang, "rec_install_efficiency", **numbers),
+        }
     if rate_diff < 0 and len(runnable) == 1:
-        return {"action": "none", "candidate": best["name"], "strength": "strong" if strong else "weak",
-                "text": text(lang, "rec_worse", **numbers)}
-    return {"action": "none", "candidate": None, "strength": "strong" if strong else "weak",
-            "text": text(lang, "rec_none", strength=strength)}
+        return {
+            "action": "none",
+            "candidate": best["name"],
+            "strength": "strong" if strong else "weak",
+            "text": text(lang, "rec_worse", **numbers),
+        }
+    return {
+        "action": "none",
+        "candidate": None,
+        "strength": "strong" if strong else "weak",
+        "text": text(lang, "rec_none", strength=strength),
+    }
 
 
 def analyze(result: dict, lang: str | None = None) -> dict:
@@ -358,8 +401,9 @@ def analyze(result: dict, lang: str | None = None) -> dict:
     summaries = {a["name"]: arm_summary(a) for a in arms}
     if "baseline" not in summaries:
         raise ValueError("the result has no arm named 'baseline'")
-    comparisons = [compare_to_baseline(summaries[a["name"]], summaries["baseline"], lang)
-                   for a in arms if a["name"] != "baseline"]
+    comparisons = [
+        compare_to_baseline(summaries[a["name"]], summaries["baseline"], lang) for a in arms if a["name"] != "baseline"
+    ]
     recommendation = recommend(summaries, comparisons, lang)
     public = {name: {k: v for k, v in s.items() if not k.startswith("_")} for name, s in summaries.items()}
     return {

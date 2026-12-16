@@ -21,7 +21,7 @@ class HumanizeBytesTests(unittest.TestCase):
         self.assertEqual(humanize_bytes(12), "12 B")
         self.assertEqual(humanize_bytes(1024), "1 KB")
         self.assertEqual(humanize_bytes(1536), "1.5 KB")
-        self.assertEqual(humanize_bytes(5 * 1024 ** 2), "5 MB")
+        self.assertEqual(humanize_bytes(5 * 1024**2), "5 MB")
 
 
 class ParseDurationTests(unittest.TestCase):

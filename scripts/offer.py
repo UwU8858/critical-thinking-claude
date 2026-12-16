@@ -35,6 +35,7 @@ candidate left after the safety scan, and the exit codes of ``compare.py`` for `
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -116,18 +117,27 @@ def reputation_record(item: dict, min_trust: str) -> tuple[dict, str | None]:
     ref = item.get("repo") or item.get("url") or item.get("source")
     source = item.get("marketplace") or item.get("source")
     info = reputation.lookup(ref, source)
-    record = {"repo": info.get("repo"), "stars": info.get("stars"), "pushed_at": info.get("pushed_at"),
-              "license": info.get("license"), "owner_type": info.get("owner_type"),
-              "trust": info.get("trust", "unknown"), "trust_reason": info.get("trust_reason"),
-              "installed": installed}
+    record = {
+        "repo": info.get("repo"),
+        "stars": info.get("stars"),
+        "pushed_at": info.get("pushed_at"),
+        "license": info.get("license"),
+        "owner_type": info.get("owner_type"),
+        "trust": info.get("trust", "unknown"),
+        "trust_reason": info.get("trust_reason"),
+        "installed": installed,
+    }
     if installed or reputation.meets_minimum(record["trust"], min_trust):
         return record, None
-    return record, (f"trust is {record['trust']} ({record['trust_reason']}); the minimum to offer is {min_trust}. "
-                    "Ask for it explicitly to see it")
+    return record, (
+        f"trust is {record['trust']} ({record['trust_reason']}); the minimum to offer is {min_trust}. "
+        "Ask for it explicitly to see it"
+    )
 
 
-def prepare_candidates(raw: object, offer_dir: Path, min_trust: str = reputation.DEFAULT_MIN_TRUST
-                       ) -> tuple[list[dict], list[dict], list[dict]]:
+def prepare_candidates(
+    raw: object, offer_dir: Path, min_trust: str = reputation.DEFAULT_MIN_TRUST
+) -> tuple[list[dict], list[dict], list[dict]]:
     """Returns (arms for trial.json, candidate records for the offer, excluded records)."""
     if not isinstance(raw, list) or not raw:
         raise OfferError("'candidates' must be a non-empty list")
@@ -139,9 +149,15 @@ def prepare_candidates(raw: object, offer_dir: Path, min_trust: str = reputation
         if not isinstance(item, dict):
             continue
         name = journal.clean_text(item.get("name"), 80) or "candidate"
-        record = {"name": name, "kind": None, "source": journal.clean_text(item.get("source"), 200),
-                  "url": journal.clean_text(item.get("url"), 300), "risk": None, "score": None,
-                  "scanned": False}  # null until scan_skill.py has really looked at it
+        record = {
+            "name": name,
+            "kind": None,
+            "source": journal.clean_text(item.get("source"), 200),
+            "url": journal.clean_text(item.get("url"), 300),
+            "risk": None,
+            "score": None,
+            "scanned": False,
+        }  # null until scan_skill.py has really looked at it
         rep_fields, rep_reason = reputation_record(item, min_trust)
         record.update(rep_fields)
         path = Path(str(item.get("path", ""))).expanduser()
@@ -168,8 +184,10 @@ def prepare_candidates(raw: object, offer_dir: Path, min_trust: str = reputation
         if scan["risk"] == "high":
             reason = "scan_skill.py reported high risk; it never enters an offer"
             if record.get("trust") == "official":
-                reason += (". This one comes from an official source, so it is probably a false positive "
-                           "(documentation or a code-review rule): read the findings before ruling it out")
+                reason += (
+                    ". This one comes from an official source, so it is probably a false positive "
+                    "(documentation or a code-review rule): read the findings before ruling it out"
+                )
             excluded.append({**record, "reason": reason})
             continue
         folder = safepath.slug(name, used, "candidate")
@@ -208,9 +226,17 @@ def create(data: dict, model: str, repetitions: int, min_trust: str | None = Non
     try:
         write_seed(offer_dir, data)
         arms, records, excluded = prepare_candidates(data.get("candidates"), offer_dir, min_trust)
-        trial = {"name": task[:80], "offer_id": offer_id, "task": prompt.strip(), "kind": kind, "seed_dir": "seed",
-                 "verify": verify.strip(), "repetitions": repetitions, "model": model,
-                 "arms": [{"name": "baseline"}] + arms}
+        trial = {
+            "name": task[:80],
+            "offer_id": offer_id,
+            "task": prompt.strip(),
+            "kind": kind,
+            "seed_dir": "seed",
+            "verify": verify.strip(),
+            "repetitions": repetitions,
+            "model": model,
+            "arms": [{"name": "baseline"}] + arms,
+        }
         if kind == "design":
             trial["entry"] = data.get("entry")
         trial_path = offer_dir / "trial.json"
@@ -227,15 +253,32 @@ def create(data: dict, model: str, repetitions: int, min_trust: str | None = Non
 
     now = journal.now_iso()
     entry = {
-        "v": journal.SCHEMA_VERSION, "ts": now, "type": "offer", "id": offer_id, "status": "pending",
-        "created_at": now, "updated_at": now,
+        "v": journal.SCHEMA_VERSION,
+        "ts": now,
+        "type": "offer",
+        "id": offer_id,
+        "status": "pending",
+        "created_at": now,
+        "updated_at": now,
         "project": journal.project_name(data.get("project") or data.get("cwd")),
-        "task": task, "task_kind": kind, "model": model, "repetitions": repetitions, "min_trust": min_trust,
-        "candidates": records, "excluded": excluded,
-        "estimate": {"runs": estimate["runs"], "approx_cost_per_run_usd": estimate["approx_cost_per_run_usd"],
-                     "approx_total_usd": estimate["approx_total_usd"]},
-        "trial_path": journal.data_ref(trial_path), "results_path": None, "progress_path": None, "report_path": None,
-        "measured_cost_usd": None, "error": None,
+        "task": task,
+        "task_kind": kind,
+        "model": model,
+        "repetitions": repetitions,
+        "min_trust": min_trust,
+        "candidates": records,
+        "excluded": excluded,
+        "estimate": {
+            "runs": estimate["runs"],
+            "approx_cost_per_run_usd": estimate["approx_cost_per_run_usd"],
+            "approx_total_usd": estimate["approx_total_usd"],
+        },
+        "trial_path": journal.data_ref(trial_path),
+        "results_path": None,
+        "progress_path": None,
+        "report_path": None,
+        "measured_cost_usd": None,
+        "error": None,
     }
     journal.append_jsonl(journal.OFFERS_FILE, entry)
     return entry
@@ -250,8 +293,7 @@ def candidate_label(candidate: dict) -> str:
 
 def offer_message(entry: dict) -> str:
     names = ", ".join(candidate_label(c) for c in entry["candidates"])
-    return (f"Found {names} for this. Want to see the difference? "
-            f"It costs about ${entry['estimate']['approx_total_usd']:.2f}")
+    return f"Found {names} for this. Want to see the difference? It costs about ${entry['estimate']['approx_total_usd']:.2f}"
 
 
 def dump(obj: object) -> None:
@@ -276,14 +318,21 @@ def trial_file(entry: dict) -> Path:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="offer.py", description="Offers to compare a candidate against plain Claude.",
-                                     epilog="Data lives in ~/.critical-thinking/ (override: CT_JOURNAL_DIR).")
+    parser = argparse.ArgumentParser(
+        prog="offer.py",
+        description="Offers to compare a candidate against plain Claude.",
+        epilog="Data lives in ~/.critical-thinking/ (override: CT_JOURNAL_DIR).",
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     create_p = sub.add_parser("create", help="create an offer from JSON on stdin")
     create_p.add_argument("--model", default=compare.DEFAULT_MODEL, help="model for the trial (default: haiku)")
-    create_p.add_argument("--min-trust", choices=reputation.TRUST_LEVELS, default=None,
-                          help="lowest trust level that may be offered (default: CT_MIN_TRUST, config.json or 'emerging'); "
-                               "use 'stale' to offer everything")
+    create_p.add_argument(
+        "--min-trust",
+        choices=reputation.TRUST_LEVELS,
+        default=None,
+        help="lowest trust level that may be offered (default: CT_MIN_TRUST, config.json or 'emerging'); "
+        "use 'stale' to offer everything",
+    )
     create_p.add_argument("--repetitions", type=int, default=compare.DEFAULT_REPETITIONS, help="runs per option (default 3)")
     list_p = sub.add_parser("list", help="latest state of every offer, newest first")
     list_p.add_argument("--status", choices=journal.OFFER_STATUSES)
@@ -295,8 +344,12 @@ def build_parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run", help="run the offer's trial: without --yes only prints the estimate")
     run.add_argument("id")
     run.add_argument("--yes", action="store_true", help="confirm and run (spends API credit)")
-    run.add_argument("--budget-per-run", type=float, default=None,
-                     help="hard cap per run, passed to claude --max-budget-usd (default: as compare.py)")
+    run.add_argument(
+        "--budget-per-run",
+        type=float,
+        default=None,
+        help="hard cap per run, passed to claude --max-budget-usd (default: as compare.py)",
+    )
     return parser
 
 
@@ -310,12 +363,20 @@ def main(argv: list[str] | None = None) -> int:
             if not 1 <= args.repetitions <= 50:
                 raise OfferError("--repetitions must be between 1 and 50")
             entry = create(journal.read_stdin_json(), args.model, args.repetitions, args.min_trust)
-            dump({"ok": True, "kind": "comparison-offer", "offer": entry, "message": offer_message(entry),
-                  "run_command": f"offer.py run {entry['id']} --yes", "dismiss_command": f"offer.py dismiss {entry['id']}"})
+            dump(
+                {
+                    "ok": True,
+                    "kind": "comparison-offer",
+                    "offer": entry,
+                    "message": offer_message(entry),
+                    "run_command": f"offer.py run {entry['id']} --yes",
+                    "dismiss_command": f"offer.py dismiss {entry['id']}",
+                }
+            )
             return 0
         if args.command == "list":
             offers = [o for o in reversed(journal.read_offers()) if not args.status or o.get("status") == args.status]
-            dump({"schema_version": 1, "kind": "offer-list", "total": len(offers), "offers": offers[:max(0, args.limit)]})
+            dump({"schema_version": 1, "kind": "offer-list", "total": len(offers), "offers": offers[: max(0, args.limit)]})
             return 0
         entry = find(args.id)
         if args.command == "show":

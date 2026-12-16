@@ -59,8 +59,14 @@ class OutputsTests(CompareBase):
     def test_design_trial_copies_only_web_files_and_never_follows_links(self):
         secret = self.tmp / "secret.html"
         secret.write_text("<p>PRIVATE</p>", encoding="utf-8")
-        files = {"index.html": PAGE, "style.css": "h1{color:red}", "logo.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
-                 "app.js": "alert(1)", "run.sh": "echo hi", "nested/page.html": "<p>x</p>"}
+        files = {
+            "index.html": PAGE,
+            "style.css": "h1{color:red}",
+            "logo.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>",
+            "app.js": "alert(1)",
+            "run.sh": "echo hi",
+            "nested/page.html": "<p>x</p>",
+        }
         env = {"FAKE_CLAUDE_FILES_IF_SOLVES": json.dumps(files), "FAKE_CLAUDE_SYMLINK": json.dumps({"leak.html": str(secret)})}
         results, data = self.run_full(env=env, repetitions=1, kind="design", entry="index.html")
         self.assertEqual((data["task_kind"], data["entry"]), ("design", "index.html"))
@@ -100,8 +106,9 @@ class OutputsTests(CompareBase):
         self.assertIn("storage_error", run["outputs"])
 
     def test_arm_names_cannot_escape_the_results_folder(self):
-        trial = self.write_trial([{"name": "baseline"}, {"name": "../../evil", "kind": "skill", "path": str(FIXTURES / "helper-skill")}],
-                                 repetitions=1)
+        trial = self.write_trial(
+            [{"name": "baseline"}, {"name": "../../evil", "kind": "skill", "path": str(FIXTURES / "helper-skill")}], repetitions=1
+        )
         self.assertEqual(self.cli(trial, "--yes", "--no-record")[0], 0)
         data = json.loads((self.tmp / "results" / "results.json").read_text(encoding="utf-8"))
         self.assertEqual(data["arms"][1]["dir"], "evil")
@@ -109,8 +116,12 @@ class OutputsTests(CompareBase):
         self.assertFalse((self.tmp.parent / "evil").exists())
 
     def test_the_report_ignores_malicious_paths_in_results(self):
-        results, data = self.run_full(env={"FAKE_CLAUDE_FILES_IF_SOLVES": json.dumps({"index.html": PAGE})},
-                                      repetitions=1, kind="design", entry="index.html")
+        results, data = self.run_full(
+            env={"FAKE_CLAUDE_FILES_IF_SOLVES": json.dumps({"index.html": PAGE})},
+            repetitions=1,
+            kind="design",
+            entry="index.html",
+        )
         secret = self.tmp / "secret.html"
         secret.write_text("<p>PRIVATE</p>", encoding="utf-8")
         out = data["arms"][1]["runs"][0]["outputs"]
@@ -139,9 +150,15 @@ class OutputsTests(CompareBase):
             return 0, json.dumps({"type": "result", "is_error": False, "total_cost_usd": 0.25}), ""
 
         compare.run_trial(trial, claude_cmd=["claude"], runner=runner, out_dir=out_dir)
-        self.assertEqual([(p["state"], p["runs_done"], p["current"]["arm"], p["current"]["rep"]) for p in seen],
-                         [("running", 0, "baseline", 1), ("running", 1, "helper-skill", 1),
-                          ("running", 2, "baseline", 2), ("running", 3, "helper-skill", 2)])
+        self.assertEqual(
+            [(p["state"], p["runs_done"], p["current"]["arm"], p["current"]["rep"]) for p in seen],
+            [
+                ("running", 0, "baseline", 1),
+                ("running", 1, "helper-skill", 1),
+                ("running", 2, "baseline", 2),
+                ("running", 3, "helper-skill", 2),
+            ],
+        )
         self.assertEqual([p["cost_usd_so_far"] for p in seen], [0.0, 0.25, 0.5, 0.75])
         final = json.loads((out_dir / "progress.json").read_text(encoding="utf-8"))
         self.assertEqual((final["state"], final["runs_done"], final["runs_total"], final["current"]), ("done", 4, 4, None))
@@ -166,6 +183,7 @@ class OutputsTests(CompareBase):
 class SafePathTests(unittest.TestCase):
     def test_rejects_traversal_absolute_and_links(self):
         import tempfile
+
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw) / "root"
             root.mkdir()

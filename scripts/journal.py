@@ -17,6 +17,7 @@ code is always 0, so a broken journal can never break a Claude Code session.
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,13 +52,15 @@ OWN_SKILLS = ("critical-thinking", "ct-profile")  # do not count as "covering" a
 # --------------------------------------------------------------------------- privacy
 
 _REDACTIONS: list[tuple[re.Pattern[str], str]] = [
-    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"),
-     "[REDACTED_PRIVATE_KEY]"),
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"), "[REDACTED_PRIVATE_KEY]"),
     (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/:@]+:[^\s/@]+@"), r"\1[REDACTED]@"),
-    (re.compile(
-        r"(?i)\b([A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passwd|password|pwd|credential|"
-        r"authorization)[A-Za-z0-9_.-]*)\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;]+)"),
-     r"\1=[REDACTED]"),
+    (
+        re.compile(
+            r"(?i)\b([A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passwd|password|pwd|credential|"
+            r"authorization)[A-Za-z0-9_.-]*)\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+        ),
+        r"\1=[REDACTED]",
+    ),
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [REDACTED]"),
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}"), "[REDACTED_JWT]"),
     (re.compile(r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}"), "[REDACTED_KEY]"),
@@ -71,8 +74,7 @@ _REDACTIONS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(?:npm|hf)_[A-Za-z0-9]{30,}"), "[REDACTED_KEY]"),
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[EMAIL]"),
     # Long opaque strings that mix letters and digits (hex digests, random tokens).
-    (re.compile(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b"),
-     "[REDACTED_SECRET]"),
+    (re.compile(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b"), "[REDACTED_SECRET]"),
 ]
 
 
@@ -116,8 +118,11 @@ def ensure_root() -> Path:
             return root
         if mode & 0o077 and root not in _WARNED:
             _WARNED.add(root)
-            print(f"critical-thinking: {root} is readable by other users (mode {mode:o}); "
-                  "consider: chmod 700 on it. Left unchanged.", file=sys.stderr)
+            print(
+                f"critical-thinking: {root} is readable by other users (mode {mode:o}); "
+                "consider: chmod 700 on it. Left unchanged.",
+                file=sys.stderr,
+            )
         return root
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
@@ -294,16 +299,18 @@ def build_recommendation_entry(data: dict) -> dict:
     for option in (data.get("options") or [])[:5]:
         if not isinstance(option, dict):
             continue
-        options.append({
-            "name": clean_text(option.get("name"), 120),
-            "kind": clean_text(option.get("kind"), 40),  # skill | plugin | repository
-            "source": clean_text(option.get("source"), 200),
-            "url": clean_text(option.get("url"), 300),
-            "signal": clean_text(option.get("signal"), 200),
-            "risk": clean_text(option.get("risk"), 20),  # none | low | medium | high
-            "why": clean_text(option.get("why"), 300),
-            "evidence": clean_text(option.get("evidence"), 300),  # optional: result of a comparison trial
-        })
+        options.append(
+            {
+                "name": clean_text(option.get("name"), 120),
+                "kind": clean_text(option.get("kind"), 40),  # skill | plugin | repository
+                "source": clean_text(option.get("source"), 200),
+                "url": clean_text(option.get("url"), 300),
+                "signal": clean_text(option.get("signal"), 200),
+                "risk": clean_text(option.get("risk"), 20),  # none | low | medium | high
+                "why": clean_text(option.get("why"), 300),
+                "evidence": clean_text(option.get("evidence"), 300),  # optional: result of a comparison trial
+            }
+        )
         # Since 0.4.0 (optional, added only when given): reputation of a repository, see reputation.py
         stars = option.get("stars")
         if isinstance(stars, int) and not isinstance(stars, bool) and stars >= 0:
@@ -327,13 +334,15 @@ def build_recommendation_entry(data: dict) -> dict:
 
 # --------------------------------------------------------------------------- analysis
 
-STOPWORDS = frozenset("""
+STOPWORDS = frozenset(
+    """
 a an the and or but if then else for to of in on at by with from as is are was were be been it its this that
 these those i me my we our you your can could should would will do does did not no yes please just also
 into out up down about over under more most some any all each how what why when where which who
 el la los las un una unos unas y o pero si para por de del en con sin como es son fue ser que esto esta
 este estos estas mi mis tu tus nuestro quiero necesito puedes puedo hay lo le se al muy mas más
-""".split())
+""".split()
+)
 
 # name -> (legacy keyword set, suggestion). Detection itself lives in classify.py (accents, stems, phrases, weights).
 CATEGORIES: dict[str, tuple[set[str], str]] = {name: (set(), text) for name, text in classify.SUGGESTIONS.items()}
@@ -384,8 +393,12 @@ def summarize(entries: list[dict], days: int | None = None, top: int = 10) -> di
 
     total = len(prompts)
     gaps = [
-        {"category": cat, "prompts_without_skill": count, "suggestion": CATEGORIES[cat][1],
-         "search_terms": list(classify.SEARCH_TERMS.get(cat, ())[:2])}
+        {
+            "category": cat,
+            "prompts_without_skill": count,
+            "suggestion": CATEGORIES[cat][1],
+            "search_terms": list(classify.SEARCH_TERMS.get(cat, ())[:2]),
+        }
         for cat, count in uncovered.most_common()
         if count >= 3
     ][:top]
@@ -472,8 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     export = sub.add_parser("export", help="print the raw journal")
     export.add_argument("--format", choices=("json", "jsonl"), default="json")
-    export.add_argument("--anonymize", action="store_true",
-                        help="drop task text and hash project names (safer to share)")
+    export.add_argument("--anonymize", action="store_true", help="drop task text and hash project names (safer to share)")
     export.add_argument("--output", help="write to this file instead of stdout")
     export.add_argument("--json", action="store_true", help="accepted for symmetry; output is always JSON")
     return parser
@@ -514,8 +526,14 @@ def main(argv: list[str] | None = None) -> int:
         text = " ".join(args.text) if args.text else sys.stdin.read(MAX_STDIN)
         categories = classify.categorize(text)
         real = [c for c in categories if c != "other"]
-        dump({"schema_version": SCHEMA_VERSION, "kind": "task-category", "categories": categories,
-              "search_terms": classify.search_terms(real)})
+        dump(
+            {
+                "schema_version": SCHEMA_VERSION,
+                "kind": "task-category",
+                "categories": categories,
+                "search_terms": classify.search_terms(real),
+            }
+        )
         return 0
     if args.command == "summary":
         dump(summarize(read_jsonl(JOURNAL_FILE), days=args.days, top=max(1, args.top)))

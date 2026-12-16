@@ -22,9 +22,17 @@ def iso(days_ago):
 
 
 def payload(stars=250, pushed=10, archived=False, license="MIT", owner="Organization", **extra):
-    data = {"full_name": "acme/tool", "stargazers_count": stars, "forks_count": 7, "pushed_at": iso(pushed),
-            "created_at": iso(900), "archived": archived, "open_issues_count": 4,
-            "license": {"spdx_id": license} if license else None, "owner": {"login": "acme", "type": owner}}
+    data = {
+        "full_name": "acme/tool",
+        "stargazers_count": stars,
+        "forks_count": 7,
+        "pushed_at": iso(pushed),
+        "created_at": iso(900),
+        "archived": archived,
+        "open_issues_count": 4,
+        "license": {"spdx_id": license} if license else None,
+        "owner": {"login": "acme", "type": owner},
+    }
     data.update(extra)
     return data
 
@@ -58,15 +66,33 @@ class Base(unittest.TestCase):
 
 class RefTests(unittest.TestCase):
     def test_parse_repo_ref(self):
-        ok = {"owner/name": "owner/name", "https://github.com/owner/name": "owner/name",
-              "https://github.com/owner/name/": "owner/name", "https://github.com/owner/name.git": "owner/name",
-              "https://github.com/owner/name/tree/main/skills/x": "owner/name", "git@github.com:owner/name.git": "owner/name",
-              "github.com/owner/name": "owner/name", "  anthropics/claude-code ": "anthropics/claude-code",
-              "a-b/c.d_e": "a-b/c.d_e"}
+        ok = {
+            "owner/name": "owner/name",
+            "https://github.com/owner/name": "owner/name",
+            "https://github.com/owner/name/": "owner/name",
+            "https://github.com/owner/name.git": "owner/name",
+            "https://github.com/owner/name/tree/main/skills/x": "owner/name",
+            "git@github.com:owner/name.git": "owner/name",
+            "github.com/owner/name": "owner/name",
+            "  anthropics/claude-code ": "anthropics/claude-code",
+            "a-b/c.d_e": "a-b/c.d_e",
+        }
         for text, want in ok.items():
             self.assertEqual(rp.parse_repo_ref(text), want, text)
-        for bad in ("", "name", "example", "https://example.org/owner/name", "a/b/c", "../x", "a/..", None, 5,
-                    "https://gitlab.com/owner/name", "-a/b", "a b/c"):
+        for bad in (
+            "",
+            "name",
+            "example",
+            "https://example.org/owner/name",
+            "a/b/c",
+            "../x",
+            "a/..",
+            None,
+            5,
+            "https://gitlab.com/owner/name",
+            "-a/b",
+            "a b/c",
+        ):
             self.assertIsNone(rp.parse_repo_ref(bad), bad)
 
     def test_official_sources(self):
@@ -95,7 +121,7 @@ class TrustTests(unittest.TestCase):
 
     def test_boundaries_of_activity(self):
         self.assertEqual(self.trust(500, pushed_days=365), "established")
-        self.assertEqual(self.trust(500, pushed_days=366), "unknown")   # idle 12 to 18 months: not offered
+        self.assertEqual(self.trust(500, pushed_days=366), "unknown")  # idle 12 to 18 months: not offered
         self.assertEqual(self.trust(500, pushed_days=548), "unknown")
         self.assertEqual(self.trust(500, pushed_days=549), "stale")
         self.assertEqual(self.trust(30, pushed_days=400), "unknown")
@@ -125,16 +151,17 @@ class TrustTests(unittest.TestCase):
         self.assertFalse(rp.meets_minimum(None, "emerging"))
 
     def test_thresholds_are_the_documented_ones(self):
-        self.assertEqual((rp.ESTABLISHED_MIN_STARS, rp.EMERGING_MIN_STARS, rp.ACTIVE_DAYS, rp.STALE_DAYS),
-                         (100, 20, 365, 548))
+        self.assertEqual((rp.ESTABLISHED_MIN_STARS, rp.EMERGING_MIN_STARS, rp.ACTIVE_DAYS, rp.STALE_DAYS), (100, 20, 365, 548))
         self.assertEqual((rp.CACHE_TTL_SECONDS, rp.TIMEOUT_SECONDS), (86400, 5.0))
 
 
 class LookupTests(Base):
     def test_ok_answer_has_every_field(self):
         info, fetch = self.look(payload(stars=1234, license="Apache-2.0", owner="User", archived=False))
-        self.assertEqual((info["status"], info["stars"], info["forks"], info["archived"], info["license"]),
-                         ("ok", 1234, 7, False, "Apache-2.0"))
+        self.assertEqual(
+            (info["status"], info["stars"], info["forks"], info["archived"], info["license"]),
+            ("ok", 1234, 7, False, "Apache-2.0"),
+        )
         self.assertEqual((info["owner_type"], info["open_issues"], info["trust"]), ("User", 4, "established"))
         self.assertEqual(info["pushed_at"], iso(10))
         self.assertEqual(info["created_at"], iso(900))
@@ -173,8 +200,12 @@ class LookupTests(Base):
         self.assertEqual((info["status"], info["trust"]), ("unreachable", "official"))
 
     def test_no_internet_is_unknown_not_a_crash(self):
-        for error in (urllib.error.URLError("offline"), OSError("no route"), TimeoutError("slow"),
-                      rp.FetchError("unreachable", "x")):
+        for error in (
+            urllib.error.URLError("offline"),
+            OSError("no route"),
+            TimeoutError("slow"),
+            rp.FetchError("unreachable", "x"),
+        ):
             info, _ = self.look(error, use_cache=False)
             self.assertEqual(info["trust"], "unknown", error)
             self.assertIsNone(info["stars"])
@@ -232,8 +263,10 @@ class HttpTests(unittest.TestCase):
     def test_request_has_a_timeout_and_no_token(self):
         fake = mock.MagicMock()
         fake.__enter__.return_value.read.return_value = json.dumps(payload()).encode()
-        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "secret-token"}), \
-                mock.patch.object(rp.urllib.request, "urlopen", return_value=fake) as urlopen:
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_TOKEN": "secret-token"}),
+            mock.patch.object(rp.urllib.request, "urlopen", return_value=fake) as urlopen,
+        ):
             self.assertEqual(rp.fetch_with_http("a/b", 5.0)["stargazers_count"], 250)
         request = urlopen.call_args.args[0]
         self.assertEqual(urlopen.call_args.kwargs["timeout"], 5.0)
@@ -246,41 +279,53 @@ class GhTests(unittest.TestCase):
         return mock.Mock(returncode=code, stdout=out, stderr=err)
 
     def test_gh_is_used_first_and_http_is_the_fallback(self):
-        with mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"), \
-                mock.patch.object(rp.subprocess, "run", return_value=self.done(0, json.dumps(payload(stars=77)))) as run, \
-                mock.patch.object(rp, "fetch_with_http") as http:
+        with (
+            mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"),
+            mock.patch.object(rp.subprocess, "run", return_value=self.done(0, json.dumps(payload(stars=77)))) as run,
+            mock.patch.object(rp, "fetch_with_http") as http,
+        ):
             self.assertEqual(rp.default_fetch("a/b", 5.0)["stargazers_count"], 77)
         http.assert_not_called()
         self.assertEqual(run.call_args.args[0][1:], ["api", "repos/a/b"])
         self.assertEqual(run.call_args.kwargs["timeout"], 5.0)
-        with mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"), \
-                mock.patch.object(rp.subprocess, "run", return_value=self.done(1, "", "gh auth login")), \
-                mock.patch.object(rp, "fetch_with_http", return_value=payload(stars=5)) as http:
+        with (
+            mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"),
+            mock.patch.object(rp.subprocess, "run", return_value=self.done(1, "", "gh auth login")),
+            mock.patch.object(rp, "fetch_with_http", return_value=payload(stars=5)) as http,
+        ):
             self.assertEqual(rp.default_fetch("a/b", 5.0)["stargazers_count"], 5)
         http.assert_called_once()
 
     def test_without_gh_or_when_gh_hangs_the_public_api_is_used(self):
-        with mock.patch.object(rp.shutil, "which", return_value=None), \
-                mock.patch.object(rp, "fetch_with_http", return_value=payload(stars=9)) as http:
+        with (
+            mock.patch.object(rp.shutil, "which", return_value=None),
+            mock.patch.object(rp, "fetch_with_http", return_value=payload(stars=9)) as http,
+        ):
             self.assertEqual(rp.default_fetch("a/b", 5.0)["stargazers_count"], 9)
         http.assert_called_once()
-        with mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"), \
-                mock.patch.object(rp.subprocess, "run", side_effect=rp.subprocess.TimeoutExpired("gh", 5)), \
-                mock.patch.object(rp, "fetch_with_http", return_value=payload(stars=9)):
+        with (
+            mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"),
+            mock.patch.object(rp.subprocess, "run", side_effect=rp.subprocess.TimeoutExpired("gh", 5)),
+            mock.patch.object(rp, "fetch_with_http", return_value=payload(stars=9)),
+        ):
             self.assertEqual(rp.default_fetch("a/b", 5.0)["stargazers_count"], 9)
 
     def test_not_found_from_gh_is_final(self):
-        with mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"), \
-                mock.patch.object(rp.subprocess, "run", return_value=self.done(1, "", "gh: Not Found (HTTP 404)")), \
-                mock.patch.object(rp, "fetch_with_http") as http:
+        with (
+            mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"),
+            mock.patch.object(rp.subprocess, "run", return_value=self.done(1, "", "gh: Not Found (HTTP 404)")),
+            mock.patch.object(rp, "fetch_with_http") as http,
+        ):
             with self.assertRaises(rp.FetchError) as ctx:
                 rp.default_fetch("a/b", 5.0)
         self.assertEqual(ctx.exception.status, "not_found")
         http.assert_not_called()
 
     def test_gh_garbage_output_is_a_bad_response(self):
-        with mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"), \
-                mock.patch.object(rp.subprocess, "run", return_value=self.done(0, "<<<")):
+        with (
+            mock.patch.object(rp.shutil, "which", return_value="/usr/bin/gh"),
+            mock.patch.object(rp.subprocess, "run", return_value=self.done(0, "<<<")),
+        ):
             with self.assertRaises(rp.FetchError) as ctx:
                 rp.fetch_with_gh("a/b", 5.0)
         self.assertEqual(ctx.exception.status, "bad_response")
@@ -331,8 +376,13 @@ class CacheTests(Base):
     def test_broken_cache_files_are_ignored(self):
         self.look(payload(stars=300))
         path = self.cache_files()[0]
-        for text in ("{not json", "[]", json.dumps({"fetched_at": "x", "info": {}}), json.dumps({"info": {}}),
-                     json.dumps({"fetched_at": iso(0), "info": "text"})):
+        for text in (
+            "{not json",
+            "[]",
+            json.dumps({"fetched_at": "x", "info": {}}),
+            json.dumps({"info": {}}),
+            json.dumps({"fetched_at": iso(0), "info": "text"}),
+        ):
             path.write_text(text, encoding="utf-8")
             info, fetch = self.look(payload(stars=222), now=NOW)
             self.assertEqual((info["stars"], len(fetch.calls)), (222, 1), text)
@@ -393,14 +443,32 @@ class SettingsTests(Base):
 
 class FormatTests(unittest.TestCase):
     def test_stars(self):
-        cases = {0: "0", 950: "950", 1000: "1k", 1234: "1.2k", 9999: "10k", 12000: "12k", 159384: "159k",
-                 1_500_000: "1.5M", None: "?", "x": "?"}
+        cases = {
+            0: "0",
+            950: "950",
+            1000: "1k",
+            1234: "1.2k",
+            9999: "10k",
+            12000: "12k",
+            159384: "159k",
+            1_500_000: "1.5M",
+            None: "?",
+            "x": "?",
+        }
         for stars, text in cases.items():
             self.assertEqual(rp.format_stars(stars), text, stars)
 
     def test_age(self):
-        cases = {0: "today", 1: "1 day ago", 5: "5 days ago", 14: "2 weeks ago", 45: "6 weeks ago", 90: "3 months ago",
-                 400: "13 months ago", 800: "2 years ago"}
+        cases = {
+            0: "today",
+            1: "1 day ago",
+            5: "5 days ago",
+            14: "2 weeks ago",
+            45: "6 weeks ago",
+            90: "3 months ago",
+            400: "13 months ago",
+            800: "2 years ago",
+        }
         for days, text in cases.items():
             self.assertEqual(rp.format_age(iso(days), NOW), text, days)
         self.assertEqual(rp.format_age(None, NOW), "?")

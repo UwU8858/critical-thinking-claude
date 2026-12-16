@@ -5,6 +5,7 @@ here is about writing files; nothing starts Claude. compare.py re-exports these 
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import json
@@ -18,9 +19,19 @@ import journal  # noqa: E402
 import safepath  # noqa: E402
 
 IGNORED_NAMES = {".git", ".claude", "__pycache__", ".pytest_cache", ".mypy_cache", "node_modules", ".venv"}
-ARTIFACT_EXTENSIONS = {".html": "text/html", ".htm": "text/html", ".css": "text/css", ".svg": "image/svg+xml",
-                       ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
-                       ".webp": "image/webp", ".ico": "image/x-icon", ".avif": "image/avif"}
+ARTIFACT_EXTENSIONS = {
+    ".html": "text/html",
+    ".htm": "text/html",
+    ".css": "text/css",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".avif": "image/avif",
+}
 MAX_ARTIFACT_FILE_BYTES = 1_000_000
 MAX_ARTIFACT_TOTAL_BYTES = 3_000_000
 MAX_ARTIFACT_FILES = 60
@@ -38,8 +49,7 @@ def visible_files(root: Path) -> dict[str, Path]:
     return found
 
 
-def collect_artifacts(project: Path, before: dict[str, bytes | None], entry: str | None,
-                      dest_root: Path, dest_rel: str) -> dict:
+def collect_artifacts(project: Path, before: dict[str, bytes | None], entry: str | None, dest_root: Path, dest_rel: str) -> dict:
     """Copy the web files a design run produced into ``<dest_root>/<dest_rel>/``.
 
     Only html, css, svg and images; regular files only (no symbolic links); size caps per file, in total and
@@ -56,8 +66,7 @@ def collect_artifacts(project: Path, before: dict[str, bytes | None], entry: str
             resolved = full.resolve()
             resolved.relative_to(project.resolve())
             size = full.stat().st_size
-            if size > MAX_ARTIFACT_FILE_BYTES or total + size > MAX_ARTIFACT_TOTAL_BYTES \
-                    or len(found) >= MAX_ARTIFACT_FILES:
+            if size > MAX_ARTIFACT_FILE_BYTES or total + size > MAX_ARTIFACT_TOTAL_BYTES or len(found) >= MAX_ARTIFACT_FILES:
                 skipped += 1
                 continue
             data = full.read_bytes()
@@ -68,16 +77,24 @@ def collect_artifacts(project: Path, before: dict[str, bytes | None], entry: str
             continue
         total += len(data)
         low = data[:200_000].lower()
-        found.append({"path": target, "name": rel, "bytes": len(data), "type": ARTIFACT_EXTENSIONS[ext],
-                      "changed": before.get(rel, b"\0") != data,
-                      "scripts": ext in (".html", ".htm", ".svg") and (b"<script" in low or b"javascript:" in low
-                                                                          or re.search(rb"\bon[a-z]+\s*=", low) is not None)})
+        found.append(
+            {
+                "path": target,
+                "name": rel,
+                "bytes": len(data),
+                "type": ARTIFACT_EXTENSIONS[ext],
+                "changed": before.get(rel, b"\0") != data,
+                "scripts": ext in (".html", ".htm", ".svg")
+                and (b"<script" in low or b"javascript:" in low or re.search(rb"\bon[a-z]+\s*=", low) is not None),
+            }
+        )
     entry_path = next((a["path"] for a in found if entry and a["name"] == entry), None)
     return {"artifacts": found, "entry": entry_path, "artifacts_skipped": skipped}
 
 
-def write_run_outputs(trial: dict, arm: dict, rep: int, out_dir: Path, project: Path,
-                      before: dict[str, bytes | None], changes: dict, patch: str) -> dict:
+def write_run_outputs(
+    trial: dict, arm: dict, rep: int, out_dir: Path, project: Path, before: dict[str, bytes | None], changes: dict, patch: str
+) -> dict:
     """Store what one run produced under the results folder. Never raises: a problem is reported instead."""
     run_dir = f"runs/{arm['slug']}/{rep}"
     result: dict = {"dir": run_dir}
@@ -129,16 +146,20 @@ def journal_entry(result: dict, report_name: str | None, out_dir: Path | None = 
         "model": journal.clean_text(result["model"], 60),
         "repetitions": result["repetitions"],
         "simulated": bool(result.get("simulated")),
-        "arms": [{
-            "name": journal.clean_text(arm["name"], 80),
-            "kind": journal.clean_text(arm.get("kind"), 20),
-            "risk": journal.clean_text(arm.get("risk"), 20),
-            "runs": summary["n"],
-            "successes": summary["successes"],
-            "success_rate": summary["rate"],
-            "mean_cost_usd": (summary["cost"] or {}).get("mean"),
-            "mean_duration_s": (summary["duration"] or {}).get("mean"),
-        } for arm in result["arms"] for summary in [analysis["arms"][arm["name"]]]],
+        "arms": [
+            {
+                "name": journal.clean_text(arm["name"], 80),
+                "kind": journal.clean_text(arm.get("kind"), 20),
+                "risk": journal.clean_text(arm.get("risk"), 20),
+                "runs": summary["n"],
+                "successes": summary["successes"],
+                "success_rate": summary["rate"],
+                "mean_cost_usd": (summary["cost"] or {}).get("mean"),
+                "mean_duration_s": (summary["duration"] or {}).get("mean"),
+            }
+            for arm in result["arms"]
+            for summary in [analysis["arms"][arm["name"]]]
+        ],
         "verdicts": {c["name"]: c["verdict"] for c in analysis["comparisons"]},
         "recommendation": journal.clean_text(analysis["recommendation"]["text"], 400),
         "report": report_name,

@@ -24,6 +24,7 @@ Exit codes: 0 done, 2 bad trial or usage, 3 needs ``--yes`` (estimate printed), 
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -66,7 +67,7 @@ DEFAULT_TIMEOUT_S = 600
 CLAUDE_TOOLS = ("Read", "Edit", "Write", "Skill")  # Bash is added, limited to the verification command
 MAX_DIFF_CHARS = 30_000
 MAX_SEED_FILE_BYTES = 1_000_000
-MAX_PATCH_BYTES = 200 * 1024            # the stored diff of one run; longer ones are cut and marked truncated
+MAX_PATCH_BYTES = 200 * 1024  # the stored diff of one run; longer ones are cut and marked truncated
 MAX_CHANGED_FILES_LISTED = 500
 ENTRY_EXTENSIONS = (".html", ".htm", ".svg")
 TASK_KINDS = ("code", "design")
@@ -112,11 +113,10 @@ def load_trial(path: str | Path) -> dict:
 
     task_kind = data.get("kind") or "code"
     if task_kind not in TASK_KINDS:
-        raise TrialError("'kind' must be \"code\" or \"design\"")
+        raise TrialError('\'kind\' must be "code" or "design"')
     entry = data.get("entry")
     if task_kind == "design":
-        if not isinstance(entry, str) or not safepath.is_safe(base, entry) \
-                or not entry.lower().endswith(ENTRY_EXTENSIONS):
+        if not isinstance(entry, str) or not safepath.is_safe(base, entry) or not entry.lower().endswith(ENTRY_EXTENSIONS):
             raise TrialError("a design trial needs 'entry': a relative .html, .htm or .svg path such as index.html")
     else:
         entry = None
@@ -166,7 +166,7 @@ def load_trial(path: str | Path) -> dict:
             arm["path"] = target
         arms.append(arm)
     if "baseline" not in seen or arms[0]["name"] != "baseline" or arms[0]["kind"] != "baseline":
-        raise TrialError("the first arm must be the baseline: {\"name\": \"baseline\"}")
+        raise TrialError('the first arm must be the baseline: {"name": "baseline"}')
     if len(arms) < 2:
         raise TrialError("add at least one candidate arm besides the baseline")
 
@@ -227,8 +227,7 @@ def build_estimate(trial: dict, cost_override: float | None = None) -> dict:
         "name": trial["name"],
         "model": trial["model"],
         "repetitions": trial["repetitions"],
-        "arms": [{"name": a["name"], "kind": a["kind"], "risk": a["risk"], "blocked": a["blocked"]}
-                 for a in trial["arms"]],
+        "arms": [{"name": a["name"], "kind": a["kind"], "risk": a["risk"], "blocked": a["blocked"]} for a in trial["arms"]],
         "runs": runs,
         "approx_cost_per_run_usd": per_run,
         "approx_total_usd": round(runs * per_run, 2),
@@ -280,8 +279,12 @@ def diff_snapshots(before: dict[str, bytes | None], after: dict[str, bytes | Non
             continue
         files += 1
         status = "added" if rel not in before else "deleted" if rel not in after else "modified"
-        if (old is None and rel in before) or (new is None and rel in after) or b"\x00" in (old or b"")[:4096] \
-                or b"\x00" in (new or b"")[:4096]:
+        if (
+            (old is None and rel in before)
+            or (new is None and rel in after)
+            or b"\x00" in (old or b"")[:4096]
+            or b"\x00" in (new or b"")[:4096]
+        ):
             changed.append({"path": rel, "status": status, "binary": True})
             chunks.append(f"Binary or large file changed: {rel}\n")
             continue
@@ -301,27 +304,36 @@ def diff_snapshots(before: dict[str, bytes | None], after: dict[str, bytes | Non
     text = "".join(chunks)
     patch, patch_truncated = text, False
     if len(patch.encode("utf-8")) > MAX_PATCH_BYTES:
-        patch = patch.encode("utf-8")[:MAX_PATCH_BYTES].decode("utf-8", errors="ignore") \
+        patch = (
+            patch.encode("utf-8")[:MAX_PATCH_BYTES].decode("utf-8", errors="ignore")
             + f"\n... patch truncated at {MAX_PATCH_BYTES // 1024} KB ...\n"
+        )
         patch_truncated = True
     short = text
     if len(short) > MAX_DIFF_CHARS:
         short = short[:MAX_DIFF_CHARS] + "\n... diff truncated ...\n"
-    return {"files_changed": files, "lines_added": added, "lines_removed": removed, "diff": short,
-            "patch": patch, "patch_truncated": patch_truncated, "patch_total_bytes": len(text.encode("utf-8")),
-            "files": changed}
+    return {
+        "files_changed": files,
+        "lines_added": added,
+        "lines_removed": removed,
+        "diff": short,
+        "patch": patch,
+        "patch_truncated": patch_truncated,
+        "patch_total_bytes": len(text.encode("utf-8")),
+        "files": changed,
+    }
 
 
 def parse_test_counts(output: str) -> dict:
     """Passed and failed tests from the output of unittest or pytest. ``None`` when it cannot tell."""
     passed = failed = total = None
-    ran = re.search(r"^Ran (\d+) tests?", output, re.M)                      # unittest
+    ran = re.search(r"^Ran (\d+) tests?", output, re.M)  # unittest
     if ran:
         total = int(ran.group(1))
         bad = re.search(r"FAILED \(([^)]*)\)", output)
         failed = sum(int(n) for n in re.findall(r"(?:failures|errors)=(\d+)", bad.group(1))) if bad else 0
         passed = max(0, total - failed)
-    else:                                                                       # pytest summary line
+    else:  # pytest summary line
         summary = re.findall(r"(\d+) (passed|failed|errors?)\b", output.splitlines()[-1] if output.strip() else "")
         if summary:
             counts = {"passed": 0, "failed": 0}
@@ -363,15 +375,23 @@ def build_claude_args(trial: dict, arm: dict, budget_cap: float) -> list[str]:
     verify = trial["verify"]
     bash_rules = [f"Bash({verify})", f"Bash({verify} *)"]
     args = [
-        "-p", "--output-format", "json",
-        "--model", trial["model"],
-        "--tools", ",".join(CLAUDE_TOOLS + ("Bash",)),
-        "--allowedTools", ",".join(list(CLAUDE_TOOLS) + bash_rules),
-        "--permission-mode", "dontAsk",          # anything not allowed above is denied, never asked
-        "--setting-sources", "project",          # ignore the user's own settings, hooks, skills and plugins
-        "--strict-mcp-config",                   # no MCP servers (and so no network tools)
+        "-p",
+        "--output-format",
+        "json",
+        "--model",
+        trial["model"],
+        "--tools",
+        ",".join(CLAUDE_TOOLS + ("Bash",)),
+        "--allowedTools",
+        ",".join(list(CLAUDE_TOOLS) + bash_rules),
+        "--permission-mode",
+        "dontAsk",  # anything not allowed above is denied, never asked
+        "--setting-sources",
+        "project",  # ignore the user's own settings, hooks, skills and plugins
+        "--strict-mcp-config",  # no MCP servers (and so no network tools)
         "--no-session-persistence",
-        "--max-budget-usd", f"{budget_cap:g}",
+        "--max-budget-usd",
+        f"{budget_cap:g}",
     ]
     if arm["kind"] == "plugin":
         args += ["--plugin-dir", str(arm["path"])]
@@ -379,8 +399,10 @@ def build_claude_args(trial: dict, arm: dict, budget_cap: float) -> list[str]:
 
 
 def build_prompt(trial: dict) -> str:
-    return (f"{trial['task']}\n\nCheck your work by running exactly this command: {trial['verify']}\n"
-            "It is the only shell command you can run. You have no network access.")
+    return (
+        f"{trial['task']}\n\nCheck your work by running exactly this command: {trial['verify']}\n"
+        "It is the only shell command you can run. You have no network access."
+    )
 
 
 Runner = Callable[[list[str], str, Path, dict, float], "tuple[int, str, str]"]
@@ -388,8 +410,7 @@ Runner = Callable[[list[str], str, Path, dict, float], "tuple[int, str, str]"]
 
 def default_runner(command: list[str], prompt: str, cwd: Path, env: dict, timeout: float) -> tuple[int, str, str]:
     try:
-        done = subprocess.run(command, input=prompt, cwd=cwd, env=env, capture_output=True, text=True,
-                              timeout=timeout)
+        done = subprocess.run(command, input=prompt, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         out = exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
         return (-9, out, "timeout")
@@ -411,8 +432,7 @@ def parse_claude_output(stdout: str) -> dict:
     def number(value: object) -> float | None:
         return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
-    inputs = sum(number(usage.get(k)) or 0 for k in
-                 ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
+    inputs = sum(number(usage.get(k)) or 0 for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
     return {
         "parsed": True,
         "cost_usd": number(data.get("total_cost_usd")),
@@ -429,8 +449,7 @@ def run_verification_full(trial: dict, project: Path, timeout: float = 300) -> t
     """Exit code, a short tail for results.json and the last 20 000 characters of output (for counting tests)."""
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     try:
-        done = subprocess.run(trial["verify_argv"], cwd=project, env=env, capture_output=True, text=True,
-                              timeout=timeout)
+        done = subprocess.run(trial["verify_argv"], cwd=project, env=env, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return (-9, "verification timed out", "")
     except OSError as exc:
@@ -452,8 +471,17 @@ def install_arm(arm: dict, project: Path) -> None:
         copy_tree(arm["path"], project / ".claude" / "skills" / name, skip={".git"})
 
 
-def run_one(trial: dict, arm: dict, rep: int, scratch: Path, claude_cmd: list[str], runner: Runner,
-            budget_cap: float, journal_dir: Path, out_dir: Path | None = None) -> dict:
+def run_one(
+    trial: dict,
+    arm: dict,
+    rep: int,
+    scratch: Path,
+    claude_cmd: list[str],
+    runner: Runner,
+    budget_cap: float,
+    journal_dir: Path,
+    out_dir: Path | None = None,
+) -> dict:
     project = scratch / f"{arm['slug']}-{rep}" / "project"
     copy_tree(trial["seed_dir"], project, skip={".git"})
     install_arm(arm, project)
@@ -462,8 +490,9 @@ def run_one(trial: dict, arm: dict, rep: int, scratch: Path, claude_cmd: list[st
     env = dict(os.environ, CT_JOURNAL_DIR=str(journal_dir))  # a candidate's hooks must not write to the real journal
     env.pop("CLAUDE_PLUGIN_ROOT", None)
     started = time.monotonic()
-    code, out, err = runner(claude_cmd + build_claude_args(trial, arm, budget_cap), build_prompt(trial),
-                            project, env, trial["timeout_s"])
+    code, out, err = runner(
+        claude_cmd + build_claude_args(trial, arm, budget_cap), build_prompt(trial), project, env, trial["timeout_s"]
+    )
     duration = time.monotonic() - started
 
     metrics = parse_claude_output(out)
@@ -479,15 +508,21 @@ def run_one(trial: dict, arm: dict, rep: int, scratch: Path, claude_cmd: list[st
     elif metrics.get("is_error"):
         error = f"claude reported an error ({metrics.get('subtype') or 'unknown'})"
 
-    outputs = {"dir": None, "diff_path": None, "diff_truncated": changes["patch_truncated"], "diff_bytes": 0,
-               "changed_files": [{"path": f["path"], "status": f["status"]}
-                                 for f in changes["files"][:MAX_CHANGED_FILES_LISTED]],
-               "changed_files_truncated": len(changes["files"]) > MAX_CHANGED_FILES_LISTED,
-               "tests": {"command": trial["verify"], **parse_test_counts(scrub(verify_full, project, scratch))},
-               "artifacts": [], "entry": None}
+    outputs = {
+        "dir": None,
+        "diff_path": None,
+        "diff_truncated": changes["patch_truncated"],
+        "diff_bytes": 0,
+        "changed_files": [{"path": f["path"], "status": f["status"]} for f in changes["files"][:MAX_CHANGED_FILES_LISTED]],
+        "changed_files_truncated": len(changes["files"]) > MAX_CHANGED_FILES_LISTED,
+        "tests": {"command": trial["verify"], **parse_test_counts(scrub(verify_full, project, scratch))},
+        "artifacts": [],
+        "entry": None,
+    }
     if out_dir is not None:
-        outputs.update(write_run_outputs(trial, arm, rep, out_dir, project, before, changes,
-                                         scrub(changes["patch"], project, scratch)))
+        outputs.update(
+            write_run_outputs(trial, arm, rep, out_dir, project, before, changes, scrub(changes["patch"], project, scratch))
+        )
 
     return {
         "rep": rep,
@@ -510,9 +545,15 @@ def run_one(trial: dict, arm: dict, rep: int, scratch: Path, claude_cmd: list[st
     }
 
 
-def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner | None = None,
-              budget_cap: float | None = None, keep: bool = False, progress: Callable[[str], None] | None = None,
-              out_dir: Path | None = None) -> dict:
+def run_trial(
+    trial: dict,
+    claude_cmd: list[str] | None = None,
+    runner: Runner | None = None,
+    budget_cap: float | None = None,
+    keep: bool = False,
+    progress: Callable[[str], None] | None = None,
+    out_dir: Path | None = None,
+) -> dict:
     """Run every non-blocked arm ``repetitions`` times (interleaved) and return a ``comparison-result``.
 
     With ``out_dir`` it also stores each run's outputs there and keeps ``progress.json`` up to date.
@@ -531,10 +572,19 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
 
     runnable = [a for a in trial["arms"] if not a["blocked"]]
     state = {
-        "schema_version": SCHEMA_VERSION, "kind": "comparison-progress", "state": "running",
-        "offer_id": trial.get("offer_id"), "name": trial["name"], "started_at": journal.now_iso(),
-        "updated_at": journal.now_iso(), "elapsed_s": 0.0, "runs_total": len(runnable) * trial["repetitions"],
-        "runs_done": 0, "current": None, "cost_usd_so_far": 0.0, "runs": [],
+        "schema_version": SCHEMA_VERSION,
+        "kind": "comparison-progress",
+        "state": "running",
+        "offer_id": trial.get("offer_id"),
+        "name": trial["name"],
+        "started_at": journal.now_iso(),
+        "updated_at": journal.now_iso(),
+        "elapsed_s": 0.0,
+        "runs_total": len(runnable) * trial["repetitions"],
+        "runs_done": 0,
+        "current": None,
+        "cost_usd_so_far": 0.0,
+        "runs": [],
     }
     clock = time.monotonic()
 
@@ -553,8 +603,7 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
         seed_code, _ = run_verification(trial, _fresh_copy(trial, scratch))
         warnings = []
         if seed_code == 0:
-            warnings.append("The verification command already passes on the seed project: the task cannot "
-                            "show any difference.")
+            warnings.append("The verification command already passes on the seed project: the task cannot show any difference.")
         stopped = False
         spent = 0.0  # what the budget is checked against; an unknown cost counts as the per-run cap
         for rep in range(1, trial["repetitions"] + 1):
@@ -566,19 +615,30 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
                     warnings.append(
                         f"Stopped early to respect the budget of ${budget:g}: ${spent:.4f} counted "
                         f"after {state['runs_done']} of {state['runs_total']} runs, and the next run could cost up "
-                        f"to ${budget_cap:g}.")
+                        f"to ${budget_cap:g}."
+                    )
                     continue
                 note(f"run {arm['name']} #{rep}")
                 publish(current={"arm": arm["name"], "rep": rep, "status": "running"})
                 run = run_one(trial, arm, rep, scratch, claude_cmd, runner, budget_cap, journal_dir, out_dir)
                 results[arm["name"]].append(run)
-                state["runs"].append({"arm": arm["name"], "rep": rep, "status": "error" if run["error"] else "done",
-                                      "success": run["success"], "duration_s": run["duration_s"],
-                                      "cost_usd": run["cost_usd"]})
+                state["runs"].append(
+                    {
+                        "arm": arm["name"],
+                        "rep": rep,
+                        "status": "error" if run["error"] else "done",
+                        "success": run["success"],
+                        "duration_s": run["duration_s"],
+                        "cost_usd": run["cost_usd"],
+                    }
+                )
                 # a run whose cost is unknown counts as the worst case, so the budget can never be passed unnoticed
                 spent += run["cost_usd"] if run["cost_usd"] is not None else budget_cap
-                publish(runs_done=state["runs_done"] + 1, current=None,
-                        cost_usd_so_far=round(state["cost_usd_so_far"] + (run["cost_usd"] or 0), 6))
+                publish(
+                    runs_done=state["runs_done"] + 1,
+                    current=None,
+                    cost_usd_so_far=round(state["cost_usd_so_far"] + (run["cost_usd"] or 0), 6),
+                )
     except BaseException:
         publish(state="failed", current=None)
         raise
@@ -601,12 +661,20 @@ def run_trial(trial: dict, claude_cmd: list[str] | None = None, runner: Runner |
         "simulated": trial["simulated"],
         "lang": trial["lang"],
         "warnings": warnings,
-        "arms": [{
-            "name": a["name"], "kind": a["kind"], "folder": a["path"].name if a["path"] else None,
-            "dir": a["slug"],
-            "risk": a["risk"], "score": a["score"], "blocked": a["blocked"], "block_reason": a["block_reason"],
-            "runs": results[a["name"]],
-        } for a in trial["arms"]],
+        "arms": [
+            {
+                "name": a["name"],
+                "kind": a["kind"],
+                "folder": a["path"].name if a["path"] else None,
+                "dir": a["slug"],
+                "risk": a["risk"],
+                "score": a["score"],
+                "blocked": a["blocked"],
+                "block_reason": a["block_reason"],
+                "runs": results[a["name"]],
+            }
+            for a in trial["arms"]
+        ],
     }
     document["analysis"] = stats.analyze(document)
     if out_dir is not None:  # results first, then "done": a reader that sees "done" can open results.json
@@ -631,17 +699,21 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="compare.py",
         description="Run a small trial: baseline versus candidate skills or plugins, with statistics and an "
-                    "HTML report. Prints the estimate and exits unless --yes is given.",
+        "HTML report. Prints the estimate and exits unless --yes is given.",
         epilog="Candidates are scanned first and high-risk ones are never run. Claude is started with "
-               "CT_CLAUDE_BIN (default: claude). Running third-party code is risky even after a clean scan: "
-               "prefer a container.",
+        "CT_CLAUDE_BIN (default: claude). Running third-party code is risky even after a clean scan: "
+        "prefer a container.",
     )
     parser.add_argument("trial", help="path to trial.json")
     parser.add_argument("--yes", action="store_true", help="confirm and run (spends API credit)")
     parser.add_argument("--out", help="folder for results.json and report.html (default: <trial folder>/results)")
     parser.add_argument("--cost-per-run", type=float, default=None, help="override the per-run cost estimate (USD)")
-    parser.add_argument("--budget-per-run", type=float, default=None,
-                        help="hard cap per run, passed to claude --max-budget-usd (default: 5x the estimate, at least 0.25)")
+    parser.add_argument(
+        "--budget-per-run",
+        type=float,
+        default=None,
+        help="hard cap per run, passed to claude --max-budget-usd (default: 5x the estimate, at least 0.25)",
+    )
     parser.add_argument("--lang", choices=sorted(stats.TEXT), default=None, help="report language (default: trial or en)")
     parser.add_argument("--keep", action="store_true", help="keep the temporary run folders for inspection")
     parser.add_argument("--no-record", action="store_true", help="do not save a summary in the local journal")
@@ -683,8 +755,14 @@ def main(argv: list[str] | None = None) -> int:
     candidates_left = [a for a in trial["arms"] if a["kind"] != "baseline" and not a["blocked"]]
 
     if not candidates_left:
-        dump({"ok": False, "error": "no candidate can be run", "estimate": estimate,
-              "blocked": [{"name": a["name"], "reason": a["block_reason"]} for a in trial["arms"] if a["blocked"]]})
+        dump(
+            {
+                "ok": False,
+                "error": "no candidate can be run",
+                "estimate": estimate,
+                "blocked": [{"name": a["name"], "reason": a["block_reason"]} for a in trial["arms"] if a["blocked"]],
+            }
+        )
         return EXIT_NOTHING_TO_COMPARE
     if not args.yes:
         estimate["status"] = "needs-confirmation"
@@ -707,14 +785,21 @@ def main(argv: list[str] | None = None) -> int:
     offer_id = trial.get("offer_id")
     set_offer(offer_id, status="running", started_at=journal.now_iso(), progress_path=_ref(out_dir / "progress.json"))
     try:
-        result = run_trial(trial, claude_cmd=claude_cmd, budget_cap=args.budget_per_run, keep=args.keep,
-                           progress=lambda m: print(m, file=sys.stderr, flush=True), out_dir=out_dir)
+        result = run_trial(
+            trial,
+            claude_cmd=claude_cmd,
+            budget_cap=args.budget_per_run,
+            keep=args.keep,
+            progress=lambda m: print(m, file=sys.stderr, flush=True),
+            out_dir=out_dir,
+        )
     except BaseException as exc:
         set_offer(offer_id, status="failed", error=journal.clean_text(f"{exc.__class__.__name__}: {exc}", 200))
         raise
     report_name = None
     if not args.no_report:
         import report_html
+
         report_name = "report.html"
         (out_dir / report_name).write_text(report_html.render(result, results_dir=out_dir), encoding="utf-8")
     recorded = False
@@ -727,22 +812,30 @@ def main(argv: list[str] | None = None) -> int:
     ran = [r for a in result["arms"] for r in a["runs"]]
     measured = [r["cost_usd"] for r in ran if r.get("cost_usd") is not None]
     every_run_failed = bool(ran) and all(r["error"] for r in ran)
-    set_offer(offer_id, status="failed" if every_run_failed else "done", finished_at=journal.now_iso(),
-              measured_cost_usd=round(sum(measured), 4) if measured else None, results_path=_ref(out_dir / "results.json"), report_path=_ref(out_dir / report_name) if report_name else None,
-              error="every run ended in an error" if every_run_failed else None)
+    set_offer(
+        offer_id,
+        status="failed" if every_run_failed else "done",
+        finished_at=journal.now_iso(),
+        measured_cost_usd=round(sum(measured), 4) if measured else None,
+        results_path=_ref(out_dir / "results.json"),
+        report_path=_ref(out_dir / report_name) if report_name else None,
+        error="every run ended in an error" if every_run_failed else None,
+    )
 
-    dump({
-        "ok": True,
-        "results": str(out_dir / "results.json"),
-        "report": str(out_dir / report_name) if report_name else None,
-        "progress": str(out_dir / "progress.json"),
-        "offer_id": offer_id,
-        "recorded_in_journal": recorded,
-        "measured_cost_usd": round(sum(measured), 4) if measured else None,
-        "verdicts": {c["name"]: c["label"] for c in result["analysis"]["comparisons"]},
-        "recommendation": result["analysis"]["recommendation"]["text"],
-        "warnings": result["warnings"],
-    })
+    dump(
+        {
+            "ok": True,
+            "results": str(out_dir / "results.json"),
+            "report": str(out_dir / report_name) if report_name else None,
+            "progress": str(out_dir / "progress.json"),
+            "offer_id": offer_id,
+            "recorded_in_journal": recorded,
+            "measured_cost_usd": round(sum(measured), 4) if measured else None,
+            "verdicts": {c["name"]: c["label"] for c in result["analysis"]["comparisons"]},
+            "recommendation": result["analysis"]["recommendation"]["text"],
+            "warnings": result["warnings"],
+        }
+    )
     return 0
 
 

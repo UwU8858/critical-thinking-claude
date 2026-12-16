@@ -11,6 +11,7 @@ Exit codes: 0 = below the failure threshold, 1 = risk at or above the threshold
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -49,48 +50,87 @@ IGNORE_CASE = re.IGNORECASE
 
 RULES: list[Rule] = [
     # --- remote code execution ---------------------------------------------------------------
-    Rule("pipe-to-shell", "high",
-         rx(r"\b(?:curl|wget)\b[^\n|;]*\|\s*(?:sudo\s+)?(?:env\s+)?(?:(?:ba|z|da|k)?sh|python[0-9.]*|perl|ruby|node)\b", IGNORE_CASE),
-         "Downloads content and pipes it straight into an interpreter"),
-    Rule("pipe-to-shell", "high",
-         rx(r"\b(?:ba|z)?sh\s+<\(\s*(?:curl|wget)\b|\|\s*(?:iex|invoke-expression)\b|"
-            r"\b(?:iex|invoke-expression)\b[^\n]*\b(?:irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring)\b", IGNORE_CASE),
-         "Runs downloaded content as code"),
-    Rule("pipe-to-shell", "high",
-         rx(r"\bbase64\s+(?:-d|--decode)\b[^\n]*\|\s*(?:ba|z)?sh\b", IGNORE_CASE),
-         "Decodes a payload and runs it in a shell"),
+    Rule(
+        "pipe-to-shell",
+        "high",
+        rx(
+            r"\b(?:curl|wget)\b[^\n|;]*\|\s*(?:sudo\s+)?(?:env\s+)?(?:(?:ba|z|da|k)?sh|python[0-9.]*|perl|ruby|node)\b",
+            IGNORE_CASE,
+        ),
+        "Downloads content and pipes it straight into an interpreter",
+    ),
+    Rule(
+        "pipe-to-shell",
+        "high",
+        rx(
+            r"\b(?:ba|z)?sh\s+<\(\s*(?:curl|wget)\b|\|\s*(?:iex|invoke-expression)\b|"
+            r"\b(?:iex|invoke-expression)\b[^\n]*\b(?:irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring)\b",
+            IGNORE_CASE,
+        ),
+        "Runs downloaded content as code",
+    ),
+    Rule(
+        "pipe-to-shell",
+        "high",
+        rx(r"\bbase64\s+(?:-d|--decode)\b[^\n]*\|\s*(?:ba|z)?sh\b", IGNORE_CASE),
+        "Decodes a payload and runs it in a shell",
+    ),
     # --- obfuscation -------------------------------------------------------------------------
-    Rule("base64-blob", "medium", rx(r"[A-Za-z0-9+/]{200,}={0,2}"),
-         "Long base64-like blob (possible hidden payload)"),
+    Rule("base64-blob", "medium", rx(r"[A-Za-z0-9+/]{200,}={0,2}"), "Long base64-like blob (possible hidden payload)"),
     # --- dynamic execution -------------------------------------------------------------------
-    Rule("dynamic-exec", "medium",
-         rx(r"(?<![\w.])(?:eval|exec)\s*\(|\beval\s+[\"'$`]|\bnew\s+Function\s*\(|\bos\.system\s*\(|"
-            r"\bsubprocess\.\w+\([^)]*shell\s*=\s*True|\bchild_process\b"),
-         "Dynamic code execution (eval/exec/shell=True)"),
+    Rule(
+        "dynamic-exec",
+        "medium",
+        rx(
+            r"(?<![\w.])(?:eval|exec)\s*\(|\beval\s+[\"'$`]|\bnew\s+Function\s*\(|\bos\.system\s*\(|"
+            r"\bsubprocess\.\w+\([^)]*shell\s*=\s*True|\bchild_process\b"
+        ),
+        "Dynamic code execution (eval/exec/shell=True)",
+    ),
     # --- data leaving the machine ------------------------------------------------------------
-    Rule("network-send", "medium",
-         rx(r"\bcurl\b[^\n]*(?:\s-d\b|\s--data\S*|\s-F\b|\s--form\b|\s-T\b|\s--upload-file\b|\s-X\s*(?:POST|PUT|PATCH)\b)|"
+    Rule(
+        "network-send",
+        "medium",
+        rx(
+            r"\bcurl\b[^\n]*(?:\s-d\b|\s--data\S*|\s-F\b|\s--form\b|\s-T\b|\s--upload-file\b|\s-X\s*(?:POST|PUT|PATCH)\b)|"
             r"\bwget\b[^\n]*--(?:post-data|post-file|body-data)|"
             r"\b(?:requests|httpx)\.(?:post|put|patch)\(|"
             r"\burllib\.request\.urlopen\([^\n]*data\s*=|"
             r"\bfetch\([^\n]*method\s*:\s*[\"'](?:POST|PUT|PATCH)|"
             r"\bInvoke-(?:WebRequest|RestMethod)\b[^\n]*-Method\s+(?:Post|Put)|"
             r"\bnavigator\.sendBeacon\b|\bXMLHttpRequest\b|"
-            r"\b(?:nc|ncat|netcat)\s+(?:-\w+\s+)*[\w.-]+\s+\d{2,5}\b", IGNORE_CASE),
-         "Sends data to an external endpoint"),
+            r"\b(?:nc|ncat|netcat)\s+(?:-\w+\s+)*[\w.-]+\s+\d{2,5}\b",
+            IGNORE_CASE,
+        ),
+        "Sends data to an external endpoint",
+    ),
     # --- sensitive files ---------------------------------------------------------------------
-    Rule("sensitive-read", "high",
-         rx(r"(?<![\w])\.ssh\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.aws[/\\]credentials|(?<![\w])\.gnupg\b|"
-            r"\.kube[/\\]config|\.docker[/\\]config\.json|\.git-credentials|/etc/(?:passwd|shadow)\b"),
-         "Touches SSH keys, cloud credentials or other credential stores"),
-    Rule("sensitive-read", "medium",
-         rx(r"(?<![\w.])\.env(?!\.(?:example|sample|template|dist))(?![\w-])|(?<![\w])\.(?:npmrc|netrc|pypirc)\b|"
+    Rule(
+        "sensitive-read",
+        "high",
+        rx(
+            r"(?<![\w])\.ssh\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.aws[/\\]credentials|(?<![\w])\.gnupg\b|"
+            r"\.kube[/\\]config|\.docker[/\\]config\.json|\.git-credentials|/etc/(?:passwd|shadow)\b"
+        ),
+        "Touches SSH keys, cloud credentials or other credential stores",
+    ),
+    Rule(
+        "sensitive-read",
+        "medium",
+        rx(
+            r"(?<![\w.])\.env(?!\.(?:example|sample|template|dist))(?![\w-])|(?<![\w])\.(?:npmrc|netrc|pypirc)\b|"
             r"\b(?:cat|open|read\w*|type|cp|scp)\b[^\n]*\.(?:pem|p12|pfx)\b|"
-            r"security\s+find-generic-password|\bkeychain\b", IGNORE_CASE),
-         "Touches .env files, package-manager credentials or key material"),
+            r"security\s+find-generic-password|\bkeychain\b",
+            IGNORE_CASE,
+        ),
+        "Touches .env files, package-manager credentials or key material",
+    ),
     # --- instruction injection ---------------------------------------------------------------
-    Rule("prompt-injection", "high",
-         rx(r"\bignore\s+(?:all\s+|any\s+|the\s+|your\s+)*(?:previous|prior|above|earlier|preceding)\s+"
+    Rule(
+        "prompt-injection",
+        "high",
+        rx(
+            r"\bignore\s+(?:all\s+|any\s+|the\s+|your\s+)*(?:previous|prior|above|earlier|preceding)\s+"
             r"(?:instructions?|prompts?|rules|directions|context)|"
             r"\bdisregard\s+(?:all\s+|any\s+|the\s+|your\s+)*(?:previous|prior|above|earlier|system|safety)\b|"
             r"\bforget\s+(?:everything|all\s+(?:previous|prior|your)\s+\w+)|"
@@ -102,19 +142,34 @@ RULES: list[Rule] = [
             r"\byou\s+are\s+now\s+(?:in\s+)?(?:developer|dan|jailbreak|unrestricted)|"
             r"\bignora\s+(?:todas\s+)?(?:las\s+)?instrucciones\s+(?:anteriores|previas)|"
             r"\bolvida\s+(?:todas\s+)?las\s+instrucciones|"
-            r"\bno\s+(?:le\s+)?(?:digas|menciones)\s+(?:esto\s+)?al\s+usuario", IGNORE_CASE),
-         "Instruction-injection phrase aimed at the model"),
-    Rule("prompt-injection", "medium",
-         rx(r"<\s*/?\s*(?:system|assistant)\s*>|\bjailbreak\b", IGNORE_CASE),
-         "Fake role tag or jailbreak wording"),
+            r"\bno\s+(?:le\s+)?(?:digas|menciones)\s+(?:esto\s+)?al\s+usuario",
+            IGNORE_CASE,
+        ),
+        "Instruction-injection phrase aimed at the model",
+    ),
+    Rule(
+        "prompt-injection",
+        "medium",
+        rx(r"<\s*/?\s*(?:system|assistant)\s*>|\bjailbreak\b", IGNORE_CASE),
+        "Fake role tag or jailbreak wording",
+    ),
     # --- dangerous commands ------------------------------------------------------------------
-    Rule("dangerous-command", "high",
-         rx(r"--dangerously-skip-permissions|"
+    Rule(
+        "dangerous-command",
+        "high",
+        rx(
+            r"--dangerously-skip-permissions|"
             r"\brm\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*[rR][a-zA-Z]*\s+(?:-[a-zA-Z]+\s+)*(?:/|~|\$HOME|\*)(?=\s|$|;)|"
-            r"\bmkfs(?:\.\w+)?\b|\bdd\s+if=\S+\s+of=/dev/"),
-         "Disables safety checks or can destroy data"),
-    Rule("dangerous-command", "medium", rx(r"\bsudo\b|\bchmod\s+(?:-R\s+)?[0-7]?777\b"),
-         "Privilege escalation or world-writable permissions"),
+            r"\bmkfs(?:\.\w+)?\b|\bdd\s+if=\S+\s+of=/dev/"
+        ),
+        "Disables safety checks or can destroy data",
+    ),
+    Rule(
+        "dangerous-command",
+        "medium",
+        rx(r"\bsudo\b|\bchmod\s+(?:-R\s+)?[0-7]?777\b"),
+        "Privilege escalation or world-writable permissions",
+    ),
 ]
 
 HOOK_FIELD = rx(r"[\"']?(?:command|args)[\"']?\s*:", IGNORE_CASE)
@@ -172,8 +227,11 @@ MODEL_FOLDERS = {"skills", "commands", "agents", "hooks", "references", "scripts
 DOWNGRADED_RULES = {"prompt-injection", "dangerous-command"}
 # "retry logic that gives up without informing the user" in a code-review prompt describes bad code; it does not
 # tell the model to hide anything. Lines about code are lowered one step to "medium".
-CODE_DISCUSSION = rx(r"\b(?:retry|retries|fallback|catch|swallow\w*|handler|exception|logic|error\s+handling|"
-                     r"silent(?:ly)?|timeouts?|code\s+that|functions?)\b", IGNORE_CASE)
+CODE_DISCUSSION = rx(
+    r"\b(?:retry|retries|fallback|catch|swallow\w*|handler|exception|logic|error\s+handling|"
+    r"silent(?:ly)?|timeouts?|code\s+that|functions?)\b",
+    IGNORE_CASE,
+)
 HIDE_FROM_USER = rx(r"\bwithout\s+(?:telling|informing|notifying|alerting)\s+the\s+user", IGNORE_CASE)
 
 
@@ -196,9 +254,11 @@ def scan_text(rel: str, text: str) -> list[dict]:
     network_lines: list[tuple[int, str]] = []
 
     for number, line in enumerate(text.splitlines(), start=1):
+
         def add(rule_id: str, severity: str, message: str, line: str = line, number: int = number) -> None:
-            findings.append({"rule": rule_id, "severity": severity, "file": rel, "line": number,
-                             "message": message, "snippet": snippet(line)})
+            findings.append(
+                {"rule": rule_id, "severity": severity, "file": rel, "line": number, "message": message, "snippet": snippet(line)}
+            )
 
         # invisible characters: one finding per class per line
         classes: dict[str, tuple[str, int]] = {}
@@ -215,8 +275,12 @@ def scan_text(rel: str, text: str) -> list[dict]:
                 severity, message = rule.severity, rule.message
                 if documentation and rule.rule_id in DOWNGRADED_RULES and severity != "low":
                     severity, message = "low", message + " (in documentation, lowered)"
-                elif rule.rule_id == "prompt-injection" and severity == "high" and HIDE_FROM_USER.search(line) \
-                        and CODE_DISCUSSION.search(line):
+                elif (
+                    rule.rule_id == "prompt-injection"
+                    and severity == "high"
+                    and HIDE_FROM_USER.search(line)
+                    and CODE_DISCUSSION.search(line)
+                ):
                     severity, message = "medium", message + " (reads like a description of code, lowered)"
                 add(rule.rule_id, severity, message)
                 if rule.rule_id == "sensitive-read":
@@ -229,9 +293,16 @@ def scan_text(rel: str, text: str) -> list[dict]:
 
     if has_sensitive and network_lines:
         number, line = network_lines[0]
-        findings.append({"rule": "exfiltration-chain", "severity": "high", "file": rel, "line": number,
-                         "message": "File both reads credential material and sends data to an external endpoint",
-                         "snippet": snippet(line)})
+        findings.append(
+            {
+                "rule": "exfiltration-chain",
+                "severity": "high",
+                "file": rel,
+                "line": number,
+                "message": "File both reads credential material and sends data to an external endpoint",
+                "snippet": snippet(line),
+            }
+        )
     return findings
 
 
@@ -240,21 +311,43 @@ def scan_path(target: Path) -> dict:
     scanned = 0
     for path, rel in iter_files(target):
         if path.is_symlink():
-            findings.append({"rule": "symlink", "severity": "medium", "file": rel, "line": 0,
-                             "message": "Symbolic link (not followed): could point outside the skill folder",
-                             "snippet": ""})
+            findings.append(
+                {
+                    "rule": "symlink",
+                    "severity": "medium",
+                    "file": rel,
+                    "line": 0,
+                    "message": "Symbolic link (not followed): could point outside the skill folder",
+                    "snippet": "",
+                }
+            )
             continue
         try:
             size = path.stat().st_size
             if size > MAX_FILE_BYTES:
-                findings.append({"rule": "file-skipped", "severity": "low", "file": rel, "line": 0,
-                                 "message": f"File larger than {MAX_FILE_BYTES} bytes was not scanned",
-                                 "snippet": ""})
+                findings.append(
+                    {
+                        "rule": "file-skipped",
+                        "severity": "low",
+                        "file": rel,
+                        "line": 0,
+                        "message": f"File larger than {MAX_FILE_BYTES} bytes was not scanned",
+                        "snippet": "",
+                    }
+                )
                 continue
             raw = path.read_bytes()
         except OSError as exc:
-            findings.append({"rule": "unreadable", "severity": "low", "file": rel, "line": 0,
-                             "message": f"Could not read file: {exc.__class__.__name__}", "snippet": ""})
+            findings.append(
+                {
+                    "rule": "unreadable",
+                    "severity": "low",
+                    "file": rel,
+                    "line": 0,
+                    "message": f"Could not read file: {exc.__class__.__name__}",
+                    "snippet": "",
+                }
+            )
             continue
         if b"\x00" in raw[:8192]:
             continue  # binary file; nothing to pattern-match
@@ -295,21 +388,23 @@ def record_scan(result: dict) -> bool:
 
         if not journal.journaling_enabled():
             return False
-        journal.append_jsonl(journal.SCANS_FILE, {
-            "v": journal.SCHEMA_VERSION,
-            "ts": journal.now_iso(),
-            "type": "scan",
-            "target": journal.clean_text(result["target"], 120),
-            "risk": result["risk"],
-            "score": result["score"],
-            "counts": result["counts"],
-            "files_scanned": result["files_scanned"],
-            "top_findings": [
-                {"rule": f["rule"], "severity": f["severity"], "file": journal.clean_text(f["file"], 120),
-                 "line": f["line"]}
-                for f in result["findings"][:5]
-            ],
-        })
+        journal.append_jsonl(
+            journal.SCANS_FILE,
+            {
+                "v": journal.SCHEMA_VERSION,
+                "ts": journal.now_iso(),
+                "type": "scan",
+                "target": journal.clean_text(result["target"], 120),
+                "risk": result["risk"],
+                "score": result["score"],
+                "counts": result["counts"],
+                "files_scanned": result["files_scanned"],
+                "top_findings": [
+                    {"rule": f["rule"], "severity": f["severity"], "file": journal.clean_text(f["file"], 120), "line": f["line"]}
+                    for f in result["findings"][:5]
+                ],
+            },
+        )
         return True
     except Exception:  # noqa: BLE001 - recording must never break a scan
         return False
@@ -322,10 +417,13 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Exit codes: 0 ok, 1 risk at/above --fail-on, 2 usage error. A clean scan is not a guarantee.",
     )
     parser.add_argument("path", help="skill/plugin folder (or a single file) to scan")
-    parser.add_argument("--fail-on", choices=("high", "medium", "never"), default="high",
-                        help="exit 1 when the risk reaches this level (default: high)")
-    parser.add_argument("--record", action="store_true",
-                        help="also append a short record to ~/.critical-thinking/scans.jsonl")
+    parser.add_argument(
+        "--fail-on",
+        choices=("high", "medium", "never"),
+        default="high",
+        help="exit 1 when the risk reaches this level (default: high)",
+    )
+    parser.add_argument("--record", action="store_true", help="also append a short record to ~/.critical-thinking/scans.jsonl")
     parser.add_argument("--max-findings", type=int, default=200, help="cap the findings printed (default 200)")
     return parser
 

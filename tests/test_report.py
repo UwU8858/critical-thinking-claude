@@ -46,16 +46,22 @@ class ReportTests(unittest.TestCase):
         self.assertEqual([c["name"] for c in data["comparisons"]["latest"]], ["trial-2", "trial-1"])
 
     def test_recommendation_options_keep_optional_evidence(self):
-        self.cli(journal, ["log-recommendation"], json.dumps(
-            {"task": "t", "outcome": "reuse", "options": [{"name": "x", "evidence": "trial 1/3 -> 3/3, weak, N=3"}]}))
+        self.cli(
+            journal,
+            ["log-recommendation"],
+            json.dumps({"task": "t", "outcome": "reuse", "options": [{"name": "x", "evidence": "trial 1/3 -> 3/3, weak, N=3"}]}),
+        )
         data = json.loads(self.cli(report, []))
         self.assertEqual(data["recommendations"]["latest"][0]["options"][0]["evidence"], "trial 1/3 -> 3/3, weak, N=3")
 
     def test_report_merges_profile_recommendations_and_scans(self):
         self.cli(journal, ["log-prompt"], json.dumps({"prompt": "write tests for billing", "cwd": "/a/shop"}))
         for index in range(3):
-            self.cli(journal, ["log-recommendation"], json.dumps(
-                {"task": f"task {index}", "outcome": "reuse", "options": [{"name": f"opt-{index}"}]}))
+            self.cli(
+                journal,
+                ["log-recommendation"],
+                json.dumps({"task": f"task {index}", "outcome": "reuse", "options": [{"name": f"opt-{index}"}]}),
+            )
         self.cli(scan, [str(FIXTURES / "malicious-skill"), "--record"])
         self.cli(scan, [str(FIXTURES / "clean-skill"), "--record"])
 

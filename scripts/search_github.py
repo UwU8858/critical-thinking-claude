@@ -14,6 +14,7 @@ by default, results below the configured minimum are hidden; answers are cached 
 
 Python 3.10+, standard library only.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -52,8 +53,10 @@ NEWNESS_WINDOW_DAYS = 365  # repositories younger than this get a growth bonus (
 FORK_FACTOR, ARCHIVED_FACTOR = 0.6, 0.2
 RELEVANCE_FLOOR = 0.1  # a repository that matches none of the words keeps 10 % of its popularity score
 RELEVANCE_WORDS_NEEDED = 5  # matching this many distinct words (or all of them, if fewer) counts as fully relevant
-STOP_WORDS = frozenset("a an and are as at be by claude code for from how in into is it of on or skill skills "
-                       "plugin plugins that the this to use using with your".split())
+STOP_WORDS = frozenset(
+    "a an and are as at be by claude code for from how in into is it of on or skill skills "
+    "plugin plugins that the this to use using with your".split()
+)
 
 Fetcher = Callable[[str, dict, float], tuple[dict, dict]]
 
@@ -81,7 +84,8 @@ def keywords(*texts: str) -> list[str]:
 TASK_STOP_WORDS = frozenset(
     "para como con una uno unos unas que del los las por mis tus sus este esta estos estas quiero necesito haz hacer "
     "hazme crea crear dame dime puedes the and for with that this from into have make want need create build "
-    "please help can you how what are".split())
+    "please help can you how what are".split()
+)
 
 
 def task_words(task: str | None, limit: int = 8) -> list[str]:
@@ -91,7 +95,7 @@ def task_words(task: str | None, limit: int = 8) -> list[str]:
     plain = [w for w in classify.tokens(task or "") if len(w) >= 3 and w not in TASK_STOP_WORDS and not w.isdigit()]
     words = list(dict.fromkeys(w for w in plain if len(w) >= 4 or w in ("pdf", "rag", "llm", "mcp", "ios", "api", "sql", "css")))
     pairs = [f"{a} {b}" for a, b in zip(plain, plain[1:]) if a != b]
-    return (words + pairs)[:limit * 2]
+    return (words + pairs)[: limit * 2]
 
 
 def relevance(repo: dict, words: list[str], core: list[str] | None = None) -> float:
@@ -111,8 +115,9 @@ def relevance(repo: dict, words: list[str], core: list[str] | None = None) -> fl
 def _share(repo: dict, words: list[str], needed: int) -> float:
     if not words or needed <= 0:
         return 0.0
-    haystack = " ".join([str(repo.get("name") or ""), str(repo.get("description") or ""),
-                         " ".join(repo.get("topics") or [])]).lower()
+    haystack = " ".join(
+        [str(repo.get("name") or ""), str(repo.get("description") or ""), " ".join(repo.get("topics") or [])]
+    ).lower()
     tokens = re.findall(r"[a-z0-9+#.]+", haystack)
     flat = " ".join(tokens)
     hits = 0
@@ -126,8 +131,7 @@ def _share(repo: dict, words: list[str], needed: int) -> float:
     return min(1.0, hits / needed)
 
 
-def score_repo(repo: dict, now: datetime | None = None, words: list[str] | None = None,
-               core: list[str] | None = None) -> dict:
+def score_repo(repo: dict, now: datetime | None = None, words: list[str] | None = None, core: list[str] | None = None) -> dict:
     """Return the score (0-100) of one repository payload plus its components.
 
     stars_score   = log10(1 + stars) / log10(1 + 10000), capped at 1
@@ -177,8 +181,9 @@ def score_repo(repo: dict, now: datetime | None = None, words: list[str] | None 
     }
 
 
-def summarize_repo(repo: dict, now: datetime | None = None, words: list[str] | None = None,
-                   core: list[str] | None = None) -> dict:
+def summarize_repo(
+    repo: dict, now: datetime | None = None, words: list[str] | None = None, core: list[str] | None = None
+) -> dict:
     owner = repo.get("owner") or {}
     license_info = repo.get("license") or {}
     result = {
@@ -200,13 +205,17 @@ def summarize_repo(repo: dict, now: datetime | None = None, words: list[str] | N
     result.update(score_repo(repo, now, words, core))
     full_name = repo.get("full_name")
     result["trust"], result["trust_reason"] = reputation.trust_level(
-        result["stars"], result["pushed_at"], result["archived"], result["license"],
-        official=reputation.is_official(full_name), now=now)
+        result["stars"],
+        result["pushed_at"],
+        result["archived"],
+        result["license"],
+        official=reputation.is_official(full_name),
+        now=now,
+    )
     return result
 
 
-def build_queries(query: str, topics: list[str], include_text_query: bool = True,
-                  terms: list[str] | None = None) -> list[str]:
+def build_queries(query: str, topics: list[str], include_text_query: bool = True, terms: list[str] | None = None) -> list[str]:
     """One query per topic plus a free-text one. ``terms`` (English category terms) add up to two more free-text
     queries and replace ``query`` when it is empty."""
     terms = [" ".join(t.split())[:80] for t in (terms or []) if t and t.strip()]
@@ -306,7 +315,7 @@ def search(
     seen: dict[str, dict] = {}
     errors: list[dict] = []
     remaining = None
-    for q in ([] if cached_results is not None else queries):
+    for q in [] if cached_results is not None else queries:
         params = {"q": q, "sort": "stars", "order": "desc", "per_page": max(1, min(per_page, 100))}
         url = f"{API_URL}?{urllib.parse.urlencode(params)}"
         try:
@@ -372,26 +381,46 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="search_github.py",
         description="Search GitHub for Claude Code skills and plugins and rank them by a transparent "
-                    "score (stars, recent activity, approximate growth). Prints JSON.",
+        "score (stars, recent activity, approximate growth). Prints JSON.",
         epilog="Set GITHUB_TOKEN for higher rate limits. Works without it, within unauthenticated limits.",
     )
-    parser.add_argument("query", nargs="?", default="",
-                        help="what the skill/plugin should do, in English, e.g. 'pdf extraction' "
-                             "(optional when --task or --category is given)")
-    parser.add_argument("--task", help="the user's request in any language: its category and English search "
-                                       "terms are detected automatically")
-    parser.add_argument("--category", action="append", dest="categories", choices=sorted(classify.SUGGESTIONS),
-                        help="task category (repeatable); its English terms are added to the search")
-    parser.add_argument("--min-trust", choices=reputation.TRUST_LEVELS, default=None,
-                        help="hide results below this trust level (default: the configured minimum, 'emerging'; "
-                             "use 'stale' to see everything)")
-    parser.add_argument("--min-relevance", type=float, default=0.3,
-                        help="hide results whose name, description and topics match the request less than this "
-                             "(0 to 1, default 0.3; 0 shows everything)")
+    parser.add_argument(
+        "query",
+        nargs="?",
+        default="",
+        help="what the skill/plugin should do, in English, e.g. 'pdf extraction' (optional when --task or --category is given)",
+    )
+    parser.add_argument(
+        "--task", help="the user's request in any language: its category and English search terms are detected automatically"
+    )
+    parser.add_argument(
+        "--category",
+        action="append",
+        dest="categories",
+        choices=sorted(classify.SUGGESTIONS),
+        help="task category (repeatable); its English terms are added to the search",
+    )
+    parser.add_argument(
+        "--min-trust",
+        choices=reputation.TRUST_LEVELS,
+        default=None,
+        help="hide results below this trust level (default: the configured minimum, 'emerging'; use 'stale' to see everything)",
+    )
+    parser.add_argument(
+        "--min-relevance",
+        type=float,
+        default=0.3,
+        help="hide results whose name, description and topics match the request less than this "
+        "(0 to 1, default 0.3; 0 shows everything)",
+    )
     parser.add_argument("--no-cache", action="store_true", help="do not read or write the 24 h cache")
     parser.add_argument("--refresh", action="store_true", help="ignore the cached answer and ask GitHub again")
-    parser.add_argument("--topic", action="append", dest="topics",
-                        help=f"GitHub topic to search (repeatable). Default: {', '.join(DEFAULT_TOPICS)}")
+    parser.add_argument(
+        "--topic",
+        action="append",
+        dest="topics",
+        help=f"GitHub topic to search (repeatable). Default: {', '.join(DEFAULT_TOPICS)}",
+    )
     parser.add_argument("--no-text-query", action="store_true", help="skip the extra free-text query")
     parser.add_argument("--limit", type=int, default=10, help="results to return (default 10)")
     parser.add_argument("--per-page", type=int, default=20, help="results fetched per query (max 100)")
