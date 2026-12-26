@@ -212,3 +212,116 @@ class ShippedIndexTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarketplaceSourceTests(unittest.TestCase):
+    """Bug: every plugin of a marketplace showed the marketplace's stars and trust, even when its code was in
+    someone else's repository."""
+
+    def test_where_the_code_of_a_listed_plugin_lives(self):
+        host = "someone/market"
+        for source in ("./plugins/x", "plugins/x", ".", None, "", {"source": "github", "repo": "Someone/Market"},
+                       "https://github.com/someone/market.git", {"source": "url", "url": "https://github.com/someone/market"}):  # fmt: skip
+            self.assertFalse(bi.lives_elsewhere(source, host), source)
+        for source in ({"source": "github", "repo": "other/tool"}, "https://github.com/other/tool",
+                       {"source": "url", "url": "https://gitlab.com/other/tool.git"}, "git@github.com:other/tool.git"):  # fmt: skip
+            self.assertTrue(bi.lives_elsewhere(source, host), source)
+
+    def test_entries_say_when_the_plugin_is_external_and_the_flag_is_shipped(self):
+        import base64
+        import json
+
+        market = {
+            "name": "market",
+            "plugins": [
+                {"name": "inside", "description": "Lives in the marketplace repository", "source": "./plugins/inside"},
+                {"name": "outside", "description": "Lives in another repository", "source": {"source": "github", "repo": "o/t"}},
+            ],
+        }
+
+        class FakeApi:
+            def get(self, path):
+                return {"content": base64.b64encode(json.dumps(market).encode()).decode()}
+
+        host = {
+            "id": "someone/market",
+            "stars": 3800,
+            "pushed": "2026-05",
+            "created": "2025-01",
+            "license": "MIT",
+            "owner_type": "User",
+        }
+        inside, outside = bi.marketplace_entries(FakeApi(), host)
+        self.assertEqual((inside["external"], outside["external"]), (False, True))
+        self.assertNotIn("external", bi.compact(inside))
+        self.assertTrue(bi.compact(outside)["external"])
+        self.assertTrue(ix.as_repo(bi.compact(outside))["external"])
+
+
+class BuildCatalogTests(unittest.TestCase):
+    """build_catalog.py had no test at all; these run it against invented answers, with no network."""
+
+    def setUp(self):
+        self.bc = load_script("build_catalog")
+
+    def test_front_matter_reads_plain_and_folded_values(self):
+        text = "---\nname: pdf\ndescription: >\n  Extract tables\n  from PDF files\nlicense: MIT\n---\n# Body\nname: not this\n"
+        self.assertEqual(self.bc.front_matter(text), {"name": "pdf", "description": "Extract tables from PDF files"})
+        self.assertEqual(self.bc.front_matter('---\ndescription: "Quoted"\n---\n'), {"description": "Quoted"})
+        self.assertEqual(self.bc.front_matter("no front matter\nname: x\n"), {})
+        self.assertEqual(self.bc.front_matter(""), {})
+
+    def test_source_url_of_each_kind_of_plugin_source(self):
+        repo = "anthropics/claude-plugins-official"
+        self.assertEqual(self.bc.source_url({"source": "./plugins/a"}, repo), f"https://github.com/{repo}/tree/main/plugins/a")
+        self.assertEqual(self.bc.source_url({"source": {"repo": "o/t"}}, repo), "https://github.com/o/t")
+        self.assertEqual(self.bc.source_url({"source": {"url": "https://example.org/x.git"}}, repo), "https://example.org/x")
+        self.assertEqual(self.bc.source_url({"homepage": "https://example.org"}, repo), "https://example.org")
+        self.assertEqual(self.bc.source_url({}, repo), f"https://github.com/{repo}")
+
+    def test_build_makes_one_entry_per_plugin_and_per_skill(self):
+        import json
+        from unittest import mock
+
+        files = {
+            ("anthropics/claude-plugins-official", ".claude-plugin/marketplace.json"): json.dumps(
+                {
+                    "name": "claude-plugins-official",
+                    "plugins": [
+                        {
+                            "name": "zeta",
+                            "description": "Does  zeta\nthings",
+                            "source": {"repo": "o/zeta"},
+                            "category": "data",
+                            "author": {"name": "Zeta Inc"},
+                            "tags": ["etl"],
+                        },  # fmt: skip
+                        {"name": "alpha", "source": "./plugins/alpha"},
+                    ],
+                }
+            ),
+            ("anthropics/skills", ".claude-plugin/marketplace.json"): json.dumps(
+                {"name": "anthropic-agent-skills", "plugins": [{"name": "docs", "skills": ["./skills/pdf"]}]}
+            ),
+            ("anthropics/skills", "skills/pdf/SKILL.md"): "---\nname: pdf\ndescription: Work with PDF files\n---\n",
+        }
+        with mock.patch.object(self.bc, "file_text", lambda repo, path: files[(repo, path)]):
+            data = self.bc.build()
+        self.assertEqual(
+            [e["id"] for e in data["entries"]],
+            ["anthropic-agent-skills:pdf", "claude-plugins-official:alpha", "claude-plugins-official:zeta"],
+        )
+        zeta = data["entries"][2]
+        self.assertEqual(
+            (zeta["description"], zeta["keywords"], zeta["publisher"], zeta["url"], zeta["install"]),
+            (
+                "Does zeta things",
+                ["etl", "data"],
+                "Zeta Inc",
+                "https://github.com/o/zeta",
+                "/plugin install zeta@claude-plugins-official",
+            ),
+        )
+        self.assertEqual(data["entries"][1]["publisher"], "Anthropic")
+        self.assertEqual(data["entries"][0]["install"], "/plugin install docs@anthropic-agent-skills")
+        self.assertEqual((data["schema_version"], len(data["sources"])), (1, 2))

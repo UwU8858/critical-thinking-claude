@@ -45,6 +45,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import catalog  # noqa: E402  (sibling module)
 import journal  # noqa: E402  (sibling module)
 
 SCHEMA_VERSION = 1
@@ -101,11 +102,29 @@ def parse_repo_ref(value: object) -> str | None:
     return text
 
 
-def is_official(full_name: str | None, source: object = None) -> bool:
+def is_official(full_name: str | None, source: object = None, name: object = None) -> bool:
+    """A repository of Anthropic, or a plugin that the bundled catalog lists in an official marketplace.
+
+    The marketplace name alone proves nothing (anyone can type it): the catalog must list that repository, or
+    that plugin name (``name``, or ``source`` written as ``plugin@marketplace``), under that marketplace."""
     owner = (full_name or "").split("/")[0].lower()
     if owner in OFFICIAL_OWNERS:
         return True
-    return isinstance(source, str) and source.strip().lower().split("@")[-1] in OFFICIAL_MARKETPLACES
+    if not isinstance(source, str) or not source.strip():
+        return False
+    plugin, _, marketplace = source.strip().lower().rpartition("@")
+    if marketplace not in OFFICIAL_MARKETPLACES:
+        return False
+    plugin = plugin or (name.strip().lower() if isinstance(name, str) else "")
+    repo = (full_name or "").lower()
+    for entry in catalog.load().get("entries", []):
+        if not isinstance(entry, dict) or str(entry.get("marketplace") or "").lower() != marketplace:
+            continue
+        if plugin and str(entry.get("name") or "").lower() == plugin:
+            return True
+        if repo and (parse_repo_ref(entry.get("url")) or "").lower() == repo:
+            return True
+    return False
 
 
 # --------------------------------------------------------------------------- trust
@@ -377,14 +396,16 @@ def lookup(
     refresh: bool = False,
     ttl: float = CACHE_TTL_SECONDS,
     timeout: float = TIMEOUT_SECONDS,
+    name: object = None,
 ) -> dict:
     """Reputation of one repository. Never raises: trouble becomes ``status != "ok"`` and ``trust: "unknown"``.
 
-    ``source`` is where the candidate came from (a marketplace name); the official marketplace makes it ``official``
-    even when the repository itself cannot be reached."""
+    ``source`` is where the candidate came from (a marketplace name) and ``name`` the plugin's name there: a plugin
+    that the bundled catalog lists in the official marketplace is ``official`` even when its repository cannot be
+    reached."""
     now = now or datetime.now(timezone.utc)
     full_name = parse_repo_ref(ref)
-    official = is_official(full_name, source)
+    official = is_official(full_name, source, name)
     if not full_name:
         info = empty_info("no_repo", "no GitHub repository given")
         info["repo"] = None

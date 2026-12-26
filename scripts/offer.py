@@ -123,7 +123,7 @@ def reputation_record(item: dict, min_trust: str) -> tuple[dict, str | None]:
     installed = item.get("installed") is True
     ref = item.get("repo") or item.get("url") or item.get("source")
     source = item.get("marketplace") or item.get("source")
-    info = reputation.lookup(ref, source)
+    info = reputation.lookup(ref, source, name=item.get("name"))
     record = {
         "repo": info.get("repo"),
         "stars": info.get("stars"),

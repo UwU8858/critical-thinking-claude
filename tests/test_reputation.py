@@ -98,11 +98,42 @@ class RefTests(unittest.TestCase):
     def test_official_sources(self):
         self.assertTrue(rp.is_official("anthropics/claude-code"))
         self.assertTrue(rp.is_official("Anthropics/skills"))
-        self.assertTrue(rp.is_official("someone/x", "claude-plugins-official"))
-        self.assertTrue(rp.is_official(None, "plugin@claude-plugins-official"))
         self.assertFalse(rp.is_official("someone/x", "some-marketplace"))
         self.assertFalse(rp.is_official("anthropics-fan/x"))
         self.assertFalse(rp.is_official(None, None))
+
+    def test_a_marketplace_name_alone_is_not_enough(self):
+        """Bug: any repository, even one that does not exist, was "official" when the caller wrote
+        `claude-plugins-official` as its source."""
+        with LISTED:
+            self.assertFalse(rp.is_official("evil/nothing", "claude-plugins-official"))
+            self.assertFalse(rp.is_official(None, "claude-plugins-official"))
+            self.assertFalse(rp.is_official(None, "nothing@claude-plugins-official"))
+            self.assertFalse(rp.is_official("evil/nothing", "claude-plugins-official", name="nothing"))
+            self.assertFalse(rp.is_official("someone/plugin", "other-market", name="plug"))
+
+    def test_what_the_bundled_catalog_lists_is_official(self):
+        with LISTED:
+            self.assertTrue(rp.is_official("Someone/Plugin", "claude-plugins-official"))  # by its repository
+            self.assertTrue(rp.is_official(None, "plug@claude-plugins-official"))  # by its name
+            self.assertTrue(rp.is_official("moved/elsewhere", "Claude-Plugins-Official", name="Plug"))
+
+
+# The bundled catalog, replaced by one invented entry: a plugin "plug" of someone/plugin in the official marketplace.
+LISTED = mock.patch.object(
+    rp.catalog,
+    "load",
+    lambda path=None: {
+        "entries": [
+            {
+                "id": "claude-plugins-official:plug",
+                "name": "plug",
+                "marketplace": "claude-plugins-official",
+                "url": "https://github.com/someone/plugin",
+            }
+        ]
+    },
+)
 
 
 class TrustTests(unittest.TestCase):
@@ -192,12 +223,18 @@ class LookupTests(Base):
     def test_official_by_owner_and_by_marketplace(self):
         info, _ = self.look(payload(stars=3), ref="https://github.com/anthropics/claude-code")
         self.assertEqual((info["trust"], info["official"]), ("official", True))
-        info, _ = self.look(payload(stars=3), ref="someone/plugin", source="claude-plugins-official")
-        self.assertEqual(info["trust"], "official")
+        with LISTED:
+            info, _ = self.look(payload(stars=3), ref="someone/plugin", source="claude-plugins-official")
+            self.assertEqual(info["trust"], "official")
+            info, _ = self.look(payload(stars=3), ref="evil/nothing", source="claude-plugins-official", use_cache=False)
+            self.assertEqual((info["trust"], info["official"]), ("unknown", False))
 
     def test_official_marketplace_survives_a_network_failure(self):
-        info, _ = self.look(urllib.error.URLError("offline"), ref="someone/plugin", source="claude-plugins-official")
-        self.assertEqual((info["status"], info["trust"]), ("unreachable", "official"))
+        with LISTED:
+            info, _ = self.look(urllib.error.URLError("offline"), ref="someone/plugin", source="claude-plugins-official")
+            self.assertEqual((info["status"], info["trust"]), ("unreachable", "official"))
+            info, _ = self.look(rp.FetchError("not_found", "x"), ref="evil/nothing", source="claude-plugins-official")
+            self.assertEqual(info["trust"], "unknown")
 
     def test_no_internet_is_unknown_not_a_crash(self):
         for error in (
@@ -523,8 +560,9 @@ class CliTests(Base):
         with (
             mock.patch.object(rp, "datetime", FixedDatetime),
             mock.patch.object(rp, "default_fetch", return_value=payload(stars=2500)),
+            LISTED,
         ):
-            code, data = self.run_cli(["someone/x", "--source", "claude-plugins-official"])
+            code, data = self.run_cli(["someone/plugin", "--source", "claude-plugins-official"])
         self.assertEqual(data["results"][0]["trust"], "official")
         self.assertTrue(data["results"][0]["summary"].startswith("★ 2.5k, updated 10 days ago"))
 

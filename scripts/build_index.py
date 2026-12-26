@@ -63,7 +63,9 @@ PAUSE = 2.2  # seconds between search calls (30 a minute)
 DESCRIPTION_LIMIT = 200
 TOPICS_LIMIT = 8
 MAX_BYTES = 1_900_000  # the shipped, compressed file
-SHIPPED_FIELDS = ("id", "kind", "description", "topics", "stars", "pushed", "created", "license", "fork", "marketplace")
+SHIPPED_FIELDS = (
+    "id", "kind", "description", "topics", "stars", "pushed", "created", "license", "fork", "marketplace", "external"
+)  # fmt: skip
 SHIPPED_DESCRIPTION = 160
 SHIPPED_TOPICS = 6
 
@@ -341,8 +343,25 @@ def lookup(api: GitHub, names: list[str]) -> list[dict]:
     return found
 
 
+def lives_elsewhere(source: object, host_id: str) -> bool:
+    """Is a marketplace plugin's code in another repository? ``source`` is the plugin's field in marketplace.json:
+    a relative path (``./plugins/x``) is the marketplace's own repository; a URL or a ``{"repo": ...}`` object
+    that names a different repository is somewhere else."""
+    if isinstance(source, dict):
+        source = source.get("repo") or source.get("url") or ""
+        source = f"github.com/{source}" if isinstance(source, str) and re.fullmatch(r"[\w.-]+/[\w.-]+", source) else source
+    if not isinstance(source, str) or not ("://" in source or source.startswith(("git@", "github.com/"))):
+        return False  # a plain string is a path inside the marketplace's own repository
+    match = re.search(r"(?:github\.com[/:])?([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$", source.strip())
+    return not (match and match.group(1).lower() == host_id.lower())
+
+
 def marketplace_entries(api: GitHub, host: dict) -> list[dict]:
-    """One entry per plugin of a repository's ``.claude-plugin/marketplace.json`` (with the repository's numbers)."""
+    """One entry per plugin of a repository's ``.claude-plugin/marketplace.json``.
+
+    The stars, dates and license are the marketplace repository's, not the plugin's: the search marks them so
+    (``stars_of: "marketplace"``). ``external`` says that the plugin's code is in another repository, and then the
+    search does not let those numbers make it "established"."""
     data = api.get(f"repos/{host['id']}/contents/.claude-plugin/marketplace.json")
     if not isinstance(data, dict) or "content" not in data:
         return []
@@ -370,6 +389,7 @@ def marketplace_entries(api: GitHub, host: dict) -> list[dict]:
                 "topics": keywords[:TOPICS_LIMIT],
                 "sources": ["marketplace"],
                 "marketplace": str(market.get("name") or host["id"].split("/")[-1])[:80],
+                "external": lives_elsewhere(plugin.get("source"), host["id"]),
             }
         )
     return entries

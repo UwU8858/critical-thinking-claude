@@ -129,6 +129,7 @@ def as_repo(entry: dict) -> dict:
         "fork": bool(entry.get("fork")),
         "index_kind": entry.get("kind"),
         "marketplace": entry.get("marketplace"),
+        "external": bool(entry.get("external")),  # a marketplace plugin whose code is in another repository
     }
 
 
@@ -148,6 +149,18 @@ def _inverted(path: str) -> tuple[dict[str, list[tuple[int, int]]], list[int], f
         lengths.append(len(terms))
     mean = sum(lengths) / len(lengths) if lengths else 1.0
     return postings, lengths, mean
+
+
+PUBLIC_WORD_MIN_ENTRIES = 5  # a word used by this many index entries is a public term, not something private
+
+
+def public_words(words: list[str], path: str | Path | None = None) -> list[str]:
+    """The words that at least ``PUBLIC_WORD_MIN_ENTRIES`` entries of the index use (compared by stem), in order.
+
+    The search uses it to decide which words of a request may be sent to GitHub: a client's name or an invented
+    word is in no public description, so it stays on this machine."""
+    postings = _inverted(str(path or index_path()))[0]
+    return [w for w in words if len(postings.get(stem(w.lower()), ())) >= PUBLIC_WORD_MIN_ENTRIES]
 
 
 def candidates(phrases: list[str], limit: int = 50, path: str | Path | None = None) -> list[tuple[dict, float]]:

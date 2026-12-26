@@ -22,6 +22,7 @@ user would otherwise have to guess. Do not run anything yet: **create an offer**
    candidate and any `unknown` or `stale` one (they go to `excluded` with the reason; `--min-trust
    emerging|established` changes the bar), and prints a `message` and the estimate. Each candidate in the offer
    carries `stars`, `pushed_at`, `license`, `owner_type` and `trust`. Nothing runs and no credit is spent.
+   Files that look like secrets (`.env`, keys) are never copied into the seed; `seed_left_out` lists them.
 2. **Tell the user, in one line**, using the printed message, which already includes the stars: "Found X (★ 1.2k,
    updated 2 weeks ago, MIT) for this. Want to see the difference? It costs about $Y". Add the command that runs it:
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" run <id> --yes`, and the one that declines it:
@@ -29,13 +30,16 @@ user would otherwise have to guess. Do not run anything yet: **create an offer**
    Running `offer.py run <id>` without `--yes` only prints the estimate again.
 3. **Run only after an explicit yes.** Then run `offer.py run <id> --yes`. This spends the user's API credit and
    runs the candidate's files on their machine: say that a clean scan is not a guarantee and suggest a container
-   for anything they do not fully trust. The command keeps `progress.json` up to date in the offer's `results/`
+   for anything they do not fully trust. Claude can only read and write inside the test folder and gets none of
+   the user's other tokens, but the verification command runs whatever is in that folder, with network access. The command keeps `progress.json` up to date in the offer's `results/`
    folder while it runs and updates the offer's status (`running`, `done` or `failed`).
 4. **Show what each option produced.** Open or link `~/.critical-thinking/offers/<id>/results/report.html` (one
    file, no internet needed; the section "What each option produced" shows the diff, files and tests of baseline
    and each candidate, and a preview of the page for design tasks). Summarize it honestly: per candidate the
    success counts, the cost and time change, and the verdict. With 3 runs only a huge difference can be shown;
-   if the verdict says "not enough evidence", say exactly that and do not oversell it.
+   if the verdict says "not enough evidence", say exactly that and do not oversell it. If the command exits
+   with code 7 the test **could not be measured** (for example Claude is not logged in): report the error it
+   prints, not a result.
 5. **Keep the evidence** for the recommendation: pass it in the option's `evidence` field in step 7
    (for example `"trial 1/3 -> 3/3, 20 % cheaper, weak evidence, N=3"`). The trial itself is already saved in the
    local journal.

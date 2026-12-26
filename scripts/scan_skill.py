@@ -485,6 +485,20 @@ INVISIBLE = rx("[" + "".join(f"{chr(low)}-{chr(high)}" for low, high, _, _ in IN
 ESCAPED_FENCE = rx(r"^\s*\u200b+(?:```|~~~)")
 
 
+ROLE_TAG = rx(r"<\s*/?\s*(?:system|assistant)\s*>", IGNORE_CASE)
+
+
+def reads_as_instructions(text: str) -> bool:
+    """Does a short text written by a stranger (a repository description, a topic) carry an instruction-injection
+    phrase or a fake role tag? Used by the search before such text is shown to Claude."""
+    lowered = text.lower()
+    for rule in RULES:
+        if rule.rule_id == "prompt-injection" and rule.severity == "high":
+            if (not rule.keys or any(key in lowered for key in rule.keys)) and rule.find(text) >= 0:
+                return True
+    return bool(ROLE_TAG.search(text))
+
+
 def invisible_class(ch: str):
     code = ord(ch)
     for low, high, severity, label in INVISIBLE_CLASSES:
