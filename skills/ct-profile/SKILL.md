@@ -7,7 +7,8 @@ description: Shows what the local task journal has learned about the user's work
 
 The journal lives only on this machine, in `~/.critical-thinking/`. Hooks fill it with a short,
 secret-scrubbed note of each task and each skill used. By default a task is stored without its text
-(only task types, length and date); the user can keep redacted text with `CT_JOURNAL_TEXT=on`. Nothing is uploaded.
+(only task types, length and date); the user can keep redacted text with `CT_JOURNAL_TEXT=on`. Saved recommendations
+and test offers do keep one generic line about the task. Nothing is uploaded.
 
 ## Steps
 

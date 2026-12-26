@@ -17,8 +17,9 @@ It can also test a candidate against using nothing, with honest statistics, befo
   <img alt="Test report: success rate, duration and cost with and without the candidate, a verdict table and diffs" src="docs/images/compare-report-light.png">
 </picture>
 
-*A real report ([open it](examples/report-example.html)): same task with nothing and with a skill. Both solved it, so
-the honest verdict is "not enough evidence".*
+*A real report (download [`examples/report-example.html`](examples/report-example.html) and open it in a browser;
+GitHub shows it as code): same task with nothing and with a skill. Both solved it, so the honest verdict is "not
+enough evidence".*
 
 ## Install
 
@@ -32,7 +33,9 @@ Needs Python 3.10+ (no other dependency) and Claude Code 2.0.20 or later, the fi
 
 By default the journal records only the task type, date and length of each request, never its text; to also keep a
 redacted copy of the text set `CT_JOURNAL_TEXT=on` (or `"journal_text": true` in `~/.critical-thinking/config.json`),
-and set `CT_JOURNAL=off` to turn the journal off entirely. A journal line looks like this:
+and set `CT_JOURNAL=off` to turn the journal off entirely. A recommendation you save and a test you are offered
+do keep one line about the task, written by Claude with secrets, e-mails and phone numbers cut out (the test needs
+it to run). A journal line looks like this:
 
 ```json
 {"v":1,"ts":"2026-12-15T10:02:11Z","type":"prompt","project":"my-app","session":"e8bc163c82","categories":["testing"],"chars":45}
@@ -64,7 +67,11 @@ The scanner is a heuristic, not a guarantee: the plugin also tells you to read t
 ## FAQ
 
 **Does it spend money?** Only a measured test does, and only after you say yes (`--yes`). It shows the estimate first,
-and stops before the next run could pass the budget.
+and stops before the next run could pass the budget. Searching and choosing use your normal Claude usage, like any
+other request: Claude reads up to 20 short descriptions and the files of the candidates it keeps.
+
+**Whose stars are they?** A repository shows its own. A plugin listed inside a marketplace shows the stars of the
+marketplace that lists it, and the answer says so (`stars_of: marketplace`).
 
 **GitHub says "rate limit".** Unauthenticated search allows 10 requests a minute. Log in with `gh auth login` (the
 plugin then uses `gh`, 30 a minute) or set `GITHUB_TOKEN`. Answers are cached for 24 hours.
@@ -83,14 +90,20 @@ when an official source is flagged. Read the finding before deciding, or
 [report a false positive](https://github.com/UwU8858/critical-thinking-claude/issues/new?template=scanner_false_positive.yml).
 
 **Does it send my prompts anywhere?** No. The journal stays in `~/.critical-thinking/` and by default does not even
-keep the text (see Install). Only the short English search words and `owner/name` go to GitHub.
+keep the text (see Install). Only the short English search words and `owner/name` go to GitHub. A measured test
+runs through your own Claude, so its small test task goes to Anthropic like any other Claude run.
 
 **How good is the search?** Measured on 23 held-out requests, never used for tuning: **at least one useful result in
 the top 5: 100 %** (23 of 23) when Claude chooses from the first 20 candidates, 96 % with the script's order alone;
-precision@5 0.70. It is a small sample, measured once for Claude's choice: method and limits in
-[docs/evals.md](docs/evals.md). CI fails if the recorded score drops.
+precision@5 0.70. It is a small sample, measured once for Claude's choice. "Useful" was judged from each
+candidate's description, without installing it, and partly by Claude subagents; Claude's choices were recorded on
+the candidates of version 0.7.0. Method and limits in [docs/evals.md](docs/evals.md). CI fails if the recorded
+score drops.
 
 ## Links
 
 [Technical reference](docs/reference.md) | [Glossary](docs/glossary.md) | [Data formats](docs/integration.md) |
 [Changelog](CHANGELOG.md) | [Security](SECURITY.md) | [Contributing](CONTRIBUTING.md) | [MIT license](LICENSE)
+
+An independent project: not affiliated with or endorsed by Anthropic. "Claude" is a trademark of Anthropic. The
+trust level `official` only means "published by Anthropic or listed in one of its marketplaces".

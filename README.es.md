@@ -18,8 +18,9 @@ que lo instales.
   <img alt="Reporte de la prueba: tasa de éxito, duración y costo con y sin el candidato, tabla de veredictos y diffs" src="docs/images/compare-report-light.png">
 </picture>
 
-*Un reporte real ([ábrelo](examples/report-example.html)): la misma tarea sin nada y con una skill. Ambas la
-resolvieron, así que el veredicto honesto es «sin evidencia suficiente».*
+*Un reporte real (descarga [`examples/report-example.html`](examples/report-example.html) y ábrelo en tu navegador;
+GitHub lo muestra como código): la misma tarea sin nada y con una skill. Ambas la resolvieron, así que el veredicto
+honesto es «sin evidencia suficiente».*
 
 ## Instalación
 
@@ -33,8 +34,9 @@ dentro de plugins (probado con 2.1). Luego di qué quieres construir, o corre `/
 
 Por defecto la bitácora guarda solo el tipo de tarea, la fecha y el largo de cada petición, nunca su texto; para
 guardar también una copia del texto sin secretos pon `CT_JOURNAL_TEXT=on` (o `"journal_text": true` en
-`~/.critical-thinking/config.json`), y con `CT_JOURNAL=off` apagas la bitácora por completo. Una línea de la bitácora
-se ve así:
+`~/.critical-thinking/config.json`), y con `CT_JOURNAL=off` apagas la bitácora por completo. Una recomendación que
+guardas y una prueba que se te ofrece sí conservan una línea sobre la tarea, escrita por Claude y sin secretos,
+correos ni teléfonos (la prueba la necesita para correr). Una línea de la bitácora se ve así:
 
 ```json
 {"v":1,"ts":"2026-12-15T10:02:11Z","type":"prompt","project":"my-app","session":"e8bc163c82","categories":["testing"],"chars":45}
@@ -66,7 +68,12 @@ El escáner es heurístico, no una garantía: el plugin también te indica leer 
 ## Preguntas frecuentes
 
 **¿Gasta dinero?** Solo una prueba medida, y solo después de que digas que sí (`--yes`). Primero muestra la
-estimación y se detiene antes de que la siguiente corrida pueda pasar el presupuesto.
+estimación y se detiene antes de que la siguiente corrida pueda pasar el presupuesto. Buscar y elegir usan tu
+consumo normal de Claude, como cualquier otra petición: Claude lee hasta 20 descripciones cortas y los archivos de
+los candidatos que conserva.
+
+**¿De quién son las estrellas?** Un repositorio muestra las suyas. Un plugin que aparece dentro de un marketplace
+muestra las estrellas del marketplace que lo lista, y la respuesta lo dice (`stars_of: marketplace`).
 
 **GitHub dice «rate limit».** La búsqueda sin sesión permite 10 peticiones por minuto. Entra con `gh auth login` (el
 plugin usa entonces `gh`, 30 por minuto) o define `GITHUB_TOKEN`. Las respuestas se guardan 24 horas.
@@ -85,14 +92,22 @@ cuando una fuente oficial sale marcada. Lee el hallazgo antes de decidir, o
 [reporta un falso positivo](https://github.com/UwU8858/critical-thinking-claude/issues/new?template=scanner_false_positive.yml).
 
 **¿Manda mis prompts a algún lado?** No. La bitácora se queda en `~/.critical-thinking/` y por defecto ni siquiera
-guarda el texto (ver Instalación). A GitHub solo van las palabras cortas de búsqueda en inglés y `owner/name`.
+guarda el texto (ver Instalación). A GitHub solo van las palabras cortas de búsqueda en inglés y `owner/name`. Una
+prueba medida corre con tu propio Claude, así que su pequeña tarea de prueba va a Anthropic como cualquier otra
+corrida de Claude.
 
 **¿Qué tan buena es la búsqueda?** Medida en 23 peticiones reservadas, nunca usadas para ajustar: **al menos un
 resultado útil en el top 5: 100 %** (23 de 23) cuando Claude elige entre los 20 primeros candidatos, 96 % con el
-orden del script solo; precisión@5 0.70. Es una muestra chica y la elección de Claude se midió una vez: método y
-límites en [docs/evals.md](docs/evals.md) (en inglés). CI falla si la cifra grabada baja.
+orden del script solo; precisión@5 0.70. Es una muestra chica y la elección de Claude se midió una vez. Lo «útil»
+se juzgó por la descripción de cada candidato, sin instalarlo, y en parte lo calificaron subagentes de Claude; las
+elecciones de Claude se grabaron con los candidatos de la versión 0.7.0. Método y límites en
+[docs/evals.md](docs/evals.md) (en inglés). CI falla si la cifra grabada baja.
 
 ## Enlaces
 
-[Referencia técnica](docs/reference.es.md) | [Glosario](docs/glossary.md) | [Formatos de datos](docs/integration.md) |
-[Changelog](CHANGELOG.md) | [Seguridad](SECURITY.md) | [Contribuir](CONTRIBUTING.md) | [Licencia MIT](LICENSE)
+[Referencia técnica](docs/reference.es.md) | [Glosario](docs/glossary.es.md) |
+[Formatos de datos](docs/integration.md) (en inglés) | [Changelog](CHANGELOG.md) (en inglés) |
+[Seguridad](SECURITY.md) (en inglés) | [Contribuir](CONTRIBUTING.md) (en inglés) | [Licencia MIT](LICENSE)
+
+Proyecto independiente: no está afiliado a Anthropic ni cuenta con su respaldo. «Claude» es una marca de Anthropic.
+El nivel de confianza `official` solo significa «publicado por Anthropic o listado en uno de sus marketplaces».

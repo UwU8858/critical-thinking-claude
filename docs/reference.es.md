@@ -1,7 +1,7 @@
 # Referencia técnica
 
 La versión corta está en el [README](../README.es.md). Aquí están los detalles: cómo funciona, detección de la tarea,
-confianza, orden de resultados, la prueba medida, privacidad y límites. Las palabras se explican en el [glosario](glossary.md).
+confianza, orden de resultados, la prueba medida, privacidad y límites. Las palabras se explican en el [glosario](glossary.es.md).
 
 [![tests](https://github.com/UwU8858/critical-thinking-claude/actions/workflows/tests.yml/badge.svg)](https://github.com/UwU8858/critical-thinking-claude/actions/workflows/tests.yml)
 [![licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](../LICENSE)
@@ -101,7 +101,7 @@ Capacidades clave: leer PDF, detectar tablas, escribir CSV.
 Instalado: nada cubre tablas de PDF.
 
 Opciones
-1. example-org/pdf-tables (plugin)   señal: 1.2k estrellas, +40 por semana, último cambio hace 3 días, organización
+1. example-org/pdf-tables (plugin)   señal: 1.2k estrellas, último cambio hace 3 días, MIT, organización
    riesgo: bajo (escaneo limpio; solo lee archivos de la carpeta actual)   encaje: coincide con tus tareas de datos
 2. someone/pdf-to-csv (repositorio)   señal: 90 estrellas, último cambio hace 8 meses, persona
    riesgo: medio (shell=True en un script)   encaje: parcial
@@ -196,7 +196,11 @@ catálogo siguen respondiendo.
 **Claude elige.** Con `--brief --limit 20` la búsqueda imprime los 20 mejores candidatos, uno por línea (nombre,
 tipo, descripción, temas, estrellas, confianza, enlace). La skill le pide a Claude leerlos y quedarse con cinco como
 máximo que hagan el trabajo, del mejor al peor, o decir que nada sirve; el orden del script es solo una primera
-propuesta. No cuesta llamadas extra a la API: Claude ya está en la sesión.
+propuesta. No se hace una llamada de pago aparte para esto (Claude ya está en la sesión), pero leer 20 descripciones
+sí usa algo de tu consumo normal de Claude. Lo que imprime la búsqueda es texto escrito por desconocidos: se quitan
+los caracteres invisibles, una descripción que parece instrucciones para una IA se retiene y el resultado se marca
+`suspicious`, y la skill le indica a Claude tratarlo todo como datos. Un plugin listado en un marketplace lleva
+`stars_of: marketplace`: las estrellas son del marketplace.
 
 **Primero la relevancia.** `relevance` (0 a 1) pregunta si el nombre, la descripción y los temas cubren el *trabajo*
 de las frases: sus palabras que no son tecnologías. Cada palabra pesa según qué tan rara es entre todos los
@@ -228,7 +232,7 @@ Así la popularidad solo ordena resultados de relevancia parecida. Las estrellas
 repositorio gigante no tape a los demás; `stars_per_day` es el crecimiento aproximado. **Nada de esto dice algo
 sobre seguridad.**
 
-**Medido.** `python3 scripts/eval_search.py` repite respuestas grabadas de GitHub para 57 peticiones (15 de una revisión externa, 42 escritas para la evaluación); los candidatos se etiquetaron en parte a mano y en parte con subagentes de Claude (ver [evals.md](evals.md)) y da la precisión@5 y la utilidad@5 (pedidos con al menos un resultado útil entre los cinco primeros) de una
+**Medido.** `python3 scripts/eval_search.py` repite respuestas grabadas de GitHub para 57 peticiones (15 de una revisión externa, 42 escritas para la evaluación); los candidatos se etiquetaron en parte a mano y en parte con subagentes de Claude (ver [evals.md](evals.md)), y el script da la precisión@5 y la utilidad@5 (pedidos con al menos un resultado útil entre los cinco primeros) de una
 parte para ajustar y otra reservada (`--details` solo lista la parte para ajustar); `--picks` califica lo que Claude
 eligió de los 20 primeros candidatos. Método, cifras y límites: [evals.md](evals.md) (en inglés).
 `--impl ruta/a/search_github.py` mide otra versión; `--record` pide a GitHub las respuestas que falten.
@@ -264,8 +268,9 @@ semilla, un comando de verificación que define el éxito (`python3 -m unittest`
 más carpetas de skill o de plugin candidatos), las repeticiones (3 por omisión) y el modelo (`haiku` por omisión,
 el más barato que resuelve una tarea pequeña). Cada corrida copia la semilla a una carpeta temporal, instala el
 candidato (una skill va a `.claude/skills/`, un plugin se carga con `--plugin-dir`), corre
-`claude -p --output-format json` solo con Read, Edit, Write, Skill y Bash limitado al comando de verificación, y
-luego corre la verificación. Por corrida se guarda: éxito, duración, costo y tokens, archivos y líneas cambiados, y
+`claude -p --output-format json` solo con Read, Edit y Write dentro de la carpeta de la prueba, Skill y Bash limitado
+al comando de verificación, y luego corre la verificación. A la copia del candidato que se prueba se le quita su
+`allowed-tools`, para que no pueda aprobarse más herramientas. Por corrida se guarda: éxito, duración, costo y tokens, archivos y líneas cambiados, y
 el diff.
 
 **Ofertas (desde 0.3.0).** Cuando la skill recomienda una skill o un plugin, crea una *oferta* en lugar de correr algo:
@@ -285,8 +290,12 @@ reporte tiene la sección «What each option produced». Los formatos están en 
   e indica cuántas corridas por brazo harían falta para detectar la diferencia observada.
 - Los **diffs** muestran una corrida representativa del baseline y de cada candidato, lado a lado.
 - La última línea es una recomendación directa con su nivel de evidencia, por ejemplo «instala X; en esta prueba
-  pasó de 1/10 a 10/10 y costó 20 % menos (evidencia clara, N=10)». Si la evidencia no basta, dice «aún sin conclusión
-  sobre X» en vez de «instala» y pide más corridas.
+  pasó de 1/10 a 10/10 y costó 20 % menos (evidencia clara, N=10)». Si la evidencia no basta, dice «aún sin
+  conclusión» en vez de «instala» o «no instales» y pide más corridas. Un candidato solo se llama más barato con 5
+  corridas por brazo o más.
+- **Corridas que terminaron en error.** Una corrida en la que Claude mismo falló (sin sesión, error de la API) no
+  midió nada: queda fuera de las cifras y aparece arriba en el reporte. Si un lado se queda sin corridas el resultado
+  es «no se pudo medir», el script se detiene tras dos corridas así y sale con código 7.
 
 **Límites estadísticos.** Con pocas corridas casi nada se puede demostrar: con 3 por brazo el menor valor p de
 Fisher posible es 0.10, así que con N=3 una «mejora clara» es imposible y «sin evidencia suficiente» es la
@@ -303,7 +312,17 @@ fiarte de una diferencia pequeña.
   desconocido cuenta como el tope por corrida) al tope de la siguiente y se detiene, con un aviso en el resultado,
   si el total pudiera pasar el presupuesto. Además cada corrida tiene su propio tope.
 - Claude corre con `--permission-mode dontAsk`, sin servidores MCP, solo con las herramientas indicadas y sin leer tus
-  ajustes, hooks ni plugins (`--setting-sources project`). No hay herramienta web.
+  ajustes, hooks ni plugins (`--setting-sources project`). No hay herramienta web. Leer y escribir fuera de la carpeta
+  de la prueba se rechaza (reglas limitadas a esa carpeta, los ajustes de bloqueo de Claude Code 2.1.314 o posterior
+  y reglas que niegan los archivos de credenciales), y los comandos que un candidato corre al cargarse se apagan.
+- Claude y el comando de verificación reciben una lista corta de variables de entorno, no las tuyas, así que los
+  tokens de otras herramientas quedan fuera (`CT_TRIAL_ENV=NOMBRE,PREFIJO_*` pasa más). Los archivos que parecen
+  secretos (`.env`, llaves privadas, `.npmrc`) no se copian de la carpeta semilla, y los valores que parecen secretos
+  se quitan de la salida guardada.
+- Lo que esto **no** contiene: el comando de verificación corre lo que haya en la carpeta de la prueba, incluido el
+  código que Claude escribió ahí durante la corrida, con los permisos de tu usuario y con acceso a la red; los hooks
+  del candidato también corren. Un candidato puede llevar a Claude a escribir código que la verificación luego
+  ejecuta.
 - **Correr código de terceros es riesgoso aunque el escaneo salga limpio.** Los archivos del candidato y el comando
   de verificación se ejecutan en tu máquina, y el escaneo es heurístico. Nada aquí bloquea la red a nivel del sistema
   operativo. Corre las pruebas en un contenedor o una máquina virtual desechable cuando puedas, y nunca apuntes una
@@ -329,13 +348,22 @@ ejemplo de arriba, 4 corridas, costó unos $0.017 en total. Con `CT_CLAUDE_BIN` 
   esfuerzo: no pegues secretos en tus mensajes y no consideres la bitácora segura para publicarla.
 - Por cada uso de skill guarda el nombre de la skill. La skill también guarda las recomendaciones que hace
   (`recommendations.jsonl`) y `scan_skill.py --record` guarda resultados compactos de escaneo (`scans.jsonl`).
+- **Una recomendación y una oferta de prueba sí conservan una línea sobre la tarea**, diga lo que diga
+  `CT_JOURNAL_TEXT`: la escribe Claude, la skill la pide sin nombres ni datos personales, y se le aplica la misma
+  limpieza (que también quita teléfonos, CURP y RFC). Una oferta guarda además la instrucción y el pequeño proyecto
+  semilla de su prueba, porque la prueba los necesita. La limpieza no reconoce el nombre de una persona ni un dato
+  de salud: no los pongas en una tarea.
 - **Apágala** con la variable de entorno `CT_JOURNAL=off` (por ejemplo en la sección `env` de tu configuración de
   Claude Code). Los hooks entonces no hacen nada. **Bórrala** eliminando la carpeta `~/.critical-thinking/`.
 - Los hooks nunca rompen una sesión: cualquier error sale en silencio con código 0, y no imprimen nada, así que
   no se agrega nada al contexto del modelo.
-- El único tráfico de red es hacia GitHub, cuando corre una búsqueda o una consulta de reputación: envía las palabras
-  de búsqueda (términos de la categoría en inglés, no tu frase, salvo que la escribas tú) y el `owner/name` de los
-  candidatos, nunca la bitácora. Las respuestas se guardan 24 horas en `~/.critical-thinking/cache/`.
+- El tráfico de red de los scripts es hacia GitHub, cuando corre una búsqueda o una consulta de reputación: envía las
+  palabras de búsqueda y el `owner/name` de los candidatos, nunca la bitácora. Las palabras de búsqueda son las frases
+  en inglés que escribió Claude; solo con `--task` son términos de la categoría, tecnologías y palabras que usan
+  varias entradas del índice público, así que el nombre de un cliente o una palabra inventada no se envía. Las
+  respuestas se guardan 24 horas en `~/.critical-thinking/cache/`. Dos cosas más usan la red, y las inicias tú o
+  Claude en la sesión: bajar un candidato para revisarlo (`git clone`) y una prueba medida, que corre con tu propio
+  Claude (su tarea de prueba va a Anthropic) y cuyo comando de verificación no queda aislado de la red.
 - `journal.py export --anonymize` quita el texto de las tareas y convierte los nombres de proyecto en hashes, para
   poder compartirla.
 
@@ -344,7 +372,11 @@ ejemplo de arriba, 4 corridas, costó unos $0.017 en total. Con `CT_CLAUDE_BIN` 
 - `scan_skill.py` es **análisis estático**. Busca caracteres Unicode invisibles o de dirección, comandos que
   descargan y ejecutan, bloques largos en base64, `eval`/`exec`, envíos a URLs externas, lecturas de llaves SSH,
   archivos `.env` y credenciales, llamadas de red dentro de hooks, frases de inyección de instrucciones («ignore
-  previous instructions» y parecidas) y algunos comandos destructivos. Nunca ejecuta lo que revisa.
+  previous instructions» y parecidas), comandos destructivos, `allowed-tools` que aprueban de antemano la terminal y
+  comandos que corren al cargarse una skill. Nunca ejecuta lo que revisa. Nada de lo que no pudo leer pasa en
+  silencio: las carpetas de dependencias incluidas (`node_modules`, `venv`) se escanean y se reportan, y los
+  binarios, los archivos comprimidos que no puede abrir, los archivos cortados a 2 MB y los enlaces a carpetas dan
+  cada uno un hallazgo que lo dice.
 - **Los escáneres no son una garantía.** Un resultado limpio no prueba que algo sea seguro (el código puede estar
   ofuscado de formas que los patrones no ven, o bajar su carga después) y un hallazgo puede ser un falso positivo,
   por ejemplo una skill que *advierte* sobre archivos `.env`. La skill siempre te indica leer también los archivos.

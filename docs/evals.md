@@ -62,8 +62,8 @@ request with the holdout score in its description.
    Claude's queries, then by stars and activity. `python3 scripts/eval_search.py --split holdout --mode claude`
    replays recorded GitHub answers (`responses.json.gz`), with no network.
 2. **Claude chooses (in the session).** The skill asks Claude to read the first 20 candidates (`--brief`) and keep at
-   most five that would do the job, best first, or say that nothing fits. This costs nothing extra: Claude is
-   already in the session. It cannot run in CI, so it was measured **once**: Claude Sonnet subagents, each playing
+   most five that would do the job, best first, or say that nothing fits. No separate paid call is made for it
+   (Claude is already in the session), though reading the candidates uses some of the session's normal usage. It cannot run in CI, so it was measured **once**: Claude Sonnet subagents, each playing
    "Claude in the session", received the request and the 20 recorded candidates, with step 4 of the skill as their
    only instruction, no network and no labels. Their choices are stored in `tests/data/search_eval/rerank_picks.json`
    and scored with the same labels: `python3 scripts/eval_search.py --split holdout --picks

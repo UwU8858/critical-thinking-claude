@@ -1,6 +1,8 @@
 # Saving a recommendation
 
-Keep the text free of secrets. `outcome` is `reuse` (an option fits), `create` (you propose a new skill) or `none`
+Keep the text free of secrets, and write `task` as a generic one-liner about the job ("extract tables from PDF
+reports"): no names of people or companies, no phone numbers, no health or other personal details. It is stored on
+this machine even when prompt text is not. `outcome` is `reuse` (an option fits), `create` (you propose a new skill) or `none`
 (the user decided something else).
 
 ```bash

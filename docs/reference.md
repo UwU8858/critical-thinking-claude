@@ -100,7 +100,7 @@ Key capabilities: read PDF, detect tables, write CSV.
 Installed: nothing covers PDF tables.
 
 Options
-1. example-org/pdf-tables (plugin)   signal: 1.2k stars, +40 stars/week, pushed 3 days ago, org publisher
+1. example-org/pdf-tables (plugin)   signal: 1.2k stars, pushed 3 days ago, MIT, org publisher
    risk: low (scan clean; reads files in the current folder only)   fit: matches your data tasks
 2. someone/pdf-to-csv (repository)    signal: 90 stars, pushed 8 months ago, individual
    risk: medium (shell=True in one script)   fit: partial
@@ -193,8 +193,11 @@ live, in best-match order: for each phrase, `<phrase> skill` and `<phrase> claud
 
 **Claude chooses.** With `--brief --limit 20` the search prints the 20 best candidates one per line (name, kind,
 description, topics, stars, trust, link). The skill asks Claude to read them and keep at most five that would do the
-job, best first, or say that nothing fits; the script's order is only a first guess. This costs no extra API call:
-Claude is already in the session.
+job, best first, or say that nothing fits; the script's order is only a first guess. No separate paid call is made
+for this (Claude is already in the session), but reading 20 descriptions does use some of your normal Claude usage.
+What the search prints is text written by strangers: invisible characters are removed, a description that reads as
+instructions to an AI is withheld and the result is marked `suspicious`, and the skill tells Claude to treat it all
+as data. A plugin listed in a marketplace carries `stars_of: marketplace`: the stars are the marketplace's.
 
 **Relevance first.** `relevance` (0 to 1) asks whether a result's name, description and topics cover the *job* of the
 phrases: their words that are not technologies. Each word weighs by how rare it is among all the results (inverse
@@ -263,7 +266,8 @@ verification command that defines success (`python3 -m unittest`, exit code 0), 
 candidate skill folders or plugin folders), the repetitions (3 by default) and the model (`haiku` by default, the
 cheapest that can solve a small task). Each run copies the seed to a temporary folder, installs the candidate (a
 skill goes into `.claude/skills/`, a plugin is loaded with `--plugin-dir`), runs `claude -p --output-format json`
-with only Read, Edit, Write, Skill and Bash limited to the verification command, then runs the verification.
+with only Read, Edit and Write inside the test folder, Skill, and Bash limited to the verification command, then runs
+the verification. The tested copy of the candidate has its `allowed-tools` removed, so it cannot pre-approve more.
 Recorded per run: success, duration, cost and tokens, files and lines changed, and the diff.
 
 **Offers (since 0.3.0).** When the skill recommends a skill or plugin, it creates an *offer* instead of running
@@ -283,8 +287,12 @@ difference? It costs about $Y". `offer.py run <id>` only prints the estimate; `o
   evidence", and it says how many runs per arm would be needed to detect the difference seen.
 - **Diffs** show one representative run of the baseline and of each candidate side by side.
 - The last line is a direct recommendation with its evidence level, for example "install X; in this test it went
-  from 1/3 to 3/3 and cost 20 % less (evidence: clear, N=10)". When the evidence is not enough it says "no conclusion
-  yet about X" instead of "install", and asks for more runs.
+  from 1/10 to 10/10 and cost 20 % less (evidence: clear, N=10)". When the evidence is not enough it says "no
+  conclusion yet" instead of "install" or "do not install", and asks for more runs. A cheaper candidate is called
+  cheaper only with 5 runs per arm or more.
+- **Runs that ended in an error.** A run in which Claude itself failed (not logged in, API error) measured nothing:
+  it is left out of the numbers and listed at the top of the report. If a side has no run left the result is "could
+  not be measured", the script stops after two such runs and exits with code 7.
 
 **Statistical limits.** Small samples prove very little: with 3 runs per arm the smallest possible Fisher p-value
 is 0.10, so a "clear improvement" is impossible at N=3 and "not enough evidence" is the normal, honest answer.
@@ -301,7 +309,15 @@ small difference.
   counts as the per-run cap) to the cap of the next run and stops, with a warning in the result, if the total could
   pass the budget. Each run also has its own cap.
 - Claude runs with `--permission-mode dontAsk`, no MCP servers, only the tools above, and your own settings,
-  hooks and plugins are ignored (`--setting-sources project`). There is no web tool.
+  hooks and plugins are ignored (`--setting-sources project`). There is no web tool. Reading and writing outside
+  the test folder is refused (path-scoped rules, the block-outside settings of Claude Code 2.1.314 or later, and deny
+  rules for credential files), and a candidate's load-time shell commands are switched off.
+- Claude and the verification command get a short list of environment variables, not yours, so tokens of other
+  tools stay out (`CT_TRIAL_ENV=NAME,PREFIX_*` passes more). Files that look like secrets (`.env`, private keys,
+  `.npmrc`) are not copied from the seed folder, and secret-looking values are cut out of the stored output.
+- What this does **not** contain: the verification command runs whatever is in the test folder, including code
+  Claude wrote there during the run, with your user's rights and with network access; a candidate's own hooks run
+  too. A candidate can steer Claude into writing code that the verification then runs.
 - **Running third-party code is risky even after a clean scan.** The candidate's files and the verification
   command execute on your machine, and the scan is a heuristic. Nothing here blocks the network at the operating
   system level. Run trials in a container or a disposable VM whenever you can, and never point a trial at a
@@ -326,21 +342,33 @@ tests use it to run a simulated Claude with no network.
   effort: do not paste secrets into prompts and do not treat the journal as safe to publish.
 - Per skill use it stores the skill name. The skill also stores the recommendations it makes
   (`recommendations.jsonl`) and `scan_skill.py --record` stores compact scan results (`scans.jsonl`).
+- **A recommendation and a test offer do keep one line about the task**, whatever `CT_JOURNAL_TEXT` says: Claude
+  writes it, the skill asks for it without names or personal details, and the same redaction is applied (it also
+  removes telephone numbers, CURP and RFC). An offer also keeps the instruction and the small seed project of its
+  test, because the test needs them. Redaction cannot recognize a person's name or a health detail: do not put
+  them in a task.
 - **Turn it off** with the environment variable `CT_JOURNAL=off` (for example in the `env` section of your
   Claude Code settings). Hooks then do nothing. **Erase it** by deleting the `~/.critical-thinking/` folder.
 - Hooks can never break a session: any error exits silently with code 0, and hooks print nothing, so
   nothing is added to the model's context.
 - `journal.py export --anonymize` drops the task text and hashes project names, for sharing.
-- The only network traffic is to GitHub, when a search or a reputation lookup runs: it sends the search words (English
-  category terms, not your sentence, unless you type them) and `owner/name` of candidate repositories, never the
-  journal. Answers are cached for 24 hours in `~/.critical-thinking/cache/`.
+- The scripts' own network traffic is to GitHub, when a search or a reputation lookup runs: it sends the search
+  words and `owner/name` of candidate repositories, never the journal. The search words are the English phrases
+  Claude wrote; with `--task` alone they are category terms, technologies and words that several entries of the
+  public index use, so a client's name or an invented word is not sent. Answers are cached for 24 hours in
+  `~/.critical-thinking/cache/`. Two more things use the network, both started by you or by Claude in the session:
+  downloading a candidate to look at it (`git clone`), and a measured test, which runs through your own Claude (so
+  its test task goes to Anthropic) and whose verification command is not cut off from the network.
 
 ## Security and limits
 
 - `scan_skill.py` is **static analysis**. It looks for invisible or direction-changing Unicode, download-and-run
   one-liners, long base64 blobs, `eval`/`exec`, uploads to external URLs, reads of SSH keys, `.env` files and
   credentials, network calls inside hooks, instruction-injection phrases ("ignore previous instructions" and
-  similar) and a few destructive commands. It never executes the target.
+  similar), destructive commands, `allowed-tools` that pre-approve the shell and commands that run when a skill
+  loads. It never executes the target. Nothing it could not read is silent: bundled dependency folders
+  (`node_modules`, `venv`) are scanned and reported, and binaries, archives it cannot open, files cut at 2 MB and
+  links to folders each produce a finding that says so.
 - **Scanners are not a guarantee.** A clean result does not prove safety (code can be obfuscated in ways the
   patterns miss, or fetch its payload later) and a finding can be a false positive, such as a skill that
   *warns* about `.env` files. The skill always tells you to read the files too.
@@ -385,7 +413,7 @@ scripts/          journal.py, classify.py, eval_categorize.py, search_github.py,
                   report.py, compare.py, compare_results.py, offer.py, stats.py, report_html.py
 examples/         utils-fix trial, its results and report-example.html
 tests/            unittest suite and fixtures (a simulated Claude), data/prompts_eval.jsonl
-docs/             reference.md, glossary.md, integration.md, images/
+docs/             reference.md, glossary.md, glossary.es.md, integration.md, images/
 ```
 
 ## Roadmap

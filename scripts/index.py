@@ -3,7 +3,7 @@
 
 ``data/index.jsonl.gz`` is built by ``build_index.py`` from public sources (GitHub topics such as ``claude-skills`` and
 ``claude-code-plugin``, curated lists with an open license, and the plugin marketplaces of indexed repositories) and
-refreshed weekly. It holds metadata only: name, description, topics, stars (rounded), last push and creation month,
+refreshed monthly. It holds metadata only: name, description, topics, stars (rounded), last push and creation month,
 license. Gzipped JSON lines: the first line is a header (``generated_at``, ``sources``, ``count``); every other line is one entry.
 
 ``candidates()`` returns the entries that best match the search phrases (BM25 over name, description and topics);

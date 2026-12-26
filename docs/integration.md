@@ -242,8 +242,8 @@ Since 0.3.0 each entry also has `task_kind` (`code` or `design`), `offer_id` (st
 `progress_path` (see "Paths"; `null` in entries written before 0.3.0, and in `report.py` output they are always
 present). Open `results_path` for the full detail of that comparison.
 
-`verdicts` values: `clear_improvement`, `worse`, `insufficient`, `blocked` (high-risk candidate, not run) or
-`no_runs`. `mean_*` are `null` when Claude did not report them. `simulated` is `true` for trials that used a
+`verdicts` values: `clear_improvement`, `worse`, `insufficient`, `blocked` (high-risk candidate, not run),
+`no_runs` or, since 0.7.2, `not_measured` (every run of that candidate or of the baseline ended in an error). `mean_*` are `null` when Claude did not report them. `simulated` is `true` for trials that used a
 scripted stand-in instead of Claude.
 
 ### `comparison-estimate`
@@ -322,11 +322,14 @@ The `results.json` file. Example with invented data (one run per arm, diffs shor
 | `runs[].cost_usd`, `api_duration_s`, `num_turns`, `input_tokens`, `output_tokens` | number or null | as reported by `claude -p --output-format json`; `input_tokens` includes cache tokens |
 | `runs[].duration_s` | number | wall-clock seconds for the Claude run |
 | `runs[].diff` | string | unified diff of the project folder, at most 30 000 characters; local folder names are replaced by `<dir>` |
-| `runs[].error` | string or null | timeout, crash or an error reported by Claude; such runs count as failures |
+| `runs[].error` | string or null | timeout, crash or an error reported by Claude |
+| `runs[].error_kind` | `limit` / `infrastructure` / null | since 0.7.2. `limit`: the run hit the time, turn or budget limit and counts as a failed attempt. `infrastructure`: Claude itself did not work (not logged in, API error, crash); the run measured nothing and is left out of the statistics |
+| `analysis.errors` | object | since 0.7.2: `count` (runs left out), `runs` (runs started), `first` (first error message) and `note` (a sentence for people, or null) |
+| `analysis.arms.<name>.n`, `runs`, `errors` | integers | `n` counts the runs that measured something; `runs` all of them; `errors` the difference |
 | `analysis.comparisons[].verdict` | string | see the `verdicts` values above |
 | `analysis.comparisons[].p_value` | number or null | Fisher exact test, two-sided |
 | `analysis.comparisons[].need_n` | integer or null | runs per arm needed to detect the observed difference (80 % power) |
-| `analysis.recommendation.action` | `install` / `optional` / `inconclusive` / `none` | `install` only when the verdict is clear; `inconclusive`: better numbers but not enough evidence; `optional`: same success rate but surely cheaper |
+| `analysis.recommendation.action` | `install` / `optional` / `inconclusive` / `none` / `not_measured` | `install` only when the verdict is clear; `inconclusive`: better numbers but not enough evidence; `optional`: same success rate but surely cheaper (5 runs per arm or more); `not_measured` (since 0.7.2): the test could not be measured |
 
 Intervals are 95 %: Wilson for rates, percentile bootstrap (4000 resamples, fixed seed) for means and differences.
 The statistics are recomputed from `arms[].runs` by `stats.py`, so a consumer may ignore `analysis`.
@@ -534,8 +537,18 @@ Its exit codes: `0` ok, `1` could not write (or `CT_JOURNAL=off`), `2` bad input
 after the safety scan and the trust check; `offer.py run` also returns the exit codes of `compare.py` (`3` without `--yes`).
 
 `compare.py` exit codes: `0` done, `2` bad trial file, `3` needs `--yes`, `4` nothing to compare (every candidate
-blocked), `5` estimate above the budget, `6` Claude binary not found. The Claude command is read from
-`CT_CLAUDE_BIN` (a command line; default `claude`).
+blocked), `5` estimate above the budget, `6` Claude binary not found, `7` (since 0.7.2) it ran but nothing could be
+measured: the printed summary then has `"ok": false` and an `error`. The Claude command is read from
+`CT_CLAUDE_BIN` (a command line; default `claude`). Claude and the verification command receive a short list of
+environment variables; `CT_TRIAL_ENV=NAME,PREFIX_*` passes more.
+
+Since 0.7.2 (only additions): an offer has `seed_left_out` (files of the seed that look like secrets and were not
+copied). A `search_github.py` result may have `suspicious: true` (its description read as instructions to an AI or
+hid text, and was replaced by a notice) and `stars_of: "marketplace"` (a plugin listed in a marketplace: the stars,
+dates and license are the marketplace's); the payload has `untrusted_text`, a reminder that names, descriptions and
+topics are data. `scan_skill.py` has new rule ids: `vendored-code`, `archive`, `nul-bytes`, `unusual-encoding`,
+`media-not-scanned`, `long-line`, `git-hook`, `allowed-tools`, `auto-run-command`.
+In the recommendation log, `task` is still stored (see "Privacy contract").
 
 ## `journal-export`
 
@@ -565,4 +578,6 @@ the user sets `CT_JOURNAL_TEXT=on` or `"journal_text": true` in `config.json`. `
 ## Privacy contract for consumers
 
 Treat the files as personal data. Do not upload them without the user's explicit consent, prefer
-`export --anonymize` when sharing, and remember the scrubbing of secrets is best effort.
+`export --anonymize` when sharing, and remember the scrubbing of secrets is best effort. Prompt notes hold no text
+by default, but recommendations, comparisons and offers hold a one-line `task` (and an offer its instruction and
+seed files) whatever `CT_JOURNAL_TEXT` says.

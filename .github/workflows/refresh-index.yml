@@ -31,7 +31,7 @@ jobs:
       - name: Measure the search with the new index (recorded answers, no network)
         run: |
           {
-            echo "Weekly refresh of \`data/index.jsonl.gz\` by \`scripts/build_index.py\`."
+            echo "Monthly refresh of \`data/index.jsonl.gz\` by \`scripts/build_index.py\`."
             echo
             echo "New candidates are not labeled yet, so they count as not useful in this measurement:"
             echo '```'
