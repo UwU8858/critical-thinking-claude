@@ -106,7 +106,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--limit", type=int, default=10, help="recommendations, scans, comparisons and offers to include (default 10)"
     )
-    parser.add_argument("--days", type=int, default=None, help="limit the profile to the last N days")
+    parser.add_argument(
+        "--days", type=journal.positive_days, default=None, help="limit the profile to the last N days (1 or more)"
+    )
     parser.add_argument("--top", type=int, default=10, help="items per profile list (default 10)")
     return parser
 

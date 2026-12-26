@@ -395,3 +395,159 @@ class PromptTextPrivacyTests(JournalTestCase):
         self.assertEqual(data["top_keywords"], [])
         self.assertIn("CT_JOURNAL_TEXT", data["keywords_note"])
         self.assertEqual(data["task_types"][0]["category"], "testing")
+
+
+class MoreRedactionTests(unittest.TestCase):
+    """Everyday ways of writing a secret that used to pass through. Every value here is invented."""
+
+    def assertGone(self, text, *secrets):
+        cleaned = journal.redact(text)
+        for secret in secrets:
+            self.assertNotIn(secret, cleaned, cleaned)
+        return cleaned
+
+    def test_bearer_token_after_an_authorization_header(self):
+        """Bug: "Authorization: Bearer X" became "Authorization=[REDACTED] X": the word was hidden, the token stayed."""
+        self.assertGone("curl -H 'Authorization: Bearer abcDEF123456zzzz' https://api.example.invalid", "abcDEF123456zzzz")
+        self.assertGone("Authorization: Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA")
+        self.assertGone("authorization=Bearer short1", "short1")
+
+    def test_json_keys(self):
+        cleaned = self.assertGone('{"password": "Perro-123", "apiKey":"zz-99-yy", "name": "demo"}', "Perro-123", "zz-99-yy")
+        self.assertIn("demo", cleaned)
+
+    def test_spanish_words(self):
+        self.assertGone("mi contraseña: Perro123!", "Perro123")
+        self.assertGone("contrasena = Perro123!", "Perro123")
+        self.assertGone("la clave es Secreta99 y ya", "Secreta99")
+        self.assertGone("el secreto: Secreta99", "Secreta99")
+
+    def test_password_said_in_a_sentence(self):
+        self.assertGone("the password is hunter2secret, ok?", "hunter2secret")
+        self.assertGone("my passphrase was correct-horse", "correct-horse")
+        self.assertGone("la contraseña es Perro123", "Perro123")
+
+    def test_command_line_flags(self):
+        self.assertGone("mysql -u root --password hunter2secret db", "hunter2secret")
+        self.assertGone("tool --token=abc123def tool", "abc123def")
+        self.assertGone("mysql -u root -phunter2secret db", "hunter2secret")
+        self.assertGone("sshpass -p hunter2secret ssh host", "hunter2secret")
+        self.assertGone("curl -u admin:hunter2secret https://example.invalid", "hunter2secret")
+        self.assertGone("PGPASSWORD=abc123 psql", "abc123")
+
+    def test_url_with_a_password_and_no_user(self):
+        cleaned = self.assertGone("redis://:S3cretPass@10.0.0.5:6379/0", "S3cretPass")
+        self.assertIn("10.0.0.5", cleaned)
+
+    def test_other_key_shapes(self):
+        self.assertGone("AccountKey=abcdEFGHabcdEFGHabcd+/abcd==;EndpointSuffix=x", "abcdEFGHabcdEFGHabcd")
+        self.assertGone("curl -H 'X-Api-Key: abc123def456' x", "abc123def456")
+        self.assertGone("https://api.telegram.org/bot123456789:AAHfakeFAKEfake_fake-fakefakefakefake1/getMe", "AAHfakeFAKE")
+
+    def test_mexican_identifiers_and_phones(self):
+        cleaned = self.assertGone(
+            "paciente de prueba, CURP XEXX010101HNEXXXA4, RFC XAXX010101000, tel 55 1234 5678",
+            "XEXX010101HNEXXXA4",
+            "XAXX010101000",
+            "1234 5678",
+        )
+        self.assertIn("paciente de prueba", cleaned)
+        self.assertGone("llámame al +52 55 1234 5678", "1234 5678")
+        self.assertGone("whatsapp: 5512345678", "5512345678")
+        self.assertGone("call 555-123-4567 today", "123-4567")
+
+    def test_long_lines_take_milliseconds(self):
+        """Bug: a pasted line of 20 000 characters made of dotted or dashed pieces took about two minutes, and
+        this runs in a hook on every prompt."""
+        import time
+
+        size = journal.MAX_REDACT_INPUT
+        shapes = (
+            "a.",
+            "a-",
+            "+1",
+            "clave",
+            "eyJ-",
+            "token ",
+            "curl -x ",
+            "mysql ",
+            "tel ",
+            "a://",
+            "--pass ",
+            "@a.",
+            "5 ",
+            "x:y@",
+        )
+        start = time.monotonic()
+        for piece in shapes:
+            journal.redact(piece * (size // len(piece)))
+        self.assertLess(time.monotonic() - start, 5.0)
+
+    def test_ordinary_text_is_left_alone(self):
+        for text in (
+            "fix the failing test in checkout",
+            "updated 2026-12-15, 1,234 stars, version 3.12.1",
+            "offers/20261215-101500-a1b2c3/results/results.json",
+            "https://github.com/anthropics/skills/issues/1234567890",
+            "the token limit of the model and the key idea of the design",
+            "use a password manager and rotate each token",
+            "la clave primaria de la tabla",
+            "port 8080, 1024x768, 15 passed and 3 failed in 12.5s",
+        ):
+            self.assertEqual(journal.redact(text), text)
+
+
+class MalformedInputTests(JournalTestCase):
+    """Bad input gives an answer, never a traceback."""
+
+    def write_journal(self, entries):
+        path = Path(self.tmp.name) / "journal.jsonl"
+        path.write_text("".join(json.dumps(e) + "\n" for e in entries), encoding="utf-8")
+
+    def test_recommendation_with_fields_of_the_wrong_type(self):
+        """Bug: `"options": 5` raised TypeError and printed a traceback."""
+        for options in (5, "text", {"a": 1}, True, None, [1, "x", None]):
+            entry = journal.build_recommendation_entry({"task": "x", "options": options, "categories": "testing"})
+            self.assertEqual(entry["options"], [])
+        entry = journal.build_recommendation_entry({"task": ["a"], "outcome": 7, "project": {"x": 1}, "options": [{"name": 3}]})
+        self.assertEqual((entry["task"], entry["outcome"], entry["options"][0]["name"]), ("", "none", ""))
+
+    def test_summary_survives_entries_of_the_wrong_shape(self):
+        """Bug: a session, project or skill that was a list or a dict raised "unhashable type"."""
+        self.write_journal(
+            [
+                {
+                    "type": "prompt",
+                    "ts": "2026-12-01T10:00:00Z",
+                    "categories": ["testing"],
+                    "session": ["a"],
+                    "project": {"x": 1},
+                },
+                {"type": "prompt", "ts": 5, "categories": [["nested"]], "session": {"a": 1}, "project": 7},
+                {"type": "skill", "ts": "2026-12-01T10:00:00Z", "skill": "helper", "session": ["a"]},
+                {"type": "skill", "skill": ["not", "a", "name"]},
+                {"type": ["prompt"]},
+                "just a string",
+                None,
+                [1, 2],
+            ]
+        )
+        code, out = self.run_cli(["summary"])
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual((data["prompts"], data["skill_uses"]), (2, 1))
+        self.assertEqual({p["name"] for p in data["projects"]}, {"unknown"})
+        report = load_script("report")
+        self.assertEqual(report.build_report()["profile"]["prompts"], 2)
+
+    def test_absurd_day_counts(self):
+        """Bug: --days 99999999999 raised OverflowError; a negative number was silently "all time"."""
+        self.write_journal([{"type": "prompt", "ts": "2026-12-01T10:00:00Z", "categories": ["testing"]}])
+        for days in ("99999999999", "1000000"):
+            code, out = self.run_cli(["summary", "--days", days])
+            self.assertEqual((code, json.loads(out)["prompts"]), (0, 1))
+        report = load_script("report")
+        self.assertEqual(report.build_report(days=10**12)["profile"]["prompts"], 1)
+        for days in ("0", "-3"):
+            with self.assertRaises(SystemExit), mock.patch("sys.stderr", io.StringIO()):
+                journal.main(["summary", "--days", days])

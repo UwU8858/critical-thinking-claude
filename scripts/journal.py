@@ -54,18 +54,54 @@ OWN_SKILLS = ("critical-thinking", "ct-profile")  # do not count as "covering" a
 
 # --------------------------------------------------------------------------- privacy
 
+# Words that name a secret, in English and Spanish. Used as "<word> = value", "<word>: value", "--<word> value".
+_SECRET_WORD = (
+    r"api[_-]?key|secret|token|passwd|password|passphrase|passcode|pwd|credential|authorization|"
+    r"account[_-]?key|access[_-]?key|private[_-]?key|contrase[ñn]a|clave"
+)
+# After "the password is": words that are plainly not the password ("the password is wrong").
+_NOT_A_SECRET = (
+    r"wrong|incorrect|invalid|required|missing|empty|not|too|the|an?|in|on|at|stored|saved|hashed|set|weak|strong|"
+    r"correct|ok|fine|incorrecta|inv[aá]lida|obligatoria|requerida|vac[ií]a|correcta|la|el|una?|que|muy|no|d[eé]bil|de"
+)
+_PHONE_WORD = r"tel[eé]fono|tel|celular|cel|m[oó]vil|whatsapp|phone|mobile|call|ll[aá]m[ae]\w*"
+
+# Order matters: a rule that hides a whole value runs before a rule that would only hide the word in front of it.
+# Every repetition that could be retried from many starting points has a bound, so a long pasted line (a minified
+# file, a dotted path of 20 000 characters) takes milliseconds, not minutes: the hook runs on every prompt.
 _REDACTIONS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"), "[REDACTED_PRIVATE_KEY]"),
-    (re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://)[^\s/:@]+:[^\s/@]+@"), r"\1[REDACTED]@"),
+    # scheme://user:password@host and scheme://:password@host
+    (re.compile(r"(?i)((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}://)[^\s/:@]{0,200}:[^\s/@]{1,500}@"), r"\1[REDACTED]@"),
+    (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [REDACTED]"),
     (
+        # password=..., "password": "...", X-Api-Key: ..., contraseña: ..., Authorization: Bearer ...
         re.compile(
-            r"(?i)\b([A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passwd|password|pwd|credential|"
-            r"authorization)[A-Za-z0-9_.-]*)\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+            rf"(?i)((?:{_SECRET_WORD})[\w.-]{{0,40}})[\"']?\s{{0,8}}[:=]\s{{0,8}}"
+            r"(?:(?:bearer|basic|token)\s+)?(\"[^\"]*\"|'[^']*'|[^\s,;]+)"
         ),
         r"\1=[REDACTED]",
     ),
-    (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [REDACTED]"),
-    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}"), "[REDACTED_JWT]"),
+    # --password value, --token value
+    (
+        re.compile(
+            r"(?i)(--?(?:password|passwd|pass|pwd|token|secret|api[_-]?key|access[_-]?key|secret[_-]?key|auth[_-]?token)\b)"
+            r"\s+(?!-)(\S+)"
+        ),
+        r"\1 [REDACTED]",
+    ),
+    (re.compile(r"(?i)\b((?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|;&]{0,200}?\s-p)(\S+)"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)\b(sshpass\s+-p\s*)(\S+)"), r"\1[REDACTED]"),
+    (re.compile(r"(?i)\b(curl\b[^\n|;&]{0,300}?\s(?:-u|--user)[ =]+)(\S+)"), r"\1[REDACTED]"),
+    # "the password is hunter2", "la clave es Perro123"
+    (
+        re.compile(
+            r"(?i)\b(password|passwd|passphrase|passcode|contrase[ñn]a|clave|pwd|pin)\s+(is|was|es|era)\s+"
+            rf"(?!(?:{_NOT_A_SECRET})(?![\w-]))(\S+)"
+        ),
+        r"\1 \2 [REDACTED]",
+    ),
+    (re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}"), "[REDACTED_JWT]"),
     (re.compile(r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}"), "[REDACTED_KEY]"),
     (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}"), "[REDACTED_KEY]"),
     (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"), "[REDACTED_KEY]"),
@@ -75,14 +111,27 @@ _REDACTIONS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"), "[REDACTED_KEY]"),
     (re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{16,}"), "[REDACTED_KEY]"),
     (re.compile(r"\b(?:npm|hf)_[A-Za-z0-9]{30,}"), "[REDACTED_KEY]"),
-    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[EMAIL]"),
+    (re.compile(r"(?<![A-Za-z0-9])(?:bot)?\d{6,12}:[A-Za-z0-9_-]{30,}"), "[REDACTED_KEY]"),  # chat bot tokens
+    (re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,}"), "[EMAIL]"),
+    # Personal identifiers used in Mexico (CURP, RFC) and telephone numbers.
+    (re.compile(r"\b[A-Z][AEIOUX][A-Z]{2}\d{6}[HMX][A-Z]{5}[A-Z0-9]\d\b"), "[CURP]"),
+    (re.compile(r"\b[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}\b"), "[RFC]"),
+    (re.compile(rf"(?i)\b({_PHONE_WORD})\b([\s.:#]*(?:al?\s+)?)\+?\d[\d ().-]{{6,}}\d"), r"\1\2[PHONE]"),
+    (re.compile(r"\+\d{1,3}[ .-]?\(?\d{2,3}\)?[ .-]?\d{3,4}[ .-]?\d{4}(?!\d)"), "[PHONE]"),
+    (re.compile(r"(?<![\w./-])\(?\d{2,3}\)?[ -]\d{3,4}[ -]\d{4}(?![\w/-])"), "[PHONE]"),
     # Long opaque strings that mix letters and digits (hex digests, random tokens).
-    (re.compile(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b"), "[REDACTED_SECRET]"),
+    (
+        re.compile(r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])"),
+        "[REDACTED_SECRET]",
+    ),
 ]
 
 
 def redact(text: str) -> str:
-    """Replace anything that looks like a secret, key, token or e-mail address."""
+    """Replace anything that looks like a secret, key, token, e-mail address, telephone number, CURP or RFC.
+
+    A filter of known shapes, not a guarantee: a name, an address or a password written with no hint around it
+    passes through."""
     text = text[:MAX_REDACT_INPUT]
     for pattern, replacement in _REDACTIONS:
         text = pattern.sub(replacement, text)
@@ -319,7 +368,8 @@ def run_hook(command: str) -> None:
 
 def build_recommendation_entry(data: dict) -> dict:
     options: list[dict[str, Any]] = []
-    for option in (data.get("options") or [])[:5]:
+    given = data.get("options")
+    for option in (given if isinstance(given, list) else [])[:5]:
         if not isinstance(option, dict):
             continue
         options.append(
@@ -349,6 +399,8 @@ def build_recommendation_entry(data: dict) -> dict:
         "ts": now_iso(),
         "type": "recommendation",
         "project": project_name(data.get("project") or data.get("cwd")),
+        # One line that Claude wrote about the task. Unlike the prompt notes, it is stored whatever CT_JOURNAL_TEXT
+        # says (the report shows it); secrets are cut out by clean_text.
         "task": clean_text(data.get("task")),
         "outcome": outcome,  # reuse = an existing option fits; create = propose a new skill
         "options": options,
@@ -402,10 +454,22 @@ def is_own_skill(name: str) -> bool:
     return name.startswith("critical-thinking") or bare in OWN_SKILLS
 
 
+MAX_DAYS = 36_500  # a century: more than that means "everything"
+
+
+def _text_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
 def summarize(entries: list[dict], days: int | None = None, top: int = 10) -> dict:
-    if days:
+    """Profile of the journal. Entries are read from a file anyone can edit, so every field is checked:
+    a line of the wrong shape is skipped or counted as "unknown", never an error."""
+    entries = [e for e in entries if isinstance(e, dict) and isinstance(e.get("type"), str)]
+    if days is not None and 0 < days <= MAX_DAYS:
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         entries = [e for e in entries if (parse_ts(e.get("ts")) or cutoff) >= cutoff]
+    else:
+        days = None
     prompts = [
         e
         for e in entries
@@ -419,9 +483,9 @@ def summarize(entries: list[dict], days: int | None = None, top: int = 10) -> di
         "last": stamps[-1].strftime("%Y-%m-%dT%H:%M:%SZ") if stamps else None,
     }
 
-    projects = Counter(e.get("project") or "unknown" for e in prompts)
+    projects = Counter(_text_or_none(e.get("project")) or "unknown" for e in prompts)
     skill_counts = Counter(e["skill"] for e in skills)
-    covered_sessions = {e.get("session") for e in skills if e.get("session") and not is_own_skill(e["skill"])}
+    covered_sessions = {e["session"] for e in skills if _text_or_none(e.get("session")) and not is_own_skill(e["skill"])}
 
     category_counts: Counter[str] = Counter()
     uncovered: Counter[str] = Counter()
@@ -429,7 +493,7 @@ def summarize(entries: list[dict], days: int | None = None, top: int = 10) -> di
     for entry in prompts:
         cats = entry_categories(entry)
         category_counts.update(cats)
-        if entry.get("session") not in covered_sessions:
+        if _text_or_none(entry.get("session")) not in covered_sessions:
             uncovered.update(c for c in cats if c != "other")
         if isinstance(entry.get("text"), str):  # text-less entries (the default since 0.6.0) add no keywords
             keywords.update(w for w in tokenize(entry["text"]) if w not in STOPWORDS and len(w) > 3)
@@ -510,6 +574,17 @@ def export_payload(entries: list[dict], is_anonymized: bool) -> dict:
 # --------------------------------------------------------------------------- CLI
 
 
+def positive_days(text: str) -> int:
+    """``--days``: a whole number above 0; absurdly large values simply mean "everything"."""
+    try:
+        value = int(text)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be a whole number of days, 1 or more")
+    return min(value, MAX_DAYS + 1)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="journal.py",
@@ -526,7 +601,7 @@ def build_parser() -> argparse.ArgumentParser:
     detect.add_argument("text", nargs="*", help="the request (or give it on stdin)")
 
     summary = sub.add_parser("summary", help="profile summary: task types, skills, gaps, suggestions")
-    summary.add_argument("--days", type=int, default=None, help="only look at the last N days")
+    summary.add_argument("--days", type=positive_days, default=None, help="only look at the last N days (1 or more)")
     summary.add_argument("--top", type=int, default=10, help="items per list (default 10)")
     summary.add_argument("--json", action="store_true", help="accepted for symmetry; output is always JSON")
 
