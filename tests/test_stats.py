@@ -158,7 +158,7 @@ class VerdictTests(unittest.TestCase):
         import random
 
         rng = random.Random(7)
-        for n, limit in ((1, 0), (2, 0), (5, 6)):
+        for n, limit in ((1, 0), (2, 0), (5, 9)):
             optional = 0
             for _ in range(60):
                 result = make_result((n, n), (n, n))

@@ -490,10 +490,13 @@ def claude_command() -> list[str]:
     return split_command(override) if override else ["claude"]
 
 
-def build_claude_args(trial: dict, arm: dict, budget_cap: float, plugin_dir: Path | None = None) -> list[str]:
+def build_claude_args(
+    trial: dict, arm: dict, budget_cap: float, plugin_dir: Path | None = None, settings_file: Path | None = None
+) -> list[str]:
     """Arguments after the binary name. The prompt goes on stdin (the tool lists are variadic).
 
-    ``plugin_dir`` is the copy of a plugin arm made for this run (see :func:`install_arm`)."""
+    ``plugin_dir`` is the copy of a plugin arm made for this run (see :func:`install_arm`). ``settings_file`` holds
+    ``TRIAL_SETTINGS``; a file, because JSON with its quotes does not survive every command wrapper on Windows."""
     verify = trial["verify"]
     allowed = [f"{tool}(./**)" for tool in FILE_TOOLS] + ["Skill", f"Bash({verify})", f"Bash({verify} *)"]
     denied = [f"Read(//**/{pattern})" for pattern in DENIED_READS]
@@ -510,7 +513,7 @@ def build_claude_args(trial: dict, arm: dict, budget_cap: float, plugin_dir: Pat
         "--disallowedTools",
         ",".join(denied),
         "--settings",
-        json.dumps(TRIAL_SETTINGS, separators=(",", ":")),
+        str(settings_file) if settings_file else json.dumps(TRIAL_SETTINGS, separators=(",", ":")),
         "--permission-mode",
         "dontAsk",  # anything not allowed above is denied, never asked
         "--setting-sources",
@@ -609,9 +612,9 @@ def classify_error(code: int, err: str, metrics: dict, scratch: Path) -> tuple[s
         return f"claude exited with code {code}: {scrub(err.strip()[-300:], scratch)}", "infrastructure"
     if metrics.get("is_error"):
         subtype = metrics.get("subtype") or "unknown"
-        text = f"claude reported an error ({subtype})"
         if subtype in LIMIT_SUBTYPES:
-            return text, "limit"
+            return f"claude reported an error ({subtype})", "limit"
+        text = f"claude reported an error ({subtype})" if subtype.startswith("error") else "claude reported an error"
         detail = journal.clean_text(scrub(metrics.get("message") or "", scratch), 200)
         return (f"{text}: {detail}" if detail else text), "infrastructure"
     return None, None
@@ -631,6 +634,8 @@ def run_one(
     project = scratch / f"{arm['slug']}-{rep}" / "project"
     copy_tree(trial["seed_dir"], project, skip={".git"}, leave_secrets=True)
     plugin_dir = install_arm(arm, project)
+    settings_file = project.parent / "trial-settings.json"  # next to the project, where Claude's tools cannot write
+    settings_file.write_text(json.dumps(TRIAL_SETTINGS), encoding="utf-8")
     before = snapshot(project)
 
     # a candidate's hooks must not write to the real journal, and nobody in the trial gets your other tokens
@@ -638,7 +643,11 @@ def run_one(
     env.pop("CLAUDE_PLUGIN_ROOT", None)
     started = time.monotonic()
     code, out, err = runner(
-        claude_cmd + build_claude_args(trial, arm, budget_cap, plugin_dir), build_prompt(trial), project, env, trial["timeout_s"]
+        claude_cmd + build_claude_args(trial, arm, budget_cap, plugin_dir, settings_file),
+        build_prompt(trial),
+        project,
+        env,
+        trial["timeout_s"],
     )
     duration = time.monotonic() - started
 
@@ -788,9 +797,7 @@ def run_trial(
                     worked += 1
                 if not worked and failed_starts >= MAX_FAILED_STARTS and state["runs_done"] + 1 < state["runs_total"]:
                     stopped = True  # Claude itself is not working (not logged in, no network): more runs measure nothing
-                    warnings.append(
-                        f"Stopped after {failed_starts} runs because Claude could not run: {run['error']}. Nothing was measured."
-                    )
+                    warnings.append(f"Stopped after {failed_starts} runs because Claude itself could not run.")
                 publish(
                     runs_done=state["runs_done"] + 1,
                     current=None,

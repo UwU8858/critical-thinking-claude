@@ -344,9 +344,12 @@ def bar_chart(items: list[dict], top: float, label_fmt, aria: str, axis_fmt) -> 
         label = escape(item["label"])
         if len(item["label"]) > max_chars:
             label = escape(item["label"][: max_chars - 1] + "…")
-        if item.get("blocked") or item["value"] is None:
+        empty = item.get("blocked") or item["value"] is None
+        note_below = empty and len(item.get("sub") or "") > 8  # a long note does not fit inside the box: it goes under the name
+        if empty:
             parts.append(f'<rect class="hatch" x="{x0:.1f}" y="{y(0) - 28:.1f}" width="{bar_w:.1f}" height="28" rx="4"/>')
-            parts.append(f'<text x="{cx:.1f}" y="{y(0) - 10:.1f}" text-anchor="middle">{escape(item.get("sub", ""))}</text>')
+            if not note_below:
+                parts.append(f'<text x="{cx:.1f}" y="{y(0) - 10:.1f}" text-anchor="middle">{escape(item.get("sub", ""))}</text>')
         else:
             top_y = y(item["value"])
             parts.append(
@@ -367,7 +370,7 @@ def bar_chart(items: list[dict], top: float, label_fmt, aria: str, axis_fmt) -> 
                 f"{escape(label_fmt(item))}</text>"
             )
         parts.append(f'<text x="{cx:.1f}" y="{y(0) + 18:.1f}" text-anchor="middle">{label}</text>')
-        if item.get("sub") and not (item.get("blocked") or item["value"] is None):
+        if item.get("sub") and (not empty or note_below):
             parts.append(f'<text x="{cx:.1f}" y="{y(0) + 34:.1f}" text-anchor="middle">{escape(item["sub"])}</text>')
     parts.append("</svg>")
     return "".join(parts)
@@ -453,7 +456,7 @@ def render_option_run(arm: dict, run: dict, ui: dict, na: str, results_dir: Path
         tests_text = (
             f"{ui['tests']}: {tests.get('passed') or 0} {ui['tests_passed']}, {tests.get('failed') or 0} {ui['tests_failed']}"
         )
-    outcome = ui["passed"] if run["success"] else ui["failed"]
+    outcome = ui["not_measured"] if stats.is_infrastructure_error(run) else ui["passed" if run["success"] else "failed"]
     facts = f"{ui['attempt']} #{run['rep']} · {outcome} · {tests_text} · +{run['lines_added']} −{run['lines_removed']}"
     files = outputs.get("changed_files") or []
     files_html = ""

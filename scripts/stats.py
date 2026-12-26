@@ -241,7 +241,7 @@ def is_infrastructure_error(run: dict) -> bool:
     if kind is not None:
         return kind == "infrastructure"
     error = run.get("error")  # results written before 0.7.2 have no error_kind
-    return isinstance(error, str) and error.startswith(("claude exited with code", "claude reported an error (unknown"))
+    return isinstance(error, str) and error.startswith(("claude exited with code", "claude reported an error (unknown)"))
 
 
 def arm_summary(arm: dict) -> dict:

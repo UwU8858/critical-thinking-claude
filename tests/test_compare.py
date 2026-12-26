@@ -322,11 +322,26 @@ class IsolationTests(CompareBase):
         denied = args[args.index("--disallowedTools") + 1].split(",")
         for rule in ("Read(//**/.ssh/**)", "Read(//**/.aws/**)", "Read(//**/.env)", "Read(//**/.git-credentials)"):
             self.assertIn(rule, denied)
-        settings = json.loads(args[args.index("--settings") + 1])
+        self.assertEqual(args[args.index("--permission-mode") + 1], "dontAsk")
+
+    def test_the_block_outside_settings_are_passed_in_a_file_claude_cannot_edit(self):
+        trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm()], repetitions=1))
+        compare.vet_arms(trial)
+        seen = []
+
+        def runner(command, prompt, cwd, env, timeout):
+            path = Path(command[command.index("--settings") + 1])
+            seen.append((json.loads(path.read_text(encoding="utf-8")), Path(cwd).resolve() in path.resolve().parents))
+            return 0, json.dumps({"type": "result", "is_error": False, "total_cost_usd": 0.01}), ""
+
+        compare.run_trial(trial, claude_cmd=["claude"], runner=runner)
+        settings, inside_project = seen[0]
         self.assertTrue(settings["permissions"]["blockReadsOutsideWorkingDirectories"])
         self.assertTrue(settings["permissions"]["blockWritesOutsideWorkingDirectories"])
         self.assertTrue(settings["disableSkillShellExecution"])
-        self.assertEqual(args[args.index("--permission-mode") + 1], "dontAsk")
+        self.assertFalse(inside_project)
+        inline = compare.build_claude_args(trial, trial["arms"][0], 0.25)
+        self.assertEqual(json.loads(inline[inline.index("--settings") + 1]), compare.TRIAL_SETTINGS)
 
     def test_claude_and_the_verification_do_not_get_your_other_tokens(self):
         """Bug: the whole environment was handed to Claude, to the candidate's hooks and to the verification."""
@@ -413,7 +428,7 @@ class IsolationTests(CompareBase):
                 "keys.md": "notes about keys\n",
             }
         )
-        result = self.run_full([{"name": "baseline"}, self.skill_arm()], seed_dir=seed, verify="false", repetitions=1)
+        result = self.run_full([{"name": "baseline"}, self.skill_arm()], seed_dir=seed, repetitions=1)
         seen = set(self.calls()[0]["files"])
         self.assertTrue({"app.py", ".env.example", "keys.md"} <= seen, seen)
         for name in (".env", ".env.local", "deploy/server.pem", ".ssh/id_ed25519", ".npmrc", "id_rsa"):
