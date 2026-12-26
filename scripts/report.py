@@ -121,4 +121,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    import textio  # a sibling file; imported here so the module also loads on its own
+
+    textio.utf8_stdout()
     sys.exit(main())

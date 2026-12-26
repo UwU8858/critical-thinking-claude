@@ -22,6 +22,8 @@ fields and values (`schema_version` stays 1); every fix has a test that reproduc
 - `allowed-tools` that pre-approve the shell, and commands a skill runs when it loads (`` !`...` ``), are reported.
 - Documentation that `SKILL.md` tells the model to read is scanned like the skill itself, not lowered.
 - Every rule runs in time proportional to the line: an 800 KB minified line takes under a second (it took minutes).
+- On Windows with redirected output, a result that quoted a character outside the console's code page (a minus
+  sign, Chinese text) ended in a traceback instead of a result. Every script now prints UTF-8.
 - Fewer false alarms: in 146 real skills the count of `high` went from 14 (all false) to 0. Interface rules ("don't
   show the user a spinner"), deny lists, quoted attack examples in defensive text, localhost and well-known
   installers are no longer `high`.
