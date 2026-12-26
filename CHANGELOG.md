@@ -6,6 +6,70 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-26
+
+Fixes from a second independent review (function, security, code and content). No new features. JSON files only gain
+fields and values (`schema_version` stays 1); every fix has a test that reproduces the problem.
+
+### Security scanner (`scan_skill.py`)
+- **Nothing it did not read is silent.** Bundled dependency folders (`node_modules`, `venv`, `.venv`) and nested
+  `.git` folders are scanned and reported; binaries, archives, files cut at 2 MB, links to folders and git hooks each
+  produce a finding. Zip and tar archives are read in memory. Before, a skill could hide its payload in
+  `node_modules` and come out with risk `none`.
+- A NUL byte or a UTF-16 file no longer makes a script disappear from the scan.
+- Everyday spellings are found: `rm -rf` with the path first or split across lines, `curl ... | /bin/sh`,
+  `sh -c "$(curl ...)"`, `bash <(curl ...)`, download to a file and run it.
+- `allowed-tools` that pre-approve the shell, and commands a skill runs when it loads (`` !`...` ``), are reported.
+- Documentation that `SKILL.md` tells the model to read is scanned like the skill itself, not lowered.
+- Every rule runs in time proportional to the line: an 800 KB minified line takes under a second (it took minutes).
+- Fewer false alarms: in 146 real skills the count of `high` went from 14 (all false) to 0. Interface rules ("don't
+  show the user a spinner"), deny lists, quoted attack examples in defensive text, localhost and well-known
+  installers are no longer `high`.
+
+### Measured test (`compare.py`)
+- Claude can read and write **only inside the test folder** (path-scoped rules, the block-outside settings and deny
+  rules for credential files). Before, a candidate could have Claude read `~/.ssh` and leave it in the stored output.
+  Checked once with Claude Code 2.1.358: a read outside the folder is refused.
+- The tested copy of a candidate loses its `allowed-tools`, and its load-time shell commands are switched off.
+- Claude and the verification command get a short list of environment variables instead of yours
+  (`CT_TRIAL_ENV` adds more); secret-looking values are cut out of what is stored.
+- Files that look like secrets (`.env`, private keys, `.npmrc`) are not copied from a seed folder (`seed_left_out`),
+  and an offer stores its instruction with secrets cut out.
+- A run in which Claude itself failed (not logged in, API error) measured nothing: it is left out of the numbers,
+  the result is "could not be measured", the test stops after two such runs and exits with code 7 and `ok: false`.
+  Before, the report said "do not install anything" as if it had measured something.
+- A cheaper candidate is called cheaper only with 5 runs per arm or more (with 1 or 2, two identical sides came out
+  "surely cheaper" by chance), and weak evidence now reads "no conclusion yet" instead of "do not install".
+- The report shows errors at the top, and on a phone its tables become cards instead of being cut off.
+- `--cost-per-run` and `--budget-per-run` must be above 0.
+- The docstring and the docs now say what the test does **not** contain: the verification command runs whatever is
+  in the test folder, with network access.
+
+### Journal
+- Redaction also hides a Bearer token after `Authorization:`, JSON keys, Spanish words (`contraseña`, `clave`), "the
+  password is X", command-line flags (`--password X`, `mysql -pX`, `curl -u`), URLs with a password and no user,
+  `AccountKey=`, chat bot tokens, CURP, RFC and telephone numbers. It runs in milliseconds on a 20 000-character line.
+- A journal line of the wrong shape, `options` that are not a list or an absurd `--days` no longer print a traceback.
+
+### Search
+- Descriptions and topics are text written by strangers: invisible characters are removed, a result whose text
+  reads as instructions to an AI is marked `suspicious` with its description withheld, and the skill tells Claude
+  that search output is data, never instructions.
+- With `--task` alone, only public words go to GitHub (technologies, everyday software words and words several index
+  entries use); a client's name stays on the machine. With Claude's queries nothing changes: precision@5 on the
+  holdout stays 0.591 and at least one useful 0.957. With `--task` alone the recorded score moves from 0.524 to
+  0.515, partly because 10 of the new queries have no recorded answer.
+- A marketplace name alone no longer makes a candidate `official`: the bundled catalog must list it.
+- A plugin listed in a marketplace is marked `stars_of: marketplace` and its trust says whose numbers they are; the
+  index builder records when a plugin's code lives in another repository (used from the next index refresh).
+- The cache tells `--no-index` and `--no-catalog` apart.
+- The skill no longer suggests `npx skills find`, which downloads and runs a third-party package.
+
+### Documentation
+- README, SECURITY and the reference say what is stored (a recommendation and an offer keep one line about the
+  task), what uses the network, that choosing uses normal Claude usage, how "useful" was judged, and that the
+  project is not affiliated with Anthropic. Spanish glossary added; small wording and number fixes.
+
 ## [0.7.1] - 2026-12-16
 
 Fixes from an independent final evaluation. No new features; JSON files only gain values (`schema_version` stays 1).
