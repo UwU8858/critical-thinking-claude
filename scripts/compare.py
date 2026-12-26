@@ -11,10 +11,18 @@ Safety, in this order:
 1. Every candidate is scanned with ``scan_skill.py`` first. A ``high`` risk candidate is never run.
 2. Nothing runs without ``--yes``. Without it the script prints the estimate (runs x approximate cost)
    and exits with code 3.
-3. Claude gets only Read, Edit, Write, Skill and Bash restricted to the verification command, and
-   ``--permission-mode dontAsk`` denies everything else. The verification command and the candidate's
-   own hooks and scripts still execute on this machine: **a scan is not a guarantee.** Use a container
-   or a throw-away VM for candidates you do not trust.
+3. Claude gets Read, Edit and Write limited to the trial folder, Skill, and Bash limited to the
+   verification command; ``--permission-mode dontAsk`` denies everything else. Reads and writes outside
+   the trial folder are refused three ways (path-scoped rules, the block-outside settings and deny rules
+   for credential files). The copy of the candidate that is tested has its ``allowed-tools`` removed and
+   its load-time shell commands switched off, so it cannot grant itself more.
+4. Claude and the verification command get a short list of environment variables, not yours: tokens of
+   other tools stay out. Files that look like secrets (``.env``, keys) are not copied from the seed.
+
+What this does NOT contain: the verification command runs whatever is in the trial folder, including code
+Claude wrote there during the run, with your user's rights and with network access, and a candidate's own
+hooks run too. A candidate can steer Claude into writing code that the verification then runs. **A scan
+is not a guarantee.** Use a container or a throw-away VM for candidates you do not trust.
 
 The measuring half (snapshots, diffs, running the verification command, counting tests) lives in
 ``measure.py``; its names are re-exported here.
@@ -23,7 +31,8 @@ The Claude command is injectable for tests: set ``CT_CLAUDE_BIN`` (a command lin
 ``python3 fake_claude.py``) or pass ``claude_cmd`` / ``runner`` to :func:`run_trial`.
 
 Exit codes: 0 done, 2 bad trial or usage, 3 needs ``--yes`` (estimate printed), 4 nothing to compare,
-5 estimate above the trial budget, 6 Claude binary not found.
+5 estimate above the trial budget, 6 Claude binary not found, 7 it ran but nothing could be measured
+(every run ended in an error, for example Claude is not logged in).
 
 Python 3.10+, standard library only.
 """
@@ -33,6 +42,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -76,6 +86,18 @@ DEFAULT_REPETITIONS = 3
 DEFAULT_MODEL = "haiku"  # the cheapest model that can solve a small task
 DEFAULT_TIMEOUT_S = 600
 CLAUDE_TOOLS = ("Read", "Edit", "Write", "Skill")  # Bash is added, limited to the verification command
+FILE_TOOLS = ("Read", "Edit", "Write")  # pre-approved inside the trial folder only: Read(./**), never bare Read
+# Refused in every permission mode, on top of the path-scoped rules (older Claude Code versions read a
+# scoped file rule as the bare tool name, so the rules alone are not enough).
+TRIAL_SETTINGS = {
+    "permissions": {"blockReadsOutsideWorkingDirectories": True, "blockWritesOutsideWorkingDirectories": True},
+    "disableSkillShellExecution": True,  # !`command` lines in the candidate are not run
+}
+DENIED_READS = (
+    ".ssh/**", ".aws/**", ".gnupg/**", ".kube/**", ".config/gh/**", ".config/gcloud/**", ".docker/config.json", ".netrc",
+    ".npmrc", ".pypirc", ".git-credentials", ".claude.json*", ".credentials.json", ".env", ".env.*", "*.pem", "*.key",
+    "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "id_ecdsa*",
+)  # fmt: skip
 MAX_CHANGED_FILES_LISTED = 500
 ENTRY_EXTENSIONS = (".html", ".htm", ".svg")
 TASK_KINDS = ("code", "design")
@@ -86,7 +108,44 @@ TASK_KINDS = ("code", "design")
 RUN_COST_ESTIMATE_USD = {"haiku": 0.02, "sonnet": 0.08, "opus": 0.40, "fable": 0.60}
 UNKNOWN_MODEL_ESTIMATE_USD = 0.30
 
-EXIT_NEEDS_YES, EXIT_NOTHING_TO_COMPARE, EXIT_OVER_BUDGET, EXIT_NO_CLAUDE = 3, 4, 5, 6
+EXIT_NEEDS_YES, EXIT_NOTHING_TO_COMPARE, EXIT_OVER_BUDGET, EXIT_NO_CLAUDE, EXIT_NOT_MEASURED = 3, 4, 5, 6, 7
+MAX_FAILED_STARTS = 2  # runs in which Claude itself failed, with none that worked: stop instead of repeating it
+
+# Environment: what Claude and the verification command receive. Everything else in your environment
+# (tokens of other tools, cloud keys, database URLs) is left out. CT_TRIAL_ENV=NAME,PREFIX_* adds more.
+ENV_PASSED = {
+    "PATH", "HOME", "USER", "USERNAME", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TERM", "COLORTERM", "NO_COLOR", "TZ",
+    "TMPDIR", "TEMP", "TMP", "PWD", "SHLVL", "HOSTNAME", "DISPLAY", "WAYLAND_DISPLAY", "WSL_DISTRO_NAME", "CI",
+    "SYSTEMROOT", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "WINDIR", "OS", "APPDATA", "LOCALAPPDATA", "USERPROFILE",
+    "HOMEDRIVE", "HOMEPATH", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)", "COMMONPROGRAMFILES",
+    "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
+    "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE",
+    "PYTHONPATH", "PYTHONHOME", "PYTHONIOENCODING", "PYTHONUTF8", "VIRTUAL_ENV", "CONDA_PREFIX", "CONDA_DEFAULT_ENV",
+    "PYENV_ROOT", "NODE_PATH", "NODE_ENV", "NODE_OPTIONS", "NVM_DIR", "NVM_BIN", "VOLTA_HOME", "PNPM_HOME",
+    "BUN_INSTALL", "DENO_DIR", "JAVA_HOME", "GOPATH", "GOROOT", "GOCACHE", "CARGO_HOME", "RUSTUP_HOME", "GEM_HOME",
+    "GEM_PATH", "RBENV_ROOT", "DOTNET_ROOT", "ANDROID_HOME", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH",
+}  # fmt: skip
+ENV_PASSED_PREFIXES = ("LC_", "XDG_")
+# Only Claude gets these (it needs its own login); the verification command does not.
+ENV_CLAUDE_PREFIXES = ("ANTHROPIC_", "CLAUDE_")
+# ...except what belongs to the Claude Code session that started this script (its id, its message channel):
+# the Claude of the trial is a separate, fresh process.
+ENV_SESSION_ONLY = re.compile(
+    r"^CLAUDE_(?:CODE_(?:MESSAGING|SESSION|CHILD|BRIDGE|ENTRYPOINT|EXECPATH|STARTER|PERSONS)|PID$|PLUGIN_|PROJECT_DIR$|ENV_FILE$)"
+)
+ENV_CLOUD_PREFIXES = {"CLAUDE_CODE_USE_BEDROCK": ("AWS_",), "CLAUDE_CODE_USE_VERTEX": ("GOOGLE_", "CLOUD_ML_", "GCLOUD_")}
+SECRET_ENV_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|COOKIE|DSN|DATABASE_URL", re.IGNORECASE)
+MIN_SECRET_LENGTH = 8
+
+# Files that are never copied from a seed folder: they usually hold real credentials.
+SECRET_FILE = re.compile(
+    r"^(?:\.env(?:\..*)?|\.envrc|.*\.(?:pem|key|p12|pfx|jks|keystore)|\.npmrc|\.netrc|\.pypirc|\.git-credentials|"
+    r"id_(?:rsa|dsa|ecdsa|ed25519)|\.?credentials\.json|\.claude\.json)$",
+    re.IGNORECASE,
+)
+SAFE_ENV_FILES = {".env.example", ".env.sample", ".env.template", ".env.dist", ".env.defaults"}
+SECRET_FOLDERS = {".ssh", ".aws", ".gnupg", ".kube"}
 
 
 class TrialError(ValueError):
@@ -255,6 +314,49 @@ def vet_arms(trial: dict) -> list[dict]:
     return trial["arms"]
 
 
+def is_secret_file(name: str) -> bool:
+    lowered = name.lower()
+    return lowered not in SAFE_ENV_FILES and bool(SECRET_FILE.match(lowered))
+
+
+def passed_names() -> tuple[set[str], tuple[str, ...]]:
+    """Extra variable names (and ``PREFIX_*`` prefixes) the user asked to pass with ``CT_TRIAL_ENV``."""
+    names: set[str] = set()
+    prefixes: list[str] = []
+    for item in os.environ.get("CT_TRIAL_ENV", "").split(","):
+        item = item.strip()
+        if item.endswith("*") and len(item) > 1:
+            prefixes.append(item[:-1].upper())
+        elif item:
+            names.add(item.upper())
+    return names, tuple(prefixes)
+
+
+def trial_env(for_claude: bool, **extra: str) -> dict[str, str]:
+    """The environment of a trial process: an allow-list, never a copy of yours."""
+    names, prefixes = passed_names()
+    prefixes += ENV_PASSED_PREFIXES
+    if for_claude:
+        prefixes += ENV_CLAUDE_PREFIXES
+        for switch, cloud in ENV_CLOUD_PREFIXES.items():
+            if os.environ.get(switch):
+                prefixes += cloud
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key.upper() in names
+        or ((key.upper() in ENV_PASSED or key.upper().startswith(prefixes)) and not ENV_SESSION_ONLY.match(key.upper()))
+    }
+    env.update(extra)
+    return env
+
+
+def secret_values() -> list[str]:
+    """Values of your environment variables that look like secrets, longest first, to cut out of stored text."""
+    values = {value for key, value in os.environ.items() if SECRET_ENV_NAME.search(key) and len(value) >= MIN_SECRET_LENGTH}
+    return sorted(values, key=len, reverse=True)
+
+
 def cost_per_run_estimate(model: str, override: float | None = None) -> float:
     if override is not None:
         return override
@@ -287,28 +389,88 @@ def build_estimate(trial: dict, cost_override: float | None = None) -> dict:
 # --------------------------------------------------------------------------- files and diffs
 
 
-def copy_tree(source: Path, destination: Path, skip: set[str] | None = None) -> None:
-    """Copy regular files only. Symbolic links are skipped so a candidate cannot point outside its folder."""
+def copy_tree(source: Path, destination: Path, skip: set[str] | None = None, leave_secrets: bool = False) -> list[str]:
+    """Copy regular files only. Symbolic links are skipped so a candidate cannot point outside its folder.
+
+    With ``leave_secrets`` (used for seed folders) files and folders that usually hold credentials
+    (``.env``, ``*.pem``, ``.npmrc``, ``.ssh/``) are not copied; their relative paths are returned.
+    """
     skip = skip or set()
+    left: list[str] = []
     destination.mkdir(parents=True, exist_ok=True)
     for current, dirs, files in os.walk(source):
-        dirs[:] = sorted(d for d in dirs if d not in skip and not Path(current, d).is_symlink())
-        target_dir = destination / Path(current).relative_to(source)
+        relative = Path(current).relative_to(source)
+        kept = []
+        for name in sorted(dirs):
+            if name in skip or Path(current, name).is_symlink():
+                continue
+            if leave_secrets and name in SECRET_FOLDERS:
+                left.append((relative / name).as_posix() + "/")
+                continue
+            kept.append(name)
+        dirs[:] = kept
+        target_dir = destination / relative
         target_dir.mkdir(parents=True, exist_ok=True)
-        for name in files:
+        for name in sorted(files):
             full = Path(current, name)
             if full.is_symlink() or name in skip:
                 continue
+            if leave_secrets and is_secret_file(name):
+                left.append((relative / name).as_posix())
+                continue
             shutil.copy2(full, target_dir / name)
+    return left
 
 
 def scrub(text: str, *secrets: object) -> str:
-    """Remove local folder names from text that ends up in a result file."""
+    """Remove local folder names, and the values of secret-looking environment variables, from text that
+    ends up in a result file."""
     for secret in secrets:
         if secret:
             text = text.replace(str(secret), "<dir>")
+    for value in secret_values():
+        text = text.replace(value, "[REDACTED]")
     home = str(Path.home())
     return text.replace(home, "~") if home and home != "/" else text
+
+
+def strip_allowed_tools(text: str) -> str:
+    """A skill's frontmatter without ``allowed-tools``. Claude Code honours that field even with ``-p`` in a
+    folder nobody trusted, so a candidate could pre-approve the shell for itself and undo the tool limits."""
+    lines = text.split("\n")
+    if not lines or lines[0].strip() != "---":
+        return text
+    kept = [lines[0]]
+    dropping = False
+    for index, line in enumerate(lines[1:], start=1):
+        if line.strip() in ("---", "..."):
+            return "\n".join(kept + lines[index:])
+        if scan_skill.ALLOWED_TOOLS_KEY.match(line):
+            dropping = True
+        elif dropping and (line[:1] in (" ", "\t", "-", "]") or not line.strip()):
+            continue
+        else:
+            dropping = False
+            kept.append(line)
+        if index > 400:
+            break
+    return text  # the frontmatter never closed: not frontmatter
+
+
+def neutralize(folder: Path) -> None:
+    """Remove ``allowed-tools`` from every Markdown file of the copy that is about to be tested."""
+    for path in folder.rglob("*"):
+        if path.suffix.lower() not in (".md", ".markdown") or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            if path.stat().st_size > MAX_SEED_FILE_BYTES:
+                continue
+            text = path.read_text(encoding="utf-8")
+            cleaned = strip_allowed_tools(text)
+            if cleaned != text:
+                path.write_text(cleaned, encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
 
 
 # --------------------------------------------------------------------------- Claude
@@ -328,10 +490,13 @@ def claude_command() -> list[str]:
     return split_command(override) if override else ["claude"]
 
 
-def build_claude_args(trial: dict, arm: dict, budget_cap: float) -> list[str]:
-    """Arguments after the binary name. The prompt goes on stdin (the tool lists are variadic)."""
+def build_claude_args(trial: dict, arm: dict, budget_cap: float, plugin_dir: Path | None = None) -> list[str]:
+    """Arguments after the binary name. The prompt goes on stdin (the tool lists are variadic).
+
+    ``plugin_dir`` is the copy of a plugin arm made for this run (see :func:`install_arm`)."""
     verify = trial["verify"]
-    bash_rules = [f"Bash({verify})", f"Bash({verify} *)"]
+    allowed = [f"{tool}(./**)" for tool in FILE_TOOLS] + ["Skill", f"Bash({verify})", f"Bash({verify} *)"]
+    denied = [f"Read(//**/{pattern})" for pattern in DENIED_READS]
     args = [
         "-p",
         "--output-format",
@@ -341,7 +506,11 @@ def build_claude_args(trial: dict, arm: dict, budget_cap: float) -> list[str]:
         "--tools",
         ",".join(CLAUDE_TOOLS + ("Bash",)),
         "--allowedTools",
-        ",".join(list(CLAUDE_TOOLS) + bash_rules),
+        ",".join(allowed),  # file tools only inside the trial folder: a bare "Read" would pre-approve any path
+        "--disallowedTools",
+        ",".join(denied),
+        "--settings",
+        json.dumps(TRIAL_SETTINGS, separators=(",", ":")),
         "--permission-mode",
         "dontAsk",  # anything not allowed above is denied, never asked
         "--setting-sources",
@@ -352,14 +521,15 @@ def build_claude_args(trial: dict, arm: dict, budget_cap: float) -> list[str]:
         f"{budget_cap:g}",
     ]
     if arm["kind"] == "plugin":
-        args += ["--plugin-dir", str(arm["path"])]
+        folder = str(plugin_dir or arm["path"])
+        args += ["--plugin-dir", folder, "--add-dir", folder]  # readable (its own reference files), not writable
     return args
 
 
 def build_prompt(trial: dict) -> str:
     return (
         f"{trial['task']}\n\nCheck your work by running exactly this command: {trial['verify']}\n"
-        "It is the only shell command you can run. You have no network access."
+        "It is the only shell command you can run, and you have no web tools."
     )
 
 
@@ -394,8 +564,10 @@ def parse_claude_output(stdout: str) -> dict:
     inputs = sum(
         (number(usage.get(k)) or 0.0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
     )
+    message = data.get("result")
     return {
         "parsed": True,
+        "message": message.strip()[:300] if isinstance(message, str) else "",
         "cost_usd": number(data.get("total_cost_usd")),
         "api_duration_s": (number(data.get("duration_api_ms")) or 0) / 1000 if data.get("duration_api_ms") else None,
         "num_turns": data.get("num_turns") if isinstance(data.get("num_turns"), int) else None,
@@ -406,10 +578,43 @@ def parse_claude_output(stdout: str) -> dict:
     }
 
 
-def install_arm(arm: dict, project: Path) -> None:
+def install_arm(arm: dict, project: Path) -> Path | None:
+    """Put a copy of the candidate where Claude will find it, without its ``allowed-tools``.
+
+    A skill goes into the trial project; a plugin goes next to it and its folder is returned."""
     if arm["kind"] == "skill":
         name = "".join(c if c.isalnum() or c in "-_" else "-" for c in arm["path"].name) or "candidate-skill"
-        copy_tree(arm["path"], project / ".claude" / "skills" / name, skip={".git"})
+        target = project / ".claude" / "skills" / name
+        copy_tree(arm["path"], target, skip={".git"})
+        neutralize(target)
+    elif arm["kind"] == "plugin":
+        target = project.parent / "plugin" / arm["path"].name
+        copy_tree(arm["path"], target, skip={".git"})
+        neutralize(target)
+        return target
+    return None
+
+
+LIMIT_SUBTYPES = ("error_max_turns", "error_max_budget_usd")
+
+
+def classify_error(code: int, err: str, metrics: dict, scratch: Path) -> tuple[str | None, str | None]:
+    """(what went wrong with Claude itself, its kind) for one run, or (None, None).
+
+    ``limit``: the run hit the time, turn or budget limit; it counts as a failed attempt of that arm.
+    ``infrastructure``: Claude did not run (not logged in, API error, crash); nothing was measured."""
+    if err == "timeout" and code == -9:
+        return "claude timed out", "limit"
+    if code != 0 and not metrics.get("parsed"):
+        return f"claude exited with code {code}: {scrub(err.strip()[-300:], scratch)}", "infrastructure"
+    if metrics.get("is_error"):
+        subtype = metrics.get("subtype") or "unknown"
+        text = f"claude reported an error ({subtype})"
+        if subtype in LIMIT_SUBTYPES:
+            return text, "limit"
+        detail = journal.clean_text(scrub(metrics.get("message") or "", scratch), 200)
+        return (f"{text}: {detail}" if detail else text), "infrastructure"
+    return None, None
 
 
 def run_one(
@@ -424,30 +629,24 @@ def run_one(
     out_dir: Path | None = None,
 ) -> dict:
     project = scratch / f"{arm['slug']}-{rep}" / "project"
-    copy_tree(trial["seed_dir"], project, skip={".git"})
-    install_arm(arm, project)
+    copy_tree(trial["seed_dir"], project, skip={".git"}, leave_secrets=True)
+    plugin_dir = install_arm(arm, project)
     before = snapshot(project)
 
-    env = dict(os.environ, CT_JOURNAL_DIR=str(journal_dir))  # a candidate's hooks must not write to the real journal
+    # a candidate's hooks must not write to the real journal, and nobody in the trial gets your other tokens
+    env = trial_env(for_claude=True, CT_JOURNAL_DIR=str(journal_dir))
     env.pop("CLAUDE_PLUGIN_ROOT", None)
     started = time.monotonic()
     code, out, err = runner(
-        claude_cmd + build_claude_args(trial, arm, budget_cap), build_prompt(trial), project, env, trial["timeout_s"]
+        claude_cmd + build_claude_args(trial, arm, budget_cap, plugin_dir), build_prompt(trial), project, env, trial["timeout_s"]
     )
     duration = time.monotonic() - started
 
     metrics = parse_claude_output(out)
     after = snapshot(project)
     changes = diff_snapshots(before, after)
-    verify_code, verify_tail, verify_full = run_verification_full(trial, project)
-
-    error = None
-    if err == "timeout" and code == -9:
-        error = "claude timed out"
-    elif code != 0 and not metrics.get("parsed"):
-        error = f"claude exited with code {code}: {scrub(err.strip()[-300:], scratch)}"
-    elif metrics.get("is_error"):
-        error = f"claude reported an error ({metrics.get('subtype') or 'unknown'})"
+    verify_code, verify_tail, verify_full = run_verification_full(trial, project, env=trial_env(for_claude=False))
+    error, error_kind = classify_error(code, err, metrics, scratch)
 
     outputs = {
         "dir": None,
@@ -469,7 +668,7 @@ def run_one(
         "rep": rep,
         "success": verify_code == 0,
         "verify_exit": verify_code,
-        "verify_tail": scrub(verify_tail, project, scratch),
+        "verify_tail": journal.redact(scrub(verify_tail, project, scratch)),
         "duration_s": round(duration, 3),
         "api_duration_s": metrics.get("api_duration_s"),
         "cost_usd": metrics.get("cost_usd"),
@@ -483,6 +682,7 @@ def run_one(
         "outputs": outputs,
         "claude_exit": code,
         "error": error,
+        "error_kind": error_kind,  # since 0.7.2: "limit" (counts as a failed attempt) or "infrastructure" (not measured)
     }
 
 
@@ -541,11 +741,18 @@ def run_trial(
     journal_dir.mkdir()
     results: dict[str, list] = {a["name"]: [] for a in trial["arms"]}
     try:
-        seed_code, _ = run_verification(trial, _fresh_copy(trial, scratch))
         warnings = []
+        preflight, left_out = _fresh_copy(trial, scratch)
+        if left_out:
+            shown = ", ".join(left_out[:5]) + (" ..." if len(left_out) > 5 else "")
+            warnings.append(
+                f"{len(left_out)} file(s) of the seed that look like secrets were left out of the test copies: {shown}"
+            )
+        seed_code, _ = run_verification(trial, preflight, env=trial_env(for_claude=False))
         if seed_code == 0:
             warnings.append("The verification command already passes on the seed project: the task cannot show any difference.")
         stopped = False
+        failed_starts = worked = 0
         spent = 0.0  # what the budget is checked against; an unknown cost counts as the per-run cap
         for rep in range(1, trial["repetitions"] + 1):
             for arm in trial["arms"]:
@@ -575,6 +782,15 @@ def run_trial(
                 )
                 # a run whose cost is unknown counts as the worst case, so the budget can never be passed unnoticed
                 spent += run["cost_usd"] if run["cost_usd"] is not None else budget_cap
+                if run["error_kind"] == "infrastructure":
+                    failed_starts += 1
+                else:
+                    worked += 1
+                if not worked and failed_starts >= MAX_FAILED_STARTS and state["runs_done"] + 1 < state["runs_total"]:
+                    stopped = True  # Claude itself is not working (not logged in, no network): more runs measure nothing
+                    warnings.append(
+                        f"Stopped after {failed_starts} runs because Claude could not run: {run['error']}. Nothing was measured."
+                    )
                 publish(
                     runs_done=state["runs_done"] + 1,
                     current=None,
@@ -624,16 +840,26 @@ def run_trial(
     return document
 
 
-def _fresh_copy(trial: dict, scratch: Path) -> Path:
+def _fresh_copy(trial: dict, scratch: Path) -> tuple[Path, list[str]]:
     project = scratch / "preflight" / "project"
-    copy_tree(trial["seed_dir"], project, skip={".git"})
-    return project
+    left_out = copy_tree(trial["seed_dir"], project, skip={".git"}, leave_secrets=True)
+    return project, left_out
 
 
 # --------------------------------------------------------------------------- journal record
 
 
 # --------------------------------------------------------------------------- CLI
+
+
+def positive(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        value = 0.0
+    if not 0 < value < float("inf"):
+        raise argparse.ArgumentTypeError("must be a number above 0")
+    return value
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -648,10 +874,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("trial", help="path to trial.json")
     parser.add_argument("--yes", action="store_true", help="confirm and run (spends API credit)")
     parser.add_argument("--out", help="folder for results.json and report.html (default: <trial folder>/results)")
-    parser.add_argument("--cost-per-run", type=float, default=None, help="override the per-run cost estimate (USD)")
+    parser.add_argument("--cost-per-run", type=positive, default=None, help="override the per-run cost estimate (USD)")
     parser.add_argument(
         "--budget-per-run",
-        type=float,
+        type=positive,
         default=None,
         help="hard cap per run, passed to claude --max-budget-usd (default: 5x the estimate, at least 0.25)",
     )
@@ -752,20 +978,27 @@ def main(argv: list[str] | None = None) -> int:
             pass
     ran = [r for a in result["arms"] for r in a["runs"]]
     measured = [r["cost_usd"] for r in ran if r.get("cost_usd") is not None]
-    every_run_failed = bool(ran) and all(r["error"] for r in ran)
+    errors = result["analysis"]["errors"]
+    not_measured = result["analysis"]["recommendation"]["action"] == "not_measured"
+    problem = None
+    if not_measured:
+        problem = f"nothing could be measured: {errors['count']} of {errors['runs']} runs ended in an error"
+        if errors["first"]:
+            problem += f" ({errors['first']})"
     set_offer(
         offer_id,
-        status="failed" if every_run_failed else "done",
+        status="failed" if not_measured else "done",
         finished_at=journal.now_iso(),
         measured_cost_usd=round(sum(measured), 4) if measured else None,
         results_path=_ref(out_dir / "results.json"),
         report_path=_ref(out_dir / report_name) if report_name else None,
-        error="every run ended in an error" if every_run_failed else None,
+        error=journal.clean_text(problem, 300) if problem else None,
     )
 
     dump(
         {
-            "ok": True,
+            "ok": not not_measured,
+            **({"error": problem} if problem else {}),
             "results": str(out_dir / "results.json"),
             "report": str(out_dir / report_name) if report_name else None,
             "progress": str(out_dir / "progress.json"),
@@ -777,7 +1010,7 @@ def main(argv: list[str] | None = None) -> int:
             "warnings": result["warnings"],
         }
     )
-    return 0
+    return EXIT_NOT_MEASURED if not_measured else 0
 
 
 if __name__ == "__main__":

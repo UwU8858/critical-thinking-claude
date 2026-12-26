@@ -55,7 +55,13 @@ class OfferBase(unittest.TestCase):
         self.data = self.tmp / "data"
         self.log = self.tmp / "claude-calls.jsonl"
         patcher = mock.patch.dict(
-            os.environ, {"CT_CLAUDE_BIN": FAKE, "FAKE_CLAUDE_LOG": str(self.log), "CT_JOURNAL_DIR": str(self.data)}
+            os.environ,
+            {
+                "CT_CLAUDE_BIN": FAKE,
+                "CT_TRIAL_ENV": "FAKE_CLAUDE_*",
+                "FAKE_CLAUDE_LOG": str(self.log),
+                "CT_JOURNAL_DIR": str(self.data),
+            },
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -162,6 +168,35 @@ class CreateTests(OfferBase):
         self.assertFalse((self.data / "offers" / "escape.py").exists())
         self.assertEqual(self.run_cli(["create"], "not json")[0], 2)
         self.assertEqual(self.run_cli(["create"], json.dumps(self.payload(verify="")))[0], 2)
+
+    def test_secrets_stay_out_of_the_offer(self):
+        """Bug: the offer kept the instruction as typed (a pasted token included) and a copy of every file of the
+        seed folder, a real .env included."""
+        inert = "inert-test-value-0123456789"
+        seed = self.tmp / "project"
+        seed.mkdir()
+        (seed / "app.py").write_text("x = 1\n", encoding="utf-8")
+        (seed / ".env").write_text("API_KEY=" + inert + "\n", encoding="utf-8")
+        (seed / ".env.example").write_text("API_KEY=\n", encoding="utf-8")
+        (seed / "server.key").write_text(inert, encoding="utf-8")
+        data = self.create(seed_dir=str(seed), prompt="Fix app.py.\nUse the api_key=" + inert + " to call the service.")
+        folder = self.data / "offers" / data["offer"]["id"]
+        self.assertEqual(sorted(p.name for p in (folder / "seed").iterdir()), [".env.example", "app.py"])
+        self.assertEqual(sorted(data["offer"]["seed_left_out"]), [".env", "server.key"])
+        trial = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
+        self.assertIn("Fix app.py.\nUse the api_key=[REDACTED]", trial["task"])
+        for path in self.data.rglob("*"):
+            if path.is_file():
+                self.assertNotIn(inert, path.read_text(encoding="utf-8", errors="replace"), path.name)
+
+    def test_secret_looking_seed_files_are_left_out(self):
+        files = {"app.py": "x = 1\n", ".env": "A=1\n", "config/.npmrc": "t\n", ".ssh/known": "k\n", ".env.example": "A=\n"}
+        data = self.create(seed_dir=None, seed_files=files)
+        seed = self.data / "offers" / data["offer"]["id"] / "seed"
+        self.assertEqual(
+            sorted(p.relative_to(seed).as_posix() for p in seed.rglob("*") if p.is_file()), [".env.example", "app.py"]
+        )
+        self.assertEqual(sorted(data["offer"]["seed_left_out"]), [".env", ".ssh/known", "config/.npmrc"])
 
     def test_journal_off_stores_nothing(self):
         with mock.patch.dict(os.environ, {"CT_JOURNAL": "off"}):

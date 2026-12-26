@@ -142,8 +142,38 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(analysis["recommendation"]["action"], "none")
 
     def test_same_success_rate_but_surely_cheaper_is_only_optional(self):
-        _, analysis = self.verdict((3, 3), (3, 3))  # costs are constant, so the saving is certain
+        _, analysis = self.verdict((5, 5), (5, 5))  # costs are constant, so the saving is certain
         self.assertEqual(analysis["recommendation"]["action"], "optional")
+
+    def test_cheaper_is_not_claimed_with_fewer_than_five_runs(self):
+        """Bug: with 1 to 3 runs the interval of the cost difference is almost a point, so two arms that were in
+        fact the same came out "surely cheaper" far too often (46 % of simulated trials with N=1)."""
+        for n in (1, 2, 3, 4):
+            _, analysis = self.verdict((n, n), (n, n))
+            self.assertEqual(analysis["recommendation"]["action"], "none", n)
+            self.assertNotIn("for efficiency", analysis["recommendation"]["text"].lower(), n)
+
+    def test_identical_arms_are_rarely_called_cheaper(self):
+        """A fast version of the 2 000-trial simulation: both arms draw their cost from the same distribution."""
+        import random
+
+        rng = random.Random(7)
+        for n, limit in ((1, 0), (2, 0), (5, 6)):
+            optional = 0
+            for _ in range(60):
+                result = make_result((n, n), (n, n))
+                for arm in result["arms"]:
+                    for run in arm["runs"]:
+                        run["cost_usd"] = rng.lognormvariate(-3, 0.4)
+                optional += stats.analyze(result)["recommendation"]["action"] == "optional"
+            self.assertLessEqual(optional, limit, f"N={n}: {optional} of 60 identical trials were called cheaper")
+
+    def test_weak_evidence_never_says_do_not_install(self):
+        """Bug: "do not install anything" was printed with N=1, where the test cannot tell anything apart."""
+        for lang, phrase in (("en", "do not install"), ("es", "no instales")):
+            analysis = stats.analyze(make_result((0, 1), (0, 1)), lang)
+            self.assertEqual(analysis["recommendation"]["action"], "none")
+            self.assertNotIn(phrase, analysis["recommendation"]["text"].lower())
 
     def test_blocked_candidate(self):
         comparison, analysis = self.verdict((1, 3), (0, 0), blocked=True)
@@ -159,6 +189,69 @@ class VerdictTests(unittest.TestCase):
     def test_missing_baseline_is_an_error(self):
         with self.assertRaises(ValueError):
             stats.analyze({"arms": [{"name": "x", "runs": []}]})
+
+
+class ErrorRunTests(unittest.TestCase):
+    """Runs in which Claude itself did not work measured nothing."""
+
+    def failing(self, result, arm, kind="infrastructure", error="claude exited with code 1: Not logged in"):
+        for run in result["arms"][arm]["runs"]:
+            run.update(success=False, error=error, error_kind=kind, cost_usd=None)
+
+    def test_every_run_failed_to_start_is_not_measured(self):
+        result = make_result((0, 3), (0, 3))
+        self.failing(result, 0)
+        self.failing(result, 1)
+        analysis = stats.analyze(result)
+        self.assertEqual(analysis["comparisons"][0]["verdict"], "not_measured")
+        self.assertEqual(analysis["recommendation"]["action"], "not_measured")
+        self.assertIn("Not logged in", analysis["recommendation"]["text"])
+        self.assertNotIn("install", analysis["recommendation"]["text"].lower())
+        self.assertEqual(analysis["arms"]["baseline"]["n"], 0)
+        self.assertEqual(analysis["errors"]["count"], 6)
+
+    def test_a_candidate_that_never_ran_is_not_called_worse(self):
+        """Bug: 3/3 for the baseline against three API errors of the candidate read as "the candidate is worse"."""
+        result = make_result((3, 3), (0, 3))
+        self.failing(result, 1)
+        analysis = stats.analyze(result)
+        self.assertEqual(analysis["comparisons"][0]["verdict"], "not_measured")
+        self.assertEqual(analysis["recommendation"]["action"], "not_measured")
+
+    def test_a_baseline_that_never_ran_does_not_make_the_candidate_look_better(self):
+        result = make_result((0, 10), (10, 10))
+        self.failing(result, 0)
+        analysis = stats.analyze(result)
+        self.assertEqual(analysis["comparisons"][0]["verdict"], "not_measured")
+        self.assertNotEqual(analysis["recommendation"]["action"], "install")
+
+    def test_some_error_runs_are_left_out_of_the_counts(self):
+        result = make_result((1, 4), (4, 4))
+        result["arms"][0]["runs"][3].update(success=False, error="claude exited with code 1: boom", error_kind="infrastructure")
+        analysis = stats.analyze(result)
+        self.assertEqual((analysis["arms"]["baseline"]["n"], analysis["arms"]["baseline"]["errors"]), (3, 1))
+        self.assertEqual(analysis["errors"]["count"], 1)
+        self.assertIn("1 of 8", analysis["errors"]["note"])
+
+    def test_a_timeout_counts_as_a_failed_attempt(self):
+        result = make_result((3, 3), (0, 3))
+        result["arms"][1]["runs"][0].update(error="claude timed out", error_kind="limit")
+        analysis = stats.analyze(result)
+        self.assertEqual(analysis["arms"]["helper"]["n"], 3)
+        self.assertEqual(analysis["errors"]["count"], 0)
+
+    def test_an_arm_where_every_run_timed_out_is_not_measured(self):
+        result = make_result((3, 3), (0, 3))
+        self.failing(result, 1, kind="limit", error="claude timed out")
+        self.assertEqual(stats.analyze(result)["comparisons"][0]["verdict"], "not_measured")
+
+    def test_results_from_before_the_error_kind_field(self):
+        result = make_result((0, 2), (0, 2))
+        for arm in result["arms"]:
+            for run in arm["runs"]:
+                run["error"] = "claude exited with code 1: no login"
+        self.assertEqual(stats.analyze(result, "es")["recommendation"]["action"], "not_measured")
+        self.assertIn("no se pudo medir", stats.analyze(result, "es")["recommendation"]["text"])
 
 
 if __name__ == "__main__":

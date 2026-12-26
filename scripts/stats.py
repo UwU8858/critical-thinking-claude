@@ -11,6 +11,10 @@
 With very few repetitions almost nothing can be proven: with N=3 per arm the smallest possible Fisher
 p-value is 0.1. The verdict says so instead of pretending.
 
+A run in which Claude itself did not work (not logged in, API error, crash) measured nothing: it is left
+out of every number, and when an arm has no run left the verdict is "could not be measured". A cheaper
+candidate is only called cheaper with at least ``MIN_N_FOR_COST`` runs per arm.
+
 Python 3.10+. Run ``python3 scripts/stats.py results.json`` to print the analysis of a result file.
 """
 
@@ -28,6 +32,9 @@ ALPHA = 0.05
 POWER = 0.80
 BOOTSTRAP_ITERATIONS = 4000
 MAX_N_REPORTED = 1000  # beyond this the report says "more than 1000"
+# With 1 or 2 runs the bootstrap interval of a cost difference is almost a single point, so two identical arms
+# looked "surely cheaper" 46 % (N=1) and 16 % (N=2) of the time in a simulation; with 5 runs it is 4 %.
+MIN_N_FOR_COST = 5
 
 # --------------------------------------------------------------------------- primitives
 
@@ -143,6 +150,15 @@ TEXT = {
         "insufficient": "Not enough evidence",
         "blocked": "Not run (high risk)",
         "no_runs": "No runs",
+        "not_measured": "Could not be measured",
+        "detail_not_measured": "{errors} of {runs} runs of {arm} ended in an error, so there is nothing to compare.",
+        "errors_note": "{count} of {runs} runs ended in an error and are left out of the numbers. First error: {first}",
+        "rec_not_measured": "No recommendation: the test could not be measured. {count} of {runs} runs ended in an error "
+        "({first}). Fix that and run it again.",
+        "rec_worse_weak": "Recommendation: no conclusion yet about {name}; in this test it went from {b_s}/{b_n} to "
+        "{c_s}/{c_n} ({strength}), which is not enough evidence to say it hurts. Nothing here is a reason to install it.",
+        "rec_none_weak": "Recommendation: no conclusion yet; no candidate did better than the baseline in this test "
+        "({strength}), which is not enough evidence either way. Nothing here is a reason to install anything.",
         "detail_insufficient_small": "Not enough evidence; with N={n} only a very large difference can be shown.",
         "detail_insufficient": "Not enough evidence at N={n}.",
         "detail_improvement": "Fisher p={p:.3f}: the difference is unlikely to be chance.",
@@ -174,6 +190,15 @@ TEXT = {
         "insufficient": "Sin evidencia suficiente",
         "blocked": "No se corrió (riesgo alto)",
         "no_runs": "Sin corridas",
+        "not_measured": "No se pudo medir",
+        "detail_not_measured": "{errors} de {runs} corridas de {arm} terminaron en error, así que no hay nada que comparar.",
+        "errors_note": "{count} de {runs} corridas terminaron en error y no entran en las cifras. Primer error: {first}",
+        "rec_not_measured": "Sin recomendación: la prueba no se pudo medir. {count} de {runs} corridas terminaron en error "
+        "({first}). Corrige eso y vuelve a correrla.",
+        "rec_worse_weak": "Recomendación: aún sin conclusión sobre {name}; en esta prueba pasó de {b_s}/{b_n} a "
+        "{c_s}/{c_n} ({strength}), y eso no basta para afirmar que estorba. Aquí no hay motivo para instalarlo.",
+        "rec_none_weak": "Recomendación: aún sin conclusión; ningún candidato superó al baseline en esta prueba "
+        "({strength}), y eso no basta para afirmar nada. Aquí no hay motivo para instalar algo.",
         "detail_insufficient_small": "Sin evidencia suficiente; con N={n} hace falta una diferencia muy grande.",
         "detail_insufficient": "Sin evidencia suficiente con N={n}.",
         "detail_improvement": "Fisher p={p:.3f}: es poco probable que la diferencia sea azar.",
@@ -210,9 +235,23 @@ def text(lang: str, key: str, **kwargs) -> str:
 # --------------------------------------------------------------------------- analysis
 
 
+def is_infrastructure_error(run: dict) -> bool:
+    """Claude itself did not work in this run, so it says nothing about the arm."""
+    kind = run.get("error_kind")
+    if kind is not None:
+        return kind == "infrastructure"
+    error = run.get("error")  # results written before 0.7.2 have no error_kind
+    return isinstance(error, str) and error.startswith(("claude exited with code", "claude reported an error (unknown"))
+
+
 def arm_summary(arm: dict) -> dict:
-    """Success counts, Wilson interval and bootstrap summaries for one arm of a result document."""
-    runs = arm.get("runs") or []
+    """Success counts, Wilson interval and bootstrap summaries for one arm of a result document.
+
+    ``n`` counts the runs that measured something. Runs in which Claude did not work are in ``errors``; an arm
+    whose every run ended in an error of any kind (a timeout included) has ``n`` 0."""
+    every_run = arm.get("runs") or []
+    failed = [r for r in every_run if r.get("error")]
+    runs = [] if every_run and len(failed) == len(every_run) else [r for r in every_run if not is_infrastructure_error(r)]
     n = len(runs)
     successes = sum(1 for r in runs if r.get("success"))
     low, high = wilson_interval(successes, n)
@@ -223,6 +262,9 @@ def arm_summary(arm: dict) -> dict:
         "kind": arm.get("kind"),
         "blocked": bool(arm.get("blocked")),
         "n": n,
+        "runs": len(every_run),
+        "errors": len(every_run) - n,
+        "first_error": next((str(r["error"]) for r in failed), None),
         "successes": successes,
         "rate": (successes / n) if n else None,
         "rate_ci": [round(low, 4), round(high, 4)] if n else None,
@@ -258,11 +300,18 @@ def compare_to_baseline(candidate: dict, baseline: dict, lang: str = "en") -> di
             "need_n": None,
         }
     if candidate["n"] == 0 or baseline["n"] == 0:
+        unmeasured = next((arm for arm in (baseline, candidate) if arm["n"] == 0 and arm["errors"]), None)
+        verdict = "not_measured" if unmeasured else "no_runs"
+        detail = ""
+        if unmeasured:
+            detail = text(
+                lang, "detail_not_measured", errors=unmeasured["errors"], runs=unmeasured["runs"], arm=unmeasured["name"]
+            )
         return {
             "name": candidate["name"],
-            "verdict": "no_runs",
-            "label": text(lang, "no_runs"),
-            "detail": "",
+            "verdict": verdict,
+            "label": text(lang, verdict),
+            "detail": detail,
             "p_value": None,
             "rate_diff": None,
             "need_n": None,
@@ -343,8 +392,16 @@ def _extra_phrase(comparison: dict, lang: str) -> str:
 def recommend(summaries: dict[str, dict], comparisons: list[dict], lang: str = "en") -> dict:
     """Pick one candidate (or none) and write the closing line of the report."""
     baseline = summaries["baseline"]
-    runnable = [c for c in comparisons if c["verdict"] not in ("blocked", "no_runs")]
+    runnable = [c for c in comparisons if c["verdict"] not in ("blocked", "no_runs", "not_measured")]
     if not runnable:
+        errors = error_summary(summaries)
+        if any(c["verdict"] == "not_measured" for c in comparisons):
+            return {
+                "action": "not_measured",
+                "candidate": None,
+                "strength": "none",
+                "text": text(lang, "rec_not_measured", **errors),
+            }
         return {"action": "none", "candidate": None, "strength": "none", "text": text(lang, "rec_nothing_ran")}
 
     def key(c: dict) -> tuple:
@@ -368,7 +425,7 @@ def recommend(summaries: dict[str, dict], comparisons: list[dict], lang: str = "
 
     rate_diff = cand["rate"] - baseline["rate"]
     cost_ci = best.get("cost_diff")
-    cheaper_for_sure = bool(cost_ci and cost_ci["high"] < 0)
+    cheaper_for_sure = bool(cost_ci and cost_ci["high"] < 0) and n >= MIN_N_FOR_COST
     if rate_diff > 0 and best["verdict"] == "insufficient":  # a better number is not yet evidence: do not say "install"
         return {
             "action": "inconclusive",
@@ -395,13 +452,24 @@ def recommend(summaries: dict[str, dict], comparisons: list[dict], lang: str = "
             "action": "none",
             "candidate": best["name"],
             "strength": "strong" if strong else "weak",
-            "text": text(lang, "rec_worse", **numbers),
+            "text": text(lang, "rec_worse" if strong else "rec_worse_weak", **numbers),
         }
     return {
         "action": "none",
         "candidate": None,
         "strength": "strong" if strong else "weak",
-        "text": text(lang, "rec_none", strength=strength),
+        # "do not install" is a claim too: without evidence the honest line is "no conclusion yet"
+        "text": text(lang, "rec_none" if strong else "rec_none_weak", strength=strength),
+    }
+
+
+def error_summary(summaries: dict[str, dict]) -> dict:
+    """How many runs ended in an error (of those that were started) and the first message."""
+    arms = [s for s in summaries.values() if not s["blocked"]]
+    return {
+        "count": sum(s["errors"] for s in arms),
+        "runs": sum(s["runs"] for s in arms),
+        "first": next((s["first_error"] for s in arms if s["errors"] and s["first_error"]), None) or "unknown error",
     }
 
 
@@ -417,6 +485,8 @@ def analyze(result: dict, lang: str | None = None) -> dict:
     ]
     recommendation = recommend(summaries, comparisons, lang)
     public = {name: {k: v for k, v in s.items() if not k.startswith("_")} for name, s in summaries.items()}
+    errors = error_summary(summaries)
+    errors["note"] = text(lang, "errors_note", **errors) if errors["count"] else None
     return {
         "method": {
             "success_rate": "Wilson score interval, 95 %",
@@ -427,6 +497,7 @@ def analyze(result: dict, lang: str | None = None) -> dict:
         "arms": public,
         "comparisons": comparisons,
         "recommendation": recommendation,
+        "errors": errors,  # since 0.7.2: runs that ended in an error and were left out
     }
 
 

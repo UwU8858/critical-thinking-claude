@@ -2,7 +2,8 @@
 """Stand-in for `claude -p` used by the tests: no network, no model.
 
 It solves the task only when the arm installed the invented helper skill or plugin, and it records the
-arguments it received when FAKE_CLAUDE_LOG is set.
+arguments, the names of its environment variables and the files it can see when FAKE_CLAUDE_LOG is set.
+FAKE_CLAUDE_ERROR makes it fail the way Claude does when it is not logged in.
 """
 
 import json
@@ -15,7 +16,18 @@ prompt = sys.stdin.read()
 log = os.environ.get("FAKE_CLAUDE_LOG")
 if log:
     with open(log, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps({"args": args, "prompt": prompt, "journal_dir": os.environ.get("CT_JOURNAL_DIR")}) + "\n")
+        record = {
+            "args": args,
+            "prompt": prompt,
+            "journal_dir": os.environ.get("CT_JOURNAL_DIR"),
+            "env_names": sorted(os.environ),
+            "files": sorted(p.as_posix() for p in Path(".").rglob("*") if p.is_file()),
+        }
+        handle.write(json.dumps(record) + "\n")
+
+if os.environ.get("FAKE_CLAUDE_ERROR"):  # Claude itself does not work: not logged in, API down
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": os.environ["FAKE_CLAUDE_ERROR"]}))
+    sys.exit(1)
 
 plugin_dirs = [args[i + 1] for i, a in enumerate(args) if a == "--plugin-dir"]
 solves = Path(".claude/skills/helper-skill/SKILL.md").exists() or any(Path(p).name == "helper-plugin" for p in plugin_dirs)

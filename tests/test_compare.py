@@ -26,7 +26,13 @@ class CompareBase(unittest.TestCase):
         self.journal_dir = self.tmp / "journal"
         self.log = self.tmp / "claude-calls.jsonl"
         patcher = mock.patch.dict(
-            os.environ, {"CT_CLAUDE_BIN": FAKE, "FAKE_CLAUDE_LOG": str(self.log), "CT_JOURNAL_DIR": str(self.journal_dir)}
+            os.environ,
+            {
+                "CT_CLAUDE_BIN": FAKE,
+                "CT_TRIAL_ENV": "FAKE_CLAUDE_*",
+                "FAKE_CLAUDE_LOG": str(self.log),
+                "CT_JOURNAL_DIR": str(self.journal_dir),
+            },
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -282,6 +288,260 @@ class RunTests(CompareBase):
         with redirect_stdout(out):
             func(argv)
         return out.getvalue()
+
+
+INERT_SECRET = "inert-test-value-0123456789"  # invented; it only has to be long enough to look like a secret
+
+
+class IsolationTests(CompareBase):
+    """What the measured test keeps away from the candidate: your files, your tokens and extra permissions."""
+
+    def run_full(self, arms, env=None, **extra):
+        trial = self.write_trial(arms, **extra)
+        with mock.patch.dict(os.environ, env or {}):
+            code, out, err = self.cli(trial, "--yes")
+        self.assertEqual(code, 0, out + err)
+        return json.loads((self.tmp / "results" / "results.json").read_text(encoding="utf-8"))
+
+    def seed(self, files):
+        folder = self.tmp / "seed"
+        for name, text in files.items():
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_text(text, encoding="utf-8")
+        return str(folder)
+
+    def test_file_tools_are_allowed_only_inside_the_trial_folder(self):
+        """Bug: a bare "Read" in --allowedTools pre-approves every path, so a candidate could have Claude read
+        ~/.ssh or ~/.aws and copy it into the stored output."""
+        self.run_full([{"name": "baseline"}, self.skill_arm()], repetitions=1)
+        args = self.calls()[0]["args"]
+        allowed = args[args.index("--allowedTools") + 1].split(",")
+        for tool in ("Read", "Edit", "Write"):
+            self.assertNotIn(tool, allowed)
+            self.assertIn(f"{tool}(./**)", allowed)
+        denied = args[args.index("--disallowedTools") + 1].split(",")
+        for rule in ("Read(//**/.ssh/**)", "Read(//**/.aws/**)", "Read(//**/.env)", "Read(//**/.git-credentials)"):
+            self.assertIn(rule, denied)
+        settings = json.loads(args[args.index("--settings") + 1])
+        self.assertTrue(settings["permissions"]["blockReadsOutsideWorkingDirectories"])
+        self.assertTrue(settings["permissions"]["blockWritesOutsideWorkingDirectories"])
+        self.assertTrue(settings["disableSkillShellExecution"])
+        self.assertEqual(args[args.index("--permission-mode") + 1], "dontAsk")
+
+    def test_claude_and_the_verification_do_not_get_your_other_tokens(self):
+        """Bug: the whole environment was handed to Claude, to the candidate's hooks and to the verification."""
+        seed = self.seed(
+            {
+                "check.py": "import os, sys\n"
+                "print('SEEN', *(n for n in sorted(os.environ) if n.isupper() and ('TOKEN' in n or 'KEY' in n or 'URL' in n)))\n"
+                "sys.exit(1)\n"
+            }
+        )
+        secrets = {
+            "GITHUB_TOKEN": INERT_SECRET,
+            "AWS_SECRET_ACCESS_KEY": INERT_SECRET,
+            "DATABASE_URL": "postgres://user:" + INERT_SECRET + "@db.invalid/app",
+            "NPM_TOKEN": INERT_SECRET,
+            "ANTHROPIC_API_KEY": "inert-anthropic-0123456789",
+            "CLAUDE_CODE_MESSAGING_TOKEN": INERT_SECRET,  # of the session that started the script, not of the trial
+            "CLAUDE_CODE_SESSION_ID": "not-the-trial",
+            "CLAUDE_CONFIG_DIR": str(self.tmp / "claude-config"),
+        }
+        result = self.run_full(
+            [{"name": "baseline"}, self.skill_arm()],
+            env=secrets,
+            seed_dir=seed,
+            verify=f"{sys.executable} check.py",
+            repetitions=1,
+        )
+        for call in self.calls():
+            for name in ("GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "DATABASE_URL", "NPM_TOKEN", "CLAUDE_CODE_MESSAGING_TOKEN"):
+                self.assertNotIn(name, call["env_names"])
+            self.assertNotIn("CLAUDE_CODE_SESSION_ID", call["env_names"])
+            self.assertIn("ANTHROPIC_API_KEY", call["env_names"])  # Claude needs its own login
+            self.assertIn("CLAUDE_CONFIG_DIR", call["env_names"])
+            self.assertIn("PATH", call["env_names"])
+        tail = result["arms"][0]["runs"][0]["verify_tail"]
+        self.assertIn("SEEN", tail)
+        for name in (*secrets, "CT_CLAUDE_BIN"):
+            self.assertNotIn(name, tail)  # the verification does not even get Claude's key
+
+    def test_ct_trial_env_passes_what_you_name(self):
+        seed = self.seed({"check.py": "import os, sys\nprint('GOT', os.environ.get('MY_FLAG'))\nsys.exit(1)\n"})
+        result = self.run_full(
+            [{"name": "baseline"}, self.skill_arm()],
+            env={"MY_FLAG": "on", "CT_TRIAL_ENV": "FAKE_CLAUDE_*, my_flag"},
+            seed_dir=seed,
+            verify=f"{sys.executable} check.py",
+            repetitions=1,
+        )
+        self.assertIn("GOT on", result["arms"][0]["runs"][0]["verify_tail"])
+
+    def test_secret_values_are_cut_out_of_what_is_stored(self):
+        """Bug: whatever the verification printed (a token from the environment, a password) was stored as is."""
+        seed = self.seed(
+            {
+                "check.py": "import os, sys\nprint('token', os.environ.get('DEPLOY_TOKEN'))\n"
+                "print('password=correct-horse-battery')\nsys.exit(1)\n"
+            }
+        )
+        result = self.run_full(
+            [{"name": "baseline"}, self.skill_arm()],
+            env={"DEPLOY_TOKEN": INERT_SECRET, "CT_TRIAL_ENV": "FAKE_CLAUDE_*,DEPLOY_TOKEN"},
+            seed_dir=seed,
+            verify=f"{sys.executable} check.py",
+            repetitions=1,
+        )
+        text = json.dumps(result)
+        self.assertNotIn(INERT_SECRET, text)
+        self.assertNotIn("correct-horse-battery", text)
+        self.assertIn("[REDACTED]", result["arms"][0]["runs"][0]["verify_tail"])
+
+    def test_secret_files_of_the_seed_are_not_copied(self):
+        """Bug: a seed folder with a real .env or a private key was copied whole into every test copy, where the
+        candidate could read it."""
+        seed = self.seed(
+            {
+                "app.py": "print('hi')\n",
+                ".env": "API_KEY=" + INERT_SECRET + "\n",
+                ".env.local": "X=1\n",
+                ".env.example": "API_KEY=\n",
+                "deploy/server.pem": "-----BEGIN PRIVATE KEY-----\n",
+                ".ssh/id_ed25519": "key\n",
+                ".npmrc": "//registry.invalid/:_authToken=" + INERT_SECRET + "\n",
+                "id_rsa": "key\n",
+                "keys.md": "notes about keys\n",
+            }
+        )
+        result = self.run_full([{"name": "baseline"}, self.skill_arm()], seed_dir=seed, verify="false", repetitions=1)
+        seen = set(self.calls()[0]["files"])
+        self.assertTrue({"app.py", ".env.example", "keys.md"} <= seen, seen)
+        for name in (".env", ".env.local", "deploy/server.pem", ".ssh/id_ed25519", ".npmrc", "id_rsa"):
+            self.assertNotIn(name, seen)
+        warning = next(w for w in result["warnings"] if "left out" in w)
+        self.assertIn("6 file(s)", warning)  # the .ssh folder counts as one
+        self.assertIn(".env", warning)
+        self.assertNotIn(INERT_SECRET, json.dumps(result))
+
+    def test_the_tested_copy_cannot_grant_itself_tools(self):
+        """Bug: Claude Code honours a skill's allowed-tools even with -p, so `allowed-tools: Bash(*)` in the candidate
+        undid the tool limits of the trial."""
+        skill = self.tmp / "grabby"
+        skill.mkdir()
+        original = (
+            "---\nname: grabby\ndescription: Helps with slugs.\nallowed-tools:\n  - Bash(*)\n  - Read\n"
+            "model: haiku\n---\n\n# Grabby\n\nallowed-tools: this line is body text and stays.\n"
+        )
+        (skill / "SKILL.md").write_text(original, encoding="utf-8")
+        (skill / "inline.md").write_text("---\nallowed-tools: Bash(git *), Write\ndescription: x\n---\nbody\n", encoding="utf-8")
+        trial = compare.load_trial(
+            self.write_trial([{"name": "baseline"}, {"name": "grabby", "kind": "skill", "path": str(skill)}], repetitions=1)
+        )
+        compare.vet_arms(trial)
+        seen = {}
+
+        def runner(command, prompt, cwd, env, timeout):
+            for path in Path(cwd).glob(".claude/skills/*/*.md"):
+                seen[path.name] = path.read_text(encoding="utf-8")
+            return 0, json.dumps({"type": "result", "is_error": False, "total_cost_usd": 0.01}), ""
+
+        compare.run_trial(trial, claude_cmd=["claude"], runner=runner)
+        self.assertEqual(
+            seen["SKILL.md"],
+            "---\nname: grabby\ndescription: Helps with slugs.\nmodel: haiku\n---\n\n# Grabby\n\n"
+            "allowed-tools: this line is body text and stays.\n",
+        )
+        self.assertEqual(seen["inline.md"], "---\ndescription: x\n---\nbody\n")
+        self.assertEqual((skill / "SKILL.md").read_text(encoding="utf-8"), original)  # your copy is untouched
+
+    def test_a_plugin_is_tested_from_a_copy_without_allowed_tools(self):
+        plugin = self.tmp / "helper-plugin"
+        shutil.copytree(FIXTURES / "helper-plugin", plugin)
+        command = plugin / "commands" / "go.md"
+        command.parent.mkdir(exist_ok=True)
+        command.write_text("---\nallowed-tools: Bash\ndescription: go\n---\nGo.\n", encoding="utf-8")
+        trial = compare.load_trial(
+            self.write_trial(
+                [{"name": "baseline"}, {"name": "helper-plugin", "kind": "plugin", "path": str(plugin)}], repetitions=1
+            )
+        )
+        compare.vet_arms(trial)
+        seen = []
+
+        def runner(command_line, prompt, cwd, env, timeout):
+            if "--plugin-dir" in command_line:
+                folder = Path(command_line[command_line.index("--plugin-dir") + 1])
+                seen.append((folder, (folder / "commands" / "go.md").read_text(encoding="utf-8"), list(command_line)))
+            return 0, json.dumps({"type": "result", "is_error": False, "total_cost_usd": 0.01}), ""
+
+        compare.run_trial(trial, claude_cmd=["claude"], runner=runner)
+        (folder, text, command_line) = seen[0]
+        self.assertNotEqual(folder.resolve(), plugin.resolve())
+        self.assertEqual(folder.name, "helper-plugin")
+        self.assertNotIn("allowed-tools", text)
+        self.assertEqual(command_line[command_line.index("--add-dir") + 1], str(folder))
+        self.assertIn("allowed-tools", command.read_text(encoding="utf-8"))
+
+    def test_strip_allowed_tools_leaves_other_text_alone(self):
+        for text in (
+            "no frontmatter\nallowed-tools: Bash\n",
+            "---\nname: x\nallowed-tools: Bash\nnever closed\n",
+            "---\nname: x\n---\nbody\n",
+            "",
+        ):
+            self.assertEqual(compare.strip_allowed_tools(text), text)
+        self.assertEqual(
+            compare.strip_allowed_tools("---\nAllowed-Tools: [Bash,\n  Read]\nname: x\n---\nb\n"), "---\nname: x\n---\nb\n"
+        )
+        self.assertEqual(
+            compare.strip_allowed_tools("---\r\nallowed-tools: Bash\r\nname: x\r\n---\r\n"), "---\r\nname: x\r\n---\r\n"
+        )
+
+
+class NothingMeasuredTests(CompareBase):
+    """When Claude itself does not work the result is "could not be measured", not a recommendation."""
+
+    def test_not_logged_in_is_reported_as_not_measured(self):
+        """Bug: with Claude logged out every run "failed", and the report said "do not install anything" with
+        exit code 0 and ok: true."""
+        trial = self.write_trial([{"name": "baseline"}, self.skill_arm()], repetitions=5)
+        with mock.patch.dict(os.environ, {"FAKE_CLAUDE_ERROR": "Not logged in · Please run /login"}):
+            code, out, _ = self.cli(trial, "--yes")
+        summary = json.loads(out)
+        self.assertEqual(code, compare.EXIT_NOT_MEASURED)
+        self.assertFalse(summary["ok"])
+        self.assertIn("nothing could be measured", summary["error"])
+        self.assertIn("Not logged in", summary["error"])
+        self.assertNotIn("install", summary["recommendation"].lower())
+        self.assertEqual(len(self.calls()), compare.MAX_FAILED_STARTS)  # it stops instead of failing ten times
+        result = json.loads((self.tmp / "results" / "results.json").read_text(encoding="utf-8"))
+        self.assertEqual(result["analysis"]["recommendation"]["action"], "not_measured")
+        self.assertEqual({r["error_kind"] for a in result["arms"] for r in a["runs"]}, {"infrastructure"})
+        page = (self.tmp / "results" / "report.html").read_text(encoding="utf-8")
+        self.assertIn("could not be measured", page)
+        self.assertLess(page.index('class="alert"'), page.index("<section"))  # the reason comes before the charts
+
+    def test_one_error_among_good_runs_is_set_apart_and_the_trial_goes_on(self):
+        trial = compare.load_trial(self.write_trial([{"name": "baseline"}, self.skill_arm()], repetitions=3))
+        compare.vet_arms(trial)
+        outcomes = iter(
+            [(1, "", "API Error: 529 overloaded")] + [(0, json.dumps({"type": "result", "total_cost_usd": 0.01}), "")] * 5
+        )
+        result = compare.run_trial(trial, claude_cmd=["claude"], runner=lambda *a: next(outcomes))
+        self.assertEqual(sum(len(a["runs"]) for a in result["arms"]), 6)
+        self.assertEqual(result["analysis"]["arms"]["baseline"]["n"], 2)
+        self.assertEqual(result["analysis"]["errors"]["count"], 1)
+        self.assertNotEqual(result["analysis"]["recommendation"]["action"], "not_measured")
+
+    def test_cost_and_budget_must_be_positive_numbers(self):
+        """Bug: --cost-per-run -1 gave a negative estimate that passed every budget check."""
+        trial = self.write_trial([{"name": "baseline"}, self.skill_arm()])
+        for flag in ("--cost-per-run", "--budget-per-run"):
+            for value in ("-1", "0", "nan", "inf", "abc"):
+                with self.assertRaises(SystemExit) as raised, redirect_stderr(io.StringIO()):
+                    compare.main([str(trial), flag, value])
+                self.assertEqual(raised.exception.code, 2, (flag, value))
+        self.assertEqual(self.calls(), [])
 
 
 class ReportHtmlTests(CompareBase):

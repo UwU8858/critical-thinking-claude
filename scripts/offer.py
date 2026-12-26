@@ -81,8 +81,11 @@ def tree_size(root: Path) -> tuple[int, int]:
     return files, size
 
 
-def write_seed(offer_dir: Path, data: dict) -> None:
+def write_seed(offer_dir: Path, data: dict) -> list[str]:
+    """Write the starting project of the trial. Files that usually hold credentials (``.env``, private keys,
+    ``.npmrc``) are left out, whether they come from a folder or from ``seed_files``; their names are returned."""
     seed = offer_dir / "seed"
+    left_out: list[str] = []
     if isinstance(data.get("seed_files"), dict) and data["seed_files"]:
         total = 0
         if len(data["seed_files"]) > MAX_SEED_FILES:
@@ -90,6 +93,10 @@ def write_seed(offer_dir: Path, data: dict) -> None:
         for rel, text in data["seed_files"].items():
             if not isinstance(text, str):
                 raise OfferError("seed_files values must be text")
+            parts = str(rel).replace("\\", "/").split("/")
+            if compare.is_secret_file(parts[-1]) or any(part in compare.SECRET_FOLDERS for part in parts[:-1]):
+                left_out.append(journal.clean_text(str(rel), 200))
+                continue
             total += len(text.encode("utf-8"))
             if total > MAX_SEED_BYTES:
                 raise OfferError("the seed is too big")
@@ -97,7 +104,7 @@ def write_seed(offer_dir: Path, data: dict) -> None:
                 safepath.write_inside(seed, rel, text.encode("utf-8"))
             except safepath.UnsafePath as exc:
                 raise OfferError(f"seed file '{rel}': {exc}") from exc
-        return
+        return left_out
     source = data.get("seed_dir")
     if not isinstance(source, str) or not Path(source).expanduser().is_dir():
         raise OfferError("give 'seed_dir' (an existing folder) or 'seed_files' (a map of path to text)")
@@ -105,7 +112,7 @@ def write_seed(offer_dir: Path, data: dict) -> None:
     count, size = tree_size(source_path)
     if count > MAX_SEED_FILES or size > MAX_SEED_BYTES:
         raise OfferError("the seed folder is too big for a small trial")
-    compare.copy_tree(source_path, seed, skip={".git"})
+    return compare.copy_tree(source_path, seed, skip={".git"}, leave_secrets=True)
 
 
 REPUTATION_FIELDS = ("stars", "pushed_at", "license", "owner_type", "trust")
@@ -225,12 +232,12 @@ def create(data: dict, model: str, repetitions: int, min_trust: str | None = Non
     offer_dir.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     offer_dir.mkdir(mode=0o700)
     try:
-        write_seed(offer_dir, data)
+        seed_left_out = write_seed(offer_dir, data)
         arms, records, excluded = prepare_candidates(data.get("candidates"), offer_dir, min_trust)
         trial = {
             "name": task[:80],
             "offer_id": offer_id,
-            "task": prompt.strip(),
+            "task": journal.redact(prompt.strip()),  # the instruction for Claude, with anything secret-shaped cut out
             "kind": kind,
             "seed_dir": "seed",
             "verify": verify.strip(),
@@ -269,6 +276,7 @@ def create(data: dict, model: str, repetitions: int, min_trust: str | None = Non
         "min_trust": min_trust,
         "candidates": records,
         "excluded": excluded,
+        "seed_left_out": seed_left_out[:50],  # since 0.7.2: files of the seed that look like secrets and were not copied
         "estimate": {
             "runs": estimate["runs"],
             "approx_cost_per_run_usd": estimate["approx_cost_per_run_usd"],

@@ -116,9 +116,13 @@ def parse_test_counts(output: str) -> dict:
     return {"passed": passed, "failed": failed, "total": total}
 
 
-def run_verification_full(trial: dict, project: Path, timeout: float = 300) -> tuple[int, str, str]:
-    """Exit code, a short tail for results.json and the last 20 000 characters of output (for counting tests)."""
-    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+def run_verification_full(
+    trial: dict, project: Path, timeout: float = 300, env: dict[str, str] | None = None
+) -> tuple[int, str, str]:
+    """Exit code, a short tail for results.json and the last 20 000 characters of output (for counting tests).
+
+    ``env`` is the environment of the command; compare.py passes a short allow-list, without your tokens."""
+    env = dict(os.environ if env is None else env, PYTHONDONTWRITEBYTECODE="1")
     try:
         done = subprocess.run(trial["verify_argv"], cwd=project, env=env, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -131,6 +135,6 @@ def run_verification_full(trial: dict, project: Path, timeout: float = 300) -> t
     return (done.returncode, tail[-1500:], output[-20_000:])
 
 
-def run_verification(trial: dict, project: Path, timeout: float = 300) -> tuple[int, str]:
-    code, tail, _ = run_verification_full(trial, project, timeout)
+def run_verification(trial: dict, project: Path, timeout: float = 300, env: dict[str, str] | None = None) -> tuple[int, str]:
+    code, tail, _ = run_verification_full(trial, project, timeout, env)
     return (code, tail)

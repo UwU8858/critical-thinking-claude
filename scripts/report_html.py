@@ -63,6 +63,8 @@ UI: dict[str, dict[str, Any]] = {
         "error": "Note",
         "no_changes": "No file changes",
         "not_run": "not run",
+        "not_measured": "not measured",
+        "errors_h": "This test has runs that ended in an error",
         "na": "n/a",
         "baseline": "baseline",
         "kind_skill": "skill",
@@ -142,6 +144,8 @@ UI: dict[str, dict[str, Any]] = {
         "error": "Nota",
         "no_changes": "Sin cambios en archivos",
         "not_run": "no se corrió",
+        "not_measured": "sin medir",
+        "errors_h": "Esta prueba tiene corridas que terminaron en error",
         "na": "n/d",
         "baseline": "baseline",
         "kind_skill": "skill",
@@ -206,6 +210,9 @@ h2{font-size:20px;margin:0 0 4px;letter-spacing:-.01em}
 .meta b{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .meta span{font-size:14px;overflow-wrap:anywhere}
 .meta code,.verify{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.alert{border:1px solid var(--bad);border-left-width:5px;border-radius:12px;padding:12px 16px;margin:0 0 16px;font-size:15px;
+background:var(--panel);overflow-wrap:anywhere}
+.alert b{display:block;color:var(--bad);margin-bottom:2px}
 .banner{border:1px dashed var(--warn);color:var(--warn);border-radius:12px;padding:10px 14px;margin:0 0 16px;font-size:14px;font-weight:600}
 .callout{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;
 padding:16px 20px;margin:0 0 28px;box-shadow:var(--shadow);font-size:18px;font-weight:600;line-height:1.4}
@@ -231,6 +238,7 @@ td:first-child{min-width:130px}
 td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .tag{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;border:1px solid currentColor;white-space:nowrap}
 .tag.clear_improvement{color:var(--good)}.tag.worse{color:var(--bad)}.tag.insufficient,.tag.no_runs{color:var(--warn)}
+.tag.not_measured{color:var(--bad)}
 .tag.blocked{color:var(--bad)}
 .detail{display:block;color:var(--muted);font-size:12.5px;margin-top:4px}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:0 0 22px}
@@ -251,8 +259,25 @@ ul.limits{margin:8px 0 0;padding-left:20px;color:var(--muted);font-size:14px}ul.
 .bottom{background:var(--ink);color:var(--bg);border-radius:14px;padding:18px 22px;font-size:17px;font-weight:600;margin-top:22px}
 .bottom b{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.7;margin-bottom:4px}
 a.skip{position:absolute;left:-999px}a.skip:focus{left:12px;top:12px;background:var(--panel);padding:6px 10px;z-index:2}
-.warn{color:var(--warn);font-size:14px;margin:0 0 12px}
+.warn{color:var(--warn);font-size:14px;margin:0 0 12px;overflow-wrap:anywhere}
 @media (max-width:760px){.pair{grid-template-columns:minmax(0,1fr)}.page{padding:24px 14px 56px}section{padding:18px 14px}}
+/* narrow screens: each table row becomes a small card, so nothing is cut off at the right edge */
+@media (max-width:640px){
+.table-wrap{overflow-x:visible}
+table,tbody,tr,td{display:block;width:100%}
+thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+tr{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px}
+td{border:0;padding:4px 0;display:flex;gap:12px;justify-content:space-between;align-items:baseline;overflow-wrap:anywhere}
+td:first-child{min-width:0}
+td.num{white-space:normal}
+td::before{content:attr(data-label);flex:0 0 42%;font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+color:var(--muted);font-weight:600}
+td>div{text-align:right;min-width:0}
+td.lead{display:block;font-size:15px}td.lead::before{display:none}td.lead>div{text-align:left}
+td.note{display:block}td.note>div{text-align:left;margin-top:2px}
+td.empty-cell{display:none}
+.callout{font-size:16px;padding:14px 16px}.bottom{font-size:16px;padding:16px}
+}
 @media print{body{background:#fff}section,.callout{box-shadow:none}}
 """
 
@@ -503,14 +528,20 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
     cost_items: list[dict] = []
     for arm in arms:
         s = summaries[arm["name"]]
+        unmeasured = not arm["blocked"] and s["n"] == 0 and s["errors"] > 0
         base = {
             "label": arm["name"],
             "cls": classes[arm["name"]],
             "blocked": arm["blocked"],
-            "sub": ui["not_run"] if arm["blocked"] else f"{s['successes']}/{s['n']}",
+            "sub": ui["not_run"] if arm["blocked"] else ui["not_measured"] if unmeasured else f"{s['successes']}/{s['n']}",
         }
         success_items.append(
-            {**base, "value": s["rate"], "low": (s["rate_ci"] or [None, None])[0], "high": (s["rate_ci"] or [None, None])[1]}
+            {
+                **base,
+                "value": None if unmeasured else s["rate"],
+                "low": (s["rate_ci"] or [None, None])[0],
+                "high": (s["rate_ci"] or [None, None])[1],
+            }
         )
         for target, key in ((duration_items, "duration"), (cost_items, "cost")):
             stat = s[key]
@@ -520,7 +551,7 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
                     "value": stat["mean"] if stat else None,
                     "low": stat["low"] if stat else None,
                     "high": stat["high"] if stat else None,
-                    "sub": ui["not_run"] if arm["blocked"] else ("" if stat else na),
+                    "sub": ui["not_run"] if arm["blocked"] else ui["not_measured"] if unmeasured else ("" if stat else na),
                 }
             )
     success_svg = bar_chart(
@@ -532,6 +563,11 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
         duration_items, duration_top, lambda i: fmt_seconds(i["value"], na), ui["chart_duration"], lambda t: f"{t:g}"
     )
     cost_svg = bar_chart(cost_items, cost_top, lambda i: fmt_usd(i["value"], na), ui["chart_cost"], lambda t: f"${t:.4g}")
+
+    def cell(key: str, inner: str, cls: str = "") -> str:
+        """One table cell; ``data-label`` is the column name shown on narrow screens."""
+        classes_attr = f' class="{cls}"' if cls else ""
+        return f'<td{classes_attr} data-label="{escape(ui[key], quote=True)}"><div>{inner}</div></td>'
 
     # verdict table
     rows = []
@@ -545,14 +581,24 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
         diff_cell = na if c["rate_diff"] is None else f"{c['rate_diff'] * 100:+.0f} pp"
         p_cell = na if c["p_value"] is None else f"{c['p_value']:.3f}"
         rows.append(
-            f'<tr><td><b>{escape(arm["name"])}</b><span class="detail">{escape(kind_label(arm))} · '
-            f"{escape(ui['risk'])}: {escape(arm['risk'])}</span></td>"
-            f'<td class="num">{s["successes"]}/{s["n"]}</td><td class="num">{escape(diff_cell)}</td>'
-            f'<td class="num">{p_cell}</td>'
-            f'<td class="num">{escape(fmt_pct(c.get("cost_change"), na))}</td>'
-            f'<td class="num">{escape(fmt_pct(c.get("duration_change"), na))}</td>'
-            f'<td><span class="tag {c["verdict"]}">{escape(c["label"])}</span>'
-            f'<span class="detail">{escape(detail)}</span></td></tr>'
+            "<tr>"
+            + cell(
+                "candidate",
+                f'<b>{escape(arm["name"])}</b><span class="detail">{escape(kind_label(arm))} · '
+                f"{escape(ui['risk'])}: {escape(arm['risk'])}</span>",
+                "lead",
+            )
+            + cell("success", f"{s['successes']}/{s['n']}", "num")
+            + cell("delta", escape(diff_cell), "num")
+            + cell("p", p_cell, "num")
+            + cell("cost_delta", escape(fmt_pct(c.get("cost_change"), na)), "num")
+            + cell("time_delta", escape(fmt_pct(c.get("duration_change"), na)), "num")
+            + cell(
+                "verdict",
+                f'<span class="tag {c["verdict"]}">{escape(c["label"])}</span><span class="detail">{escape(detail)}</span>',
+                "note",
+            )
+            + "</tr>"
         )
     verdict_table = (
         '<div class="table-wrap"><table><thead><tr>'
@@ -571,7 +617,7 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
     def run_caption(run: dict | None) -> str:
         if run is None:
             return ui["not_run"]
-        outcome = ui["passed"] if run["success"] else ui["failed"]
+        outcome = ui["not_measured"] if stats.is_infrastructure_error(run) else ui["passed" if run["success"] else "failed"]
         return (
             f"#{run['rep']} · {outcome} · {fmt_seconds(run.get('duration_s'), na)} · "
             f"{fmt_usd(run.get('cost_usd'), na)} · {ui['files']}: {run['files_changed']}, "
@@ -599,19 +645,22 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
     for arm in arms:
         for run in arm["runs"]:
             tokens = na if run.get("input_tokens") is None else f"{run['input_tokens']}/{run.get('output_tokens') or 0}"
+            outcome = ui["not_measured"] if stats.is_infrastructure_error(run) else ui["passed" if run["success"] else "failed"]
             run_rows.append(
-                f'<tr><td>{escape(arm["name"])}</td><td class="num">#{run["rep"]}</td>'
-                f"<td>{escape(ui['passed'] if run['success'] else ui['failed'])}</td>"
-                f'<td class="num">{escape(fmt_seconds(run.get("duration_s"), na))}</td>'
-                f'<td class="num">{escape(fmt_usd(run.get("cost_usd"), na))}</td><td class="num">{escape(tokens)}</td>'
-                f'<td class="num">{run["files_changed"]}</td><td class="num">+{run["lines_added"]} −{run["lines_removed"]}</td>'
-                f"<td>{escape(run.get('error') or '')}</td></tr>"
+                "<tr>"
+                + cell("arm", f"<b>{escape(arm['name'])}</b> #{run['rep']}", "lead")
+                + cell("result", escape(outcome))
+                + cell("duration", escape(fmt_seconds(run.get("duration_s"), na)), "num")
+                + cell("cost", escape(fmt_usd(run.get("cost_usd"), na)), "num")
+                + cell("tokens", escape(tokens), "num")
+                + cell("files", str(run["files_changed"]), "num")
+                + cell("lines", f"+{run['lines_added']} −{run['lines_removed']}", "num")
+                + cell("error", escape(run.get("error") or ""), "note" if run.get("error") else "empty-cell")
+                + "</tr>"
             )
     runs_table = (
         '<div class="table-wrap"><table><thead><tr>'
-        + "".join(
-            f"<th>{escape(ui[k])}</th>" for k in ("arm", "run", "result", "duration", "cost", "tokens", "files", "lines", "error")
-        )
+        + "".join(f"<th>{escape(ui[k])}</th>" for k in ("arm", "result", "duration", "cost", "tokens", "files", "lines", "error"))
         + "</tr></thead><tbody>"
         + "".join(run_rows)
         + "</tbody></table></div>"
@@ -619,6 +668,10 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
 
     recommendation = analysis["recommendation"]
     rec_class = "callout" if recommendation["action"] == "install" else "callout none"
+    errors = analysis["errors"]
+    alert = (
+        f'<p class="alert" role="alert"><b>{escape(ui["errors_h"])}</b>{escape(errors["note"])}</p>' if errors["count"] else ""
+    )
     n = result["repetitions"]
     warnings = "".join(f'<p class="warn">{escape(w)}</p>' for w in result.get("warnings") or [])
     banner = f'<p class="banner">{escape(ui["simulated"])}</p>' if result.get("simulated") else ""
@@ -653,7 +706,7 @@ def render(result: dict, lang: str | None = None, results_dir: Path | str | None
 {banner}
 <ul class="meta">{meta_html}</ul>
 </header>
-{warnings}
+{alert}{warnings}
 <p class="{rec_class}">{escape(recommendation["text"])}</p>
 <section aria-labelledby="h-results">
 <h2 id="h-results">{escape(ui["results_h"])}</h2>
