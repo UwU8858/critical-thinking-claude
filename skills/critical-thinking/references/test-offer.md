@@ -22,7 +22,8 @@ user would otherwise have to guess. Do not run anything yet: **create an offer**
    candidate and any `unknown` or `stale` one (they go to `excluded` with the reason; `--min-trust
    emerging|established` changes the bar), and prints a `message` and the estimate. Each candidate in the offer
    carries `stars`, `pushed_at`, `license`, `owner_type` and `trust`. Nothing runs and no credit is spent.
-   Files that look like secrets (`.env`, keys) are never copied into the seed; `seed_left_out` lists them.
+   Files that look like secrets (environment files, private keys) are never copied into the seed;
+   `seed_left_out` lists them.
 2. **Tell the user, in one line**, using the printed message, which already includes the stars: "Found X (★ 1.2k,
    updated 2 weeks ago, MIT) for this. Want to see the difference? It costs about $Y". Add the command that runs it:
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/offer.py" run <id> --yes`, and the one that declines it:
