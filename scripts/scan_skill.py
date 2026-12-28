@@ -553,11 +553,15 @@ WARNING_CONTEXT = rx(
     IGNORE_CASE,
 )
 # Permission rules under "deny" (settings) or "disallowed-tools" (frontmatter) name secret files to block them.
-PERMISSION_ITEMS = r"(?:[\"']?[A-Za-z_*][\w*.:-]*(?:\([^()]*\))?[\"']?\s*,?\s*)"
+# Every item must be followed by a comma or a space before the next one: with an optional separator a word such as
+# "aaaa" could be cut into items in exponentially many ways, and a line that does not match never finished.
+PERMISSION_ITEM = r"[\"']?[A-Za-z_*][\w*.:-]*(?:\([^()]*\))?[\"']?"
+PERMISSION_LIST = PERMISSION_ITEM + r"(?:(?:\s*,\s*|\s+)" + PERMISSION_ITEM + r")*"
+PERMISSION_END = r"(?:\s*[,\]])*\s*$"
 DENY_KEY = r"^\s*[\"']?(?:deny|ask|disallowed[-_]?tools)[\"']?\s*[:=]\s*"
 DENY_OPEN = rx(DENY_KEY + r"\[?\s*$", IGNORE_CASE)
-DENY_INLINE = rx(DENY_KEY + r"\[?\s*" + PERMISSION_ITEMS + r"+\]?\s*,?\s*$", IGNORE_CASE)
-PERMISSION_LINE = rx(r"^\s*(?:[-*]\s*)?" + PERMISSION_ITEMS + r"$")
+DENY_INLINE = rx(DENY_KEY + r"\[?\s*" + PERMISSION_LIST + PERMISSION_END, IGNORE_CASE)
+PERMISSION_LINE = rx(r"^\s*(?:[-*]\s*)?" + PERMISSION_ITEM + r"\s*,?\s*$")
 MAX_PERMISSION_LINE = 2000
 
 REFERENCE = rx(

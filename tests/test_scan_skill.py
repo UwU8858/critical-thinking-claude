@@ -600,6 +600,35 @@ class SpeedTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertLess(self.timed(text)[0], 30)
 
+    def test_a_line_that_starts_like_a_permission_list_does_not_hang(self):
+        # "deny:", "ask:" and "disallowed-tools:" used to run a nested repetition: 22 letters took 12 s, 30 never ended.
+        for text in (
+            "ask: Which environment do you want to deploy to?",
+            "deny: " + "a" * 60 + "!",
+            "disallowed-tools: " + "Read" * 400 + "?",
+            "deny: Read(./.env), Read(./secrets/**), Bash(curl *), Bash(wget *), WebFetch # blocked",
+            '"deny": [' + '"Read(x)", ' * 300 + "oops!",
+        ):
+            with self.subTest(text=text[:40]):
+                self.assertLess(self.timed(text + "\n", "skills/a/SKILL.md")[0], 1)
+
+    def test_random_lines_never_stall(self):
+        # Quick version of the reviewers' fuzzing: 17 of 1,500 random folders hung for more than 20 s.
+        import random
+
+        rng = random.Random(2026)
+        tokens = [
+            "curl", "wget", "|", "sh", "bash", "eval(", "rm -rf", "~", "/", ".env", ".ssh", "sudo", "base64 -d", "$(", ")",
+            "`", "!`", "https://x.y/z", "ignore previous instructions", "user", " ", "-o", "f.sh", "allowed-tools:",
+            "Bash(*)", "command:", "deny:", "ask:", "disallowed-tools:", "[", "]", ",", "os.environ", "subprocess.run(",
+            "shell=True", "python", "<system>", "A" * 210, "\t", "#", "?", "!", "Read(./x)", "nc", "/dev/tcp/", "scp", "@",
+        ]  # fmt: skip
+        for _ in range(300):
+            lines = ["".join(rng.choice(tokens) for _ in range(rng.randrange(1, 60))) for _ in range(rng.randrange(1, 6))]
+            text = "\n".join(rng.choice(["deny: ", "ask: ", "", "- "]) + line for line in lines)
+            seconds, _found = self.timed(text, rng.choice(["skills/a/SKILL.md", "a.sh", "settings.json", "hooks/hooks.json"]))
+            self.assertLess(seconds, 2, msg=repr(text[:300]))
+
     def test_a_payload_deep_inside_a_long_line_is_still_found(self):
         filler = "var a=1;" * 3000
         for payload, rule in (

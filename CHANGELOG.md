@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- The security scanner no longer hangs on a line that starts like a permission list (`deny:`, `ask:`,
+  `disallowed-tools:`) but does not end like one. A 30-letter line used to never finish; items in such a list must
+  now be separated by a comma or a space. Covered by a timing test and a quick random-input test.
+
 ## [0.7.2] - 2026-12-26
 
 Fixes from a second independent review (function, security, code and content). No new features. JSON files only gain
